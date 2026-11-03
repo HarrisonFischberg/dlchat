@@ -9,6 +9,7 @@
 | 5 | Attorney review: FCC rules on encrypted traffic (GMRS 95.1733(a)(3), ham 97.113(a)(4) and 97.403, FRS 95.531 and 95.587, 95.381), non-US launch countries, App Review Legal guidelines. See blueprint section 13 | legal review | Owner | App Store release; not building or TestFlight | OPEN |
 | 6 | Independent cryptographer review of the SIV composition and protocol | failed check (no review yet) | Owner | Any security claim beyond plain description | OPEN |
 | 7 | Hosted privacy policy and support URLs; the repo is private | missing fact | Owner | App Store submission | OPEN |
+| 9 | Owner read-aloud pass of the 1024-word list: say pairs aloud over a radio or phone and replace words that sound alike | human review | Owner | Freezing the list (changing it later breaks interop) | OPEN |
 | 8 | License review of the frequency word list source (`first20hours/google-10000-english`, MIT repo, derived from a Google corpus); replace if unclear. EFF list CC BY attribution | legal review | Owner | Bundling the dictionary | OPEN |
 
 

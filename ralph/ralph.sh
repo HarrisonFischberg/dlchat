@@ -4,6 +4,9 @@
 # Changes: pinned Sonnet, narrow tool permissions, no network tools, a hard cap of
 # 6 iterations (lean mode), a stall stop, and per-iteration logs.
 #
+# --setting-sources project: the owner's user-level `rtk` hook rewrites commands (git, swift) so
+# they no longer match --allowedTools; headless sessions then refuse them. Probed 2026-11-02.
+#
 # Usage: RALPH_BUDGET_USD=<dollars per iteration> ralph/ralph.sh [iterations]
 #        (run from the repo root; never above 6)
 set -u
@@ -30,7 +33,8 @@ for ((i = 1; i <= N; i++)); do
   start=$(date +%s)
   echo "=== Iteration $i of $N ($(date '+%H:%M:%S')) ==="
   out=$(claude -p "$(cat PROMPT.md)" --model "$MODEL" --max-budget-usd "$BUDGET" --output-format text \
-    --allowedTools "${ALLOW[@]}" --disallowedTools "${DENY[@]}" 2>&1) || true
+    --setting-sources project \
+    --allowedTools "${ALLOW[@]}" --disallowedTools "${DENY[@]}" < /dev/null 2>&1) || true
   echo "$out" > "ralph/logs/iter-$i.log"
   echo "$out" | tail -15
   echo "--- iteration $i took $(( $(date +%s) - start ))s ---"

@@ -36,7 +36,7 @@ Verification: `V1` = `swift test --package-path Packages/DLCore`. `V2` = `xcodeb
 | ID | Task | Depends on | Acceptance criteria | Verification | Status |
 | --- | --- | --- | --- | --- | --- |
 | T001 | DLCore package and Xcode project skeleton | - | App launches empty on simulator; no third-party dependencies; `V1` runs | V1, V2 | done |
-| T002 | Build 1024-word radio list and dictionary | T001 | Exactly 1024 words, none sharing a phonetic key or edit distance 1; owner read-aloud pass recorded; licenses in `asset-licenses.md`; SHA-256 pinned in test | V1 | pending |
+| T002 | Build 1024-word radio list and dictionary | T001 | Exactly 1024 words, none sharing a phonetic key or edit distance 1; licenses in `asset-licenses.md`; SHA-256 pinned in test. The owner read-aloud pass is a separate human review item (launch blocker 9), not part of this task | V1 | pending |
 | T003 | Phrase, keys, Frame seal and open | T002 | Round trip for random input; any flipped bit fails; wrong key fails; vectors reproduced by independent `tools/vectors_check.py` using a separate crypto library | V1 + script | pending |
 | T004 | TextCodec and WordCodec | T003 | Round trip on 10,000 random and listed sentences; ten sample messages within 10% of blueprint estimates or the difference recorded | V1 | pending |
 | T005 | Repair search | T004 | Recovers any single missing or wrong word; labelled; under 2 s on the slowest supported simulator run, Release | V1 | pending |

@@ -33,3 +33,5 @@
 - Finished by hand in the main session: `swift test --package-path Packages/DLCore` 1 test passed; `xcodebuild test` (DLChat scheme, iPhone 18 Pro) TEST SUCCEEDED; grep for URLSession, NWConnection, CFStream finds nothing. Reviewed the pbxproj diff (adds local package reference only).
 - Not done: a launch screenshot for T001 (the app is the existing Console screens, not empty).
 - Open problem: the headless loop cannot run Bash even with `--allowedTools`. Cause not found. See below.
+- Cause of the loop stalls found: the owner's user-level rtk hook rewrites commands so allowed patterns never match. Fix: `--setting-sources project` (probed with git status and swift test). Loop script updated.
+- T002 acceptance split: the owner read-aloud pass is launch blocker 9, not a task criterion.
