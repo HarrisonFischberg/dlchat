@@ -45,6 +45,9 @@ final class AppLock {
     @ObservationIgnored private let rounds: UInt32
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let wipe: () -> Void
+    @ObservationIgnored private let readSecret: (String) throws -> Data?
+    /// True when the Keychain could not be read at start (for example, launched while the phone is locked). The app stays locked until a read works.
+    private var unreadable = false
 
     private static let pinAccount = "lock.pin"
     private static let duressAccount = "lock.duress"
@@ -56,15 +59,35 @@ final class AppLock {
     }
 
     /// `rounds` is lowered by tests only; `wipe` erases everything and resets the screens.
-    init(vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init, wipe: @escaping () -> Void) {
+    init(
+        vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init, wipe: @escaping () -> Void,
+        readSecret: ((String) throws -> Data?)? = nil
+    ) {
         self.vault = vault
         self.rounds = rounds
         self.now = now
         self.wipe = wipe
-        let pin = (try? vault.secret(account: Self.pinAccount)) != nil
+        let read = readSecret ?? { try vault.secret(account: $0) }
+        self.readSecret = read
+        // A read error is not "no PIN": fail closed so an unreadable Keychain cannot open the app.
+        let pin = Self.present(Self.pinAccount, read)
+        hasPIN = pin ?? true
+        isLocked = pin ?? true
+        unreadable = pin == nil
+        hasDuressPIN = Self.present(Self.duressAccount, read) ?? false
+    }
+
+    /// nil means the Keychain could not be read.
+    private static func present(_ account: String, _ read: (String) throws -> Data?) -> Bool? {
+        do { return try read(account) != nil } catch { return nil }
+    }
+
+    private func refreshIfUnreadable() {
+        guard unreadable, let pin = Self.present(Self.pinAccount, readSecret) else { return }
+        unreadable = false
         hasPIN = pin
-        hasDuressPIN = (try? vault.secret(account: Self.duressAccount)) != nil
-        isLocked = pin
+        hasDuressPIN = Self.present(Self.duressAccount, readSecret) ?? false
+        if !pin { isLocked = false }
     }
 
     // MARK: Delay
@@ -83,6 +106,8 @@ final class AppLock {
     }
 
     func enter(_ pin: String) -> Entry {
+        refreshIfUnreadable()
+        if unreadable { return .waiting(seconds: 5) }
         var failures = loadFailures()
         if let until = failures.until, until > now() {
             return .waiting(seconds: Int(until.timeIntervalSince(now()).rounded(.up)))
@@ -160,7 +185,7 @@ final class AppLock {
 
     private func matches(_ pin: String, account: String) -> Bool {
         // Always hash, even with nothing stored, so the time taken does not say whether a duress PIN exists.
-        let stored = (try? vault.secret(account: account)) ?? nil
+        let stored = (try? readSecret(account)) ?? nil
         let blob = stored.flatMap { $0.count == 48 ? $0 : nil } ?? Data(count: 48)
         let salt = blob.prefix(16)
         let expected = Data(blob.suffix(32))
@@ -189,7 +214,7 @@ final class AppLock {
     // MARK: Failure count
 
     private func loadFailures() -> Failures {
-        guard let data = (try? vault.secret(account: Self.failureAccount)) ?? nil else { return Failures() }
+        guard let data = (try? readSecret(Self.failureAccount)) ?? nil else { return Failures() }
         return (try? JSONDecoder().decode(Failures.self, from: data)) ?? Failures()
     }
 

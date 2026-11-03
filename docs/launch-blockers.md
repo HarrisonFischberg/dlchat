@@ -10,6 +10,8 @@
 | 6 | Independent cryptographer review of the SIV composition and protocol | failed check (no review yet) | Owner | Any security claim beyond plain description | OPEN |
 | 7 | Hosted privacy policy and support URLs; the repo is private | missing fact | Owner | App Store submission | OPEN |
 | 9 | Owner read-aloud pass of the 1024-word list: say pairs aloud over a radio or phone and replace words that sound alike | human review | Owner | Freezing the list (changing it later breaks interop) | OPEN |
+| 10 | Owner decision: the duress flag is a hidden 1-second press (blueprint), but the UX baseline wants a visible, non-gesture alternative. Loop only added a VoiceOver action. Recommended: keep the hidden gesture and add a toggle inside the Safety sheet | decision | Owner | Gate A (UX baseline) | OPEN |
+| 11 | PIN lock weaknesses left by T011: rolling the device clock back shortens the wrong-PIN wait; no wipe button on the lock screen, group sheets or history; Face ID not built | failed check | Opus audit | Gate A | OPEN |
 | 8 | License review of the frequency word list source (`first20hours/google-10000-english`, MIT repo, derived from a Google corpus); replace if unclear. EFF list CC BY attribution | legal review | Owner | Bundling the dictionary | OPEN |
 
 

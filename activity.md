@@ -162,3 +162,10 @@
 - Smoke: `docs/design/screenshots/t011-send-shield.png`, `t011-readout-axxl.png` (holds at accessibility-extra-extra-large; reset to large). Lock and Safety screens were exercised by XCUITest only, not screenshotted.
 - Not verified: Face ID (not built); the VoiceOver actions themselves (XCUITest cannot invoke them; declared in code); real-device Keychain behaviour. Known limits: no Safety button on the group setup and history sheets or the lock screen; the clock is trusted for the delay, so a clock rollback shortens it; the duress mark gives the sender only a haptic, and its only non-gesture alternative is the VoiceOver action (conflict between "hidden" and "visible alternative" left for the owner); a Keychain read error at launch is treated as "no PIN".
 - No new data flow or asset (PIN hashes stay in the local Keychain).
+
+## 2026-11-02 — T009 to T011 verified by the main session
+
+- Loop run 7 (3 iterations: 624 s, 297 s, 375 s) committed T009 a9be1d0, T010 036219b, T011 2f11991.
+- Re-ran: `swift test` 44 tests 0 failures; `xcodebuild test` TEST SUCCEEDED including 3 UI tests (hold-to-wipe, duress PIN through home-and-return); no network APIs. Looked at t009/t010/t011 screenshots. Lock screen, safety sheet and result cards not photographed.
+- Fixed by hand: AppLock treated an unreadable Keychain as "no PIN" and opened unlocked (fail-open, stays open until relaunch). Now fails closed, retries on the next entry; new test `testUnreadableKeychainKeepsTheAppLockedUntilItCanBeRead`; 48 unit tests pass.
+- Open: launch blockers 10 and 11. Minor: "Missed one: add ?" label wraps in a half-width button.

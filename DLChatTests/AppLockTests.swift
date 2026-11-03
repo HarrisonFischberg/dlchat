@@ -54,6 +54,27 @@ final class AppLockTests: XCTestCase {
         XCTAssertNil(stored.range(of: Data("135790".utf8)))
     }
 
+    func testUnreadableKeychainKeepsTheAppLockedUntilItCanBeRead() {
+        struct Unreadable: Error {}
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        var readable = false
+        let lock = AppLock(
+            vault: vault, rounds: 1_000, now: { self.clock }, wipe: { self.wipes += 1 },
+            readSecret: { account in
+                if !readable { throw Unreadable() }
+                return try vault.secret(account: account)
+            })
+        XCTAssertTrue(lock.isLocked, "a read error must not open the app")
+        XCTAssertTrue(lock.hasPIN)
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 5))
+        XCTAssertTrue(lock.isLocked)
+        readable = true
+        XCTAssertEqual(lock.enter("000000"), .wrong(failures: 1))
+        XCTAssertEqual(lock.enter("246810"), .unlocked)
+        XCTAssertFalse(lock.isLocked)
+    }
+
     func testFailuresDelayAndTheDelaySurvivesRelaunch() {
         let vault = makeVault()
         XCTAssertNil(makeLock(vault).setPIN("246810"))
