@@ -124,3 +124,10 @@
 - Not verified: typing on the simulator (no input tool headless; draft-on-keystroke covered by unit tests only); XCUITest kill/relaunch (T009 adds the UI test target); Dynamic Type at large sizes; the "Create or join a group first" and error notes in the simulator.
 - Choices: the current group is the first in the list (as the pill shows); no group picker yet. The draft is kept after reading the words out. Mock.wordCount and Mock.words remain for the Receive mock (T009).
 - No new data flow (drafts stay in the sealed local store) or asset.
+
+## 2026-11-02 — T007, T008 verified by the main session
+
+- Loop run 6 (2 iterations, 139 s and 171 s) committed T007 8a78095 and T008 d047afa. Commits now work headless with a single-line `-m`.
+- Re-ran: `swift test` 35 tests 0 failures; `xcodebuild test` 19 tests TEST SUCCEEDED; no network APIs. Captured Create, Compose, Read-out and Receive with `-seed-demo` (docs/design/screenshots/t008-*.png). Read-out shows real words from the shipped list.
+- Found: the 10/15/20 words selector on New group is a stock segmented control, small, against DESIGN.md (the critique P1 about the old mode switch). Receive is still the mock until T009. Generated-phrase screen, join error and large text not seen.
+- Loop children report running S1-S5 as build/install/launch/screenshot/no crash because the smoke doc was not in their prompt; add a one-line definition to PROMPT.md.
