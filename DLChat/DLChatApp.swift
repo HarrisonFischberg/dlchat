@@ -6,7 +6,7 @@ struct DLChatApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ConceptC(start: launch.screen)
+            RootView(start: launch.screen)
         }
     }
 }

@@ -1,0 +1,146 @@
+import SwiftUI
+import UIKit
+
+// Reusable pieces from DESIGN.md. Screens compose these and add no styling of their own.
+
+struct DLButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, danger }
+    var kind: Kind = .primary
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill = kind == .primary ? Color.dlGo : Color.dlPanel
+        let ink: Color = kind == .primary ? .dlNight : (kind == .danger ? .dlWarn : .dlGo)
+        configuration.label
+            .font(.dl(.title2, .bold))
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(fill, in: RoundedRectangle.panel())
+            .opacity(enabled ? 1 : 0.4)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == DLButtonStyle {
+    static var dlPrimary: DLButtonStyle { .init(kind: .primary) }
+    static var dlSecondary: DLButtonStyle { .init(kind: .secondary) }
+    static var dlDanger: DLButtonStyle { .init(kind: .danger) }
+}
+
+/// Fields need their own edge: Panel Slate on Night Slate is only about 1.15:1 (the Edge Rule).
+struct DLFieldStyle: ViewModifier {
+    var focused: Bool
+    var minHeight: CGFloat = 0
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            .font(.dl(.title2))
+            .foregroundStyle(Color.dlText)
+            .padding(18)
+            .background(Color.dlPanel, in: RoundedRectangle.panel())
+            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : 1.5))
+    }
+}
+
+extension View {
+    func dlField(focused: Bool, minHeight: CGFloat = 0) -> some View { modifier(DLFieldStyle(focused: focused, minHeight: minHeight)) }
+}
+
+struct WordChip: View {
+    let word: String
+    var missing = false
+    var body: some View {
+        Text(missing ? "?" : word)
+            .font(.dl(.callout, .semibold))
+            .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
+            .minimumScaleFactor(0.7).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: DLSize.control)
+            .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+            .overlay(RoundedRectangle.panel(DLRadius.chip).stroke(missing ? Color.dlWarn : .clear, lineWidth: 2))
+            .accessibilityLabel(missing ? "Missing word" : word)
+    }
+}
+
+/// Send / Receive: the active mode is Console White, so green stays reserved for the one primary action.
+struct ModeSwitch: View {
+    @Binding var mode: Int
+    let labels: [String]
+    var body: some View {
+        HStack(spacing: DLSpace.sm) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button { withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
+                    Text(labels[i])
+                        .font(.dl(.title3, .bold))
+                        .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
+                        .minimumScaleFactor(0.7).lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
+                }
+                .accessibilityAddTraits(mode == i ? .isSelected : [])
+            }
+        }
+    }
+}
+
+struct GroupPill: View {
+    let name: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(name, systemImage: "person.3.fill")
+                .font(.dl(.headline))
+                .foregroundStyle(Color.dlText)
+                .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
+                .background(Color.dlPanel, in: Capsule())
+        }
+        .accessibilityLabel("Group \(name). Open group details")
+    }
+}
+
+/// Wipe needs a deliberate 3 second hold. VoiceOver gets a custom action, since holding is a gesture.
+struct HoldToWipeButton: View {
+    var seconds = 3.0
+    let onWipe: () -> Void
+    @State private var held = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text(held ? "Keep holding…" : "Hold to wipe everything")
+            .font(.dl(.title2, .bold))
+            .foregroundStyle(Color.dlWarn)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle().fill(Color.dlWarn.opacity(0.28))
+                        .frame(width: held ? geo.size.width : 0)
+                        .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
+                }
+            }
+            .background(Color.dlPanel, in: RoundedRectangle.panel())
+            .clipShape(RoundedRectangle.panel())
+            .contentShape(RoundedRectangle.panel())
+            .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                held = false
+                onWipe()
+            }, onPressingChanged: { held = $0 })
+            .accessibilityElement()
+            .accessibilityLabel("Wipe everything")
+            .accessibilityHint("Press and hold for three seconds. Erases all groups, phrases and messages. This cannot be undone.")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Wipe everything now", onWipe)
+    }
+}
+
+/// Two buttons side by side, stacked once text is large enough that labels would truncate.
+struct ButtonPair<A: View, B: View>: View {
+    @ViewBuilder var first: A
+    @ViewBuilder var second: B
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DLSpace.sm) { first; second }
+            VStack(spacing: DLSpace.sm) { first; second }
+        }
+    }
+}

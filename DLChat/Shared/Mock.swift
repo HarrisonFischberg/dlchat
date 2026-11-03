@@ -83,13 +83,11 @@ final class Flow: ObservableObject {
     var count: Int { Mock.wordCount(for: text) }
 }
 
-/// Launch arguments for repeatable screenshots: `-concept A|B|C -screen compose`.
+/// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode`.
 struct Launch {
-    let concept: String?
     let screen: Screen?
     init(_ args: [String] = ProcessInfo.processInfo.arguments) {
         func value(_ k: String) -> String? { args.firstIndex(of: k).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
-        concept = value("-concept")
         screen = value("-screen").flatMap(Screen.init(rawValue:))
     }
 }
