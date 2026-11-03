@@ -114,6 +114,8 @@ struct ReceiveView: View {
     @ViewBuilder private func messageCard(_ message: ReadMessage, groupName: String?) -> some View {
         Text(message.text).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
             .accessibilityIdentifier("decoded-text")
+        Button("Copy text") { Hygiene.copyPlaintext(message.text) }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
         if let repair = message.repair {
             Label(repairNote(repair), systemImage: "wrench.and.screwdriver")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)

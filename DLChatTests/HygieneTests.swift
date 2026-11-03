@@ -1,0 +1,57 @@
+import XCTest
+import UIKit
+@testable import DLChat
+
+final class HygieneTests: XCTestCase {
+    private var root: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    private func sources(under dirs: [String]) throws -> [(String, String)] {
+        var found: [(String, String)] = []
+        for dir in dirs {
+            let url = root.appendingPathComponent(dir)
+            let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+            for file in files where file.pathExtension == "swift" && !file.path.contains("/.build/") {
+                found.append((file.path, try String(contentsOf: file, encoding: .utf8)))
+            }
+        }
+        return found
+    }
+
+    func testKeyboardExtensionsAreRefused() {
+        XCTAssertFalse(Hygiene.allowsExtensionPoint(.keyboard))
+        XCTAssertTrue(Hygiene.allowsExtensionPoint(UIApplication.ExtensionPointIdentifier(rawValue: "com.apple.widget-extension")))
+    }
+
+    func testPlaintextCopyWritesTheText() {
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        Hygiene.copyPlaintext("meet at the bridge", to: board)
+        XCTAssertEqual(board.string, "meet at the bridge")
+        XCTAssertEqual(board.items.count, 1)
+    }
+
+    func testEveryTextEntryTurnsAutocorrectOff() throws {
+        let all = try sources(under: ["DLChat/Screens"])
+        XCTAssertFalse(all.isEmpty)
+        for (path, text) in all {
+            let lines = text.components(separatedBy: "\n")
+            for (i, line) in lines.enumerated() where line.contains("TextField(") || line.contains("TextEditor(") || line.contains("SecureField(") {
+                let window = lines[i..<min(i + 6, lines.count)].joined(separator: "\n")
+                XCTAssertTrue(window.contains("autocorrectionDisabled()"), "\(path):\(i + 1) leaves autocorrect on")
+            }
+        }
+    }
+
+    func testNoNetworkAPIsInAppOrCore() throws {
+        // Names are split so this file does not match its own scan.
+        let banned = ["URL" + "Session", "NW" + "Connection", "NW" + "Listener", "CF" + "Socket", "CFStream" + "CreatePair",
+                      "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection"]
+        let all = try sources(under: ["DLChat", "Packages/DLCore/Sources"])
+        XCTAssertGreaterThan(all.count, 10)
+        for (path, text) in all {
+            for name in banned { XCTAssertFalse(text.contains(name), "\(path) uses \(name)") }
+        }
+    }
+}

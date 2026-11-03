@@ -169,3 +169,11 @@
 - Re-ran: `swift test` 44 tests 0 failures; `xcodebuild test` TEST SUCCEEDED including 3 UI tests (hold-to-wipe, duress PIN through home-and-return); no network APIs. Looked at t009/t010/t011 screenshots. Lock screen, safety sheet and result cards not photographed.
 - Fixed by hand: AppLock treated an unreadable Keychain as "no PIN" and opened unlocked (fail-open, stays open until relaunch). Now fails closed, retries on the next entry; new test `testUnreadableKeychainKeepsTheAppLockedUntilItCanBeRead`; 48 unit tests pass.
 - Open: launch blockers 10 and 11. Minor: "Missed one: add ?" label wraps in a half-width button.
+
+## 2026-11-02 - T012 (Ralph iteration, Sonnet)
+
+- Criteria: third-party keyboards blocked; autocorrect off; switcher cover; local-only pasteboard; test greps for network APIs.
+- Added `Shared/Hygiene.swift`: `HygieneAppDelegate` refuses keyboard extension points; `PrivacyCoverWindow` shows an opaque `PrivacyCover` in its own window above sheets whenever the scene is not active (RootView scenePhase); `Hygiene.copyPlaintext` writes with `.localOnly` and a 60 s expiry, used by a new "Copy text" button on the decoded card. `HygieneTests` (4): keyboard extension refused, copy writes the text, source scan that every TextField/SecureField in Screens has autocorrect off, source scan failing on network APIs (URLSession, NWConnection, sockets, WKWebView, Multipeer, ...) in DLChat and DLCore.
+- Commands: `xcodebuild test ... iPhone 18 Pro`: 52 unit tests, 3 UI tests, 0 failures, TEST SUCCEEDED. One earlier full run had the send-then-decode UI test fail (typed words repeated on Receive); it passed alone and on the next full run, so I judged it flaky, cause not found.
+- Not verified: the cover in an actual app-switcher snapshot (no screenshot taken); that the pasteboard carries the localOnly and expiry options (unit test checks only the text); keyboard-extension refusal on a device with a third-party keyboard. Multipeer is banned by the scan; T017 must relax it for that file deliberately. Backup exclusion is covered by T006.
+- No new data flow or asset.

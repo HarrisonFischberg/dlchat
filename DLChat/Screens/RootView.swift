@@ -69,6 +69,7 @@ struct RootView: View {
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
+            PrivacyCoverWindow.set(visible: phase != .active)
             if phase != .active { compose.flush() } else { groups.purgeExpired() }
             if phase == .background { lock.lock() }
         }
