@@ -8,7 +8,7 @@ let package = Package(
     targets: [
         .target(
             name: "DLCore",
-            resources: [.copy("Resources/words.txt")],
+            resources: [.copy("Resources/words.txt"), .copy("Resources/dictionary.txt")],
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
         .testTarget(name: "DLCoreTests", dependencies: ["DLCore"], exclude: ["vectors.json"]),
