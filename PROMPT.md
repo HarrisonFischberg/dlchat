@@ -11,6 +11,6 @@ You are a fresh session. Do exactly ONE task, then stop.
 6. Rules: no third-party dependencies, no network APIs (no URLSession, no sockets; Multipeer only in T017), no real crypto written from scratch (CryptoKit and CommonCrypto only), no secrets or real phrases in logs, tests or screenshots. Never weaken a test to pass. Write whole files, no TODO placeholders.
 7. Update the task's Status in `prd.md` to `done` only when every acceptance criterion is met by real output. Otherwise mark it `ABANDONED` with the reason.
 8. Append to `activity.md`: date, task id, commands run, results, elapsed time, and anything unverified. Record any new data flow in `docs/data-inventory.md` and any new asset in `docs/asset-licenses.md`.
-9. Make one commit for this task only (`git add` the changed files by name, `git commit`). End the message with the Co-Authored-By line from CLAUDE.md or the session. Do not push, init, or change remotes.
+9. Make one commit for this task only: `git add` the changed files by name (one call), then `git commit -m "<one line>" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"` (one call, plain quotes, no heredoc, no `$(...)`). Compound or substituted commands may be refused headless. End the message with the Co-Authored-By line from CLAUDE.md or the session. Do not push, init, or change remotes.
 
 Stop after the commit. If every task is `done` or `ABANDONED`, output `<promise>COMPLETE</promise>`.

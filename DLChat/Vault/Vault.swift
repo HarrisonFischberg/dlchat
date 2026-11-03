@@ -1,0 +1,96 @@
+import CryptoKit
+import Foundation
+
+enum VaultError: Error, Equatable {
+    case corruptStore
+    case keyMissing
+}
+
+/// Keychain secrets plus one sealed store file. The store key lives only in the Keychain,
+/// so deleting it first makes every copy of the file unreadable (crypto-erase).
+final class Vault {
+    static let storeKeyAccount = "storeKey"
+
+    private let keychain: Keychain
+    private let directory: URL
+    private let fileName = "store.bin"
+
+    /// `service` and `directory` are injectable so tests never touch real data.
+    init(service: String = "app.dlchat.vault", directory: URL? = nil) {
+        self.keychain = Keychain(service: service)
+        self.directory = directory ?? URL.applicationSupportDirectory.appending(path: "Vault", directoryHint: .isDirectory)
+    }
+
+    var storeURL: URL { directory.appending(path: fileName, directoryHint: .notDirectory) }
+
+    // MARK: Secrets
+
+    func setSecret(_ data: Data, account: String) throws {
+        precondition(account != Self.storeKeyAccount, "reserved account")
+        try keychain.set(data, account: account)
+    }
+
+    func secret(account: String) throws -> Data? {
+        try keychain.get(account: account)
+    }
+
+    func removeSecret(account: String) throws {
+        precondition(account != Self.storeKeyAccount, "reserved account")
+        try keychain.delete(account: account)
+    }
+
+    // MARK: Sealed store
+
+    /// Returns nil when no store has been written yet.
+    func readStore() throws -> Data? {
+        guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
+        guard let keyData = try keychain.get(account: Self.storeKeyAccount) else { throw VaultError.keyMissing }
+        let blob = try Data(contentsOf: storeURL)
+        do {
+            let box = try ChaChaPoly.SealedBox(combined: blob)
+            return try ChaChaPoly.open(box, using: SymmetricKey(data: keyData))
+        } catch {
+            throw VaultError.corruptStore
+        }
+    }
+
+    func writeStore(_ plaintext: Data) throws {
+        let key = try storeKey()
+        let sealed = try ChaChaPoly.seal(plaintext, using: key).combined
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.complete])
+        var dir = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        try sealed.write(to: storeURL, options: [.atomic, .completeFileProtection])
+        var file = storeURL
+        try file.setResourceValues(values)
+    }
+
+    private func storeKey() throws -> SymmetricKey {
+        if let existing = try keychain.get(account: Self.storeKeyAccount) {
+            return SymmetricKey(data: existing)
+        }
+        let fresh = SymmetricKey(size: .bits256)
+        try keychain.set(fresh.withUnsafeBytes { Data($0) }, account: Self.storeKeyAccount)
+        return fresh
+    }
+
+    // MARK: Wipe
+
+    /// Deletes every Keychain item (the store key first), then the store directory.
+    /// Both steps are attempted even if the first fails; the first error is rethrown.
+    func wipe() throws {
+        var firstError: Error?
+        do { try keychain.delete(account: Self.storeKeyAccount) } catch { firstError = error }
+        do { try keychain.deleteAll() } catch { firstError = firstError ?? error }
+        do {
+            if FileManager.default.fileExists(atPath: directory.path) {
+                try FileManager.default.removeItem(at: directory)
+            }
+        } catch { firstError = firstError ?? error }
+        if let firstError { throw firstError }
+    }
+}

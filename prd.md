@@ -40,7 +40,7 @@ Verification: `V1` = `swift test --package-path Packages/DLCore`. `V2` = `xcodeb
 | T003 | Phrase, keys, Frame seal and open | T002 | Round trip for random input; any flipped bit fails; wrong key fails; vectors reproduced by independent `tools/vectors_check.py`. No third-party Python packages are installed and none may be added: use stdlib `hashlib`/`hmac` for PBKDF2 and HMAC, write HKDF from `hmac`, and a small pure-Python ChaCha20 (RFC 8439) that first passes the RFC 8439 section 2.4.2 test vector. Keystream is counter 1, as ChaChaPoly uses | V1 + script | done |
 | T004 | TextCodec and WordCodec | T003 | Round trip on 10,000 random and listed sentences; ten sample messages within 10% of blueprint estimates or the difference recorded | V1 | done |
 | T005 | Repair search | T004 | Recovers any single missing or wrong word; labelled; under 2 s on the slowest supported simulator run, Release | V1 | done |
-| T006 | Vault and encrypted store | T003 | Keychain `ThisDeviceOnly`; files sealed and excluded from backup; wipe leaves no readable data, proven by test | V2 | pending |
+| T006 | Vault and encrypted store | T003 | Keychain `ThisDeviceOnly`; files sealed and excluded from backup; wipe leaves no readable data, proven by test | V2 | done |
 | T007 | Group create, join, safety words | T006 | Two simulators or test harness produce the same keys and safety words; bad checksum names the problem | V2, S1-S5 | pending |
 | T008 | Compose and read-out screen | T007 | Live word count; large groups; draft survives kill and relaunch | V2, S1-S5 | pending |
 | T009 | Decode screen | T008 | Autocomplete; `?`; repair offer; warning states shown; end-to-end XCUITest sends then decodes | V2, S1-S5 | pending |

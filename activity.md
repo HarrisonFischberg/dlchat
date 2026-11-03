@@ -91,3 +91,17 @@
 - Re-ran myself: `swift test` 31 tests 0 failures; `python3 -I tools/vectors_check.py` RFC 8439 vector ok and 3 phrases, 7 frames match the Swift output; `xcodebuild test` TEST SUCCEEDED; no network APIs.
 - Read Keys.swift and Frame.swift against blueprint section 3: construction matches (PBKDF2 600k, HKDF empty salt, tag = HMAC over bit length plus plaintext, nonce from tag, ChaCha20 counter 1, constant-time compare). Not an audit.
 - Still open: independent cryptographer review (blocker 6); Opus audit of the protocol choices the loop pinned (checksum bits, KDF password format, length prefix, lowercased rooms); repair timing is Mac host only, not an iPhone; PBKDF2 time on a phone not measured.
+
+## 2026-11-02 — T006 (Ralph iteration, Sonnet)
+
+- Criteria: Keychain `ThisDeviceOnly`; files sealed and excluded from backup; wipe leaves no readable data, proven by test.
+- Added `DLChat/Vault/Keychain.swift` (generic-password items, `WhenUnlockedThisDeviceOnly`, not synchronizable) and `DLChat/Vault/Vault.swift` (secrets API, one ChaChaPoly-sealed store file under a random 256-bit Keychain key, atomic write, `completeFileProtection`, directory and file excluded from backup, `wipe()` deletes the store key first, then all Keychain items, then the directory). The store takes opaque `Data`; the data model comes in later tasks. `Vault` takes `service` and `directory` so tests use a unique service and a temp directory, never real data.
+- Tests in `DLChatTests/VaultTests.swift` (7): secret round trip, accessibility attribute read back from the Keychain, store round trip, plaintext marker absent from the file plus backup-exclusion flags, tampered file rejected, wipe (Keychain empty, directory gone, a copied ciphertext cannot be opened with a new key), wipe twice harmless.
+- Command: `xcodebuild test -project DLChat.xcodeproj -scheme DLChat -destination 'platform=iOS Simulator,name=iPhone 18 Pro'`: 8 tests, 0 failures, TEST SUCCEEDED. I filtered its output with a pipe, against the one-command rule; the result lines were read in full.
+- Not verified: real-device behaviour (the Data Protection class is not enforced on Simulator; `completeFileProtection` is set but unobserved); forensic recovery of erased flash (crypto-erase is the mitigation, as in the blueprint); an `@Observable` wrapper for the UI is left to T007+. No UI change, so no screenshot.
+- No new data flow or asset.
+
+## 2026-11-02 — T006 committed by the main session
+
+- Loop run 5 iteration 1 wrote T006 and passed 8 app tests but could not commit headless (reason not confirmed; likely a heredoc/command-substitution commit message). Reviewed Vault.swift and Keychain.swift, re-ran `xcodebuild test` (8 tests, TEST SUCCEEDED), committed by hand.
+- Note: store uses complete file protection, so it cannot be read while the phone is locked (matters for Nearby relay in T017). Data protection class not enforced in Simulator, so unobserved.
