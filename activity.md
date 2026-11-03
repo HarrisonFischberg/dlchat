@@ -11,3 +11,10 @@
 - Measured word lists and message lengths with `tools/wordlist_analysis.py`; read FCC and Apple text.
 - Wrote `docs/blueprint.md`, `prd.md`, data inventory; blockers 5-8 added.
 - Owner approved blueprint and PRD with all recommended decisions. No app code written. Next: Phase 3B design directions (Sonnet).
+
+## 2026-11-02 — Phase 3B (Sonnet)
+
+- Created DLChat.xcodeproj (synchronized groups, iOS 17, no dependencies). Build and `SmokeTests` pass on iPhone 18 Pro simulator.
+- Built concepts A Night Watch, B Logbook, C Console under DLChat/Concepts; 12 screenshots in docs/design/screenshots.
+- Fixed after first capture: decode result hidden behind the tab bar in A and C; uneven phrase rows in B.
+- Impeccable shape/critique/audit not run (lean). Waiting on owner pick.
