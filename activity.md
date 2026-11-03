@@ -209,3 +209,10 @@
 - Commands: `swift test --package-path Packages/DLCore`: 68 tests, 0 failures (modem tests about 50 s in debug). Result: 500/500 at 12 dB; sweep 100/100 at 9, 0, -3 and -6 dB.
 - Not verified: anything real. Simulated channel only (launch blocker 2): no speaker, mic, VOX, squelch tail, AGC or pre-emphasis. The 100% rates mean the sim is easy for this modem at these SNRs, not that radios are; the sim has no multipath or fading and chops are covered by one unit test only. Burst length for 64 bytes is about 6.3 s, under the blueprint's 10 s. Decode cost not measured in Release or on a device (T016). 8 kHz is the modem rate; T016 must resample from the audio hardware rate.
 - No new data flow or asset.
+
+## 2026-11-03 — T015 verified by the main session
+
+- Loop run 9 (1 iteration, 385 s, $10 cap) committed T015 0c4ea31.
+- Re-ran `swift test`: 68 tests, 0 failures (about 64 s debug). Read the harness: random payload, encode, ChannelSim handheld profile with +-1% drift, ModemDecoder, then exact payload equality; threshold 475 of 500. Honest end-to-end, not a loopback of the sent bytes.
+- Result is simulated only (claims-evidence.md). The simulator has no speaker, mic, VOX, squelch tail or fading, and 100 of 100 down to -6 dB says it is easy, not that radios are. Frame of 64 bytes is about 6.3 s on air. Interleaving from the blueprint was skipped (one RS codeword repairs 8 bytes of dropout).
+- Not measured: release-build decode speed, any device or real radio (launch blocker 2).
