@@ -4,6 +4,7 @@ import UIKit
 struct RootView: View {
     let start: Screen?
     @StateObject private var flow = Flow()
+    @State private var groups = GroupModel()
     @State private var mode = 0
     @State private var reading = false
     @State private var creating = false
@@ -14,7 +15,7 @@ struct RootView: View {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack {
-                    GroupPill(name: Mock.groupName) { creating = true }
+                    GroupPill(name: groups.groups.first?.name ?? "New group") { creating = true }
                     Spacer()
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
@@ -30,7 +31,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .fullScreenCover(isPresented: $reading) { TeleprompterView(flow: flow) { reading = false } }
-        .sheet(isPresented: $creating) { GroupSetupView() }
+        .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onAppear {
             switch start {
             case .decode: mode = 1
@@ -198,47 +199,5 @@ private struct ReceiveView: View {
         .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.dlPanel, in: RoundedRectangle.panel())
         .accessibilityElement(children: .combine)
-    }
-}
-
-private struct GroupSetupView: View {
-    @State private var wiped = false
-    var body: some View {
-        ZStack {
-            Color.dlNight.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("New group").font(.dl(.largeTitle, .bold)).foregroundStyle(Color.dlText)
-                    Text("Share these 15 words in person, never over the radio. Sample words only.")
-                        .font(.dl(.body)).foregroundStyle(Color.dlSoft)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 3), spacing: DLSpace.xs) {
-                        ForEach(Array(Mock.phrase.enumerated()), id: \.offset) { n, w in
-                            VStack(spacing: 2) {
-                                Text("\(n + 1)").font(.caption2).foregroundStyle(Color.dlSoft).monospacedDigit()
-                                Text(w).font(.dl(.headline, .bold)).foregroundStyle(Color.dlText).minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 64)
-                            .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(Mock.safety.joined(separator: " · ")).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
-                        Text("Safety words. Everyone's phone should show these same three. If one differs, someone entered the phrase wrong.")
-                            .font(.footnote).foregroundStyle(Color.dlSoft)
-                    }
-                    .accessibilityElement(children: .combine)
-                    Button("Show QR code") {}.buttonStyle(.dlSecondary)
-                    HoldToWipeButton { wiped = true }
-                    if wiped {
-                        Text("Wiped. In the real app all groups and messages would now be gone.")
-                            .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
-                    }
-                }
-                .padding(DLSpace.lg)
-            }
-        }
-        .presentationDetents([.large])
-        .preferredColorScheme(.dark)
     }
 }

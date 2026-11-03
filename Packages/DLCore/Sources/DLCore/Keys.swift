@@ -18,6 +18,14 @@ public struct Keys {
         self.init(master: Keys.derivedMaster(phrase: phrase), room: room)
     }
 
+    /// Rebuilds keys from a stored master key (see `masterData`); skips the slow PBKDF2 step.
+    public init(masterData: Data, room: String = "") {
+        self.init(master: SymmetricKey(data: masterData), room: room)
+    }
+
+    /// The derived master key, for the caller's Keychain cache. Treat it like the phrase.
+    public var masterData: Data { Data(master.bytes) }
+
     /// Reuses an already derived master key, so changing rooms stays fast.
     public init(master: SymmetricKey, room: String = "") {
         self.master = master

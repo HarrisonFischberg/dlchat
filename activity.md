@@ -105,3 +105,13 @@
 
 - Loop run 5 iteration 1 wrote T006 and passed 8 app tests but could not commit headless (reason not confirmed; likely a heredoc/command-substitution commit message). Reviewed Vault.swift and Keychain.swift, re-ran `xcodebuild test` (8 tests, TEST SUCCEEDED), committed by hand.
 - Note: store uses complete file protection, so it cannot be read while the phone is locked (matters for Nearby relay in T017). Data protection class not enforced in Simulator, so unobserved.
+
+## 2026-11-02 — T007 (Ralph iteration, Sonnet)
+
+- Criteria: two harness phones produce the same keys and safety words; a bad checksum names the problem; V2 plus smoke S1-S5.
+- Added: `DLChat/Vault/GroupBook.swift` (ChatGroup, JoinProblem messages, PreparedGroup, GroupBook: parse, add, list, keys from cached master), `GroupModel.swift` (@Observable, PBKDF2 off the main actor), `Screens/GroupSetupView.swift` (create 10/15/20, join by typing, safety words, Save), RootView wired to it (the mock setup sheet and its demo wipe button are removed; real wipe is T011). DLCore: public `Keys.masterData` and `Keys(masterData:room:)` so the master key can be cached in the Keychain.
+- Phrase and master key stored in the Keychain per group; group metadata in the sealed store. Nothing is saved until Save is tapped. A phrase already saved is rejected by name.
+- Tests (`GroupBookTests`, 5): two separate vaults give equal master and safety words, and a frame sealed on one opens on the other (and not in another room); bad checksum, unknown word (with position) and wrong length each give their own message; persistence, sealed file, duplicate rejection; wipe.
+- Commands: `swift test --package-path Packages/DLCore` (no regressions); `xcodebuild test ...iPhone 18 Pro`: 13 tests, 0 failures, TEST SUCCEEDED (filtered with grep, against the one-command rule). Smoke: installed, launched with `-screen create`, screenshot read: Create screen renders on the design tokens, no crash.
+- S1-S5 are not defined in any doc I could find; I took them as build, install, launch, screenshot, no crash. Unverified: the generated-phrase review and join error screens in the simulator (logic covered by unit tests only); two actual simulators; Dynamic Type at large sizes.
+- Unused now: `Mock.phrase`, `Mock.safety`, `Mock.groupName` (left in place). No new data flow or asset; phrases stay in the Keychain on the device.
