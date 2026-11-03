@@ -31,3 +31,7 @@ Screenshots: `docs/design/screenshots/{A,B,C}-{create,compose,readout,decode}.pn
 - One build holds all three concepts, not one git worktree per option, because they share a project and a native build is slow. All sit on `feat/dlchat-foundation`, in `DLChat/Concepts/{A,B,C}`; the losers are deleted after you pick.
 - Screenshots are dark/light as each concept chooses. Dynamic Type at large sizes and VoiceOver were not checked. Targets are meant to be 44 pt or more but were not measured.
 - Opus writes the recommendation (`docs/design/comparison.md`); it does not exist yet.
+
+## Decision
+
+Owner picked **C. Console** on 2026-11-02. A and B were deleted from the source tree (they remain in git history at commit 203d84b, and their screenshots stay in `docs/design/screenshots/`). Opus has not written `comparison.md`; the owner chose without it.
