@@ -11,6 +11,6 @@ let package = Package(
             resources: [.copy("Resources/words.txt")],
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
-        .testTarget(name: "DLCoreTests", dependencies: ["DLCore"]),
+        .testTarget(name: "DLCoreTests", dependencies: ["DLCore"], exclude: ["vectors.json"]),
     ]
 )

@@ -54,3 +54,12 @@
 - Loop run 3 completed T002 (commit 34b27c3, 191 s). Re-checked: 1024 unique lines, SHA-256 starts 5546897b (matches the pin), `swift test` 6 tests pass, `xcodebuild test` TEST SUCCEEDED with the new package resource, no network APIs.
 - Not done: frequency dictionary moved to T004 (license blocker 8). EFF source copy has no dice numbers and is verified by line count only.
 - Approved run of 3 iterations ended (2 stalled on the rtk hook, 1 completed). Next run needs a new approval.
+
+## 2026-11-02 — T003 (Ralph iteration, Sonnet)
+
+- Criteria: round trip for random input; any flipped bit fails; wrong key fails; vectors reproduced by independent `tools/vectors_check.py` (stdlib only, RFC 8439 2.4.2 self-test first).
+- Added to DLCore: `Bits`, `Phrase` (generate, parse, 4-bit SHA-256 checksum), `Keys` (PBKDF2 via CommonCrypto, HKDF and ChaChaPoly via CryptoKit), `Frame.seal/open`, `Opened`. Tests in `FrameTests.swift`.
+- Commands: `python3 -I tools/vectors_check.py --write`, then without `--write`: RFC vector ok, 3 phrases and 7 frames match. `swift test --package-path Packages/DLCore`: 14 tests, 0 failures, including a Swift test that reproduces every Python vector (`vectors.json`) and one that flips each bit of 64- and 128-bit-tag frames. Grep for network APIs in the package: none.
+- Choices the blueprint left open (now part of the wire format): checksum is the top 4 bits of SHA-256 over the packed secret bits; KDF password is the words joined by single spaces; HKDF salt is empty (equal to 32 zero bytes); safety words are the first 30 bits of HKDF(master, "safety") as three 10-bit indexes; the HMAC length prefix is 4 bytes big endian; room words are lowercased; frame length is not sent (the receiver derives P's length from the frame, and the tag covers it).
+- `Frame.seal` takes `body: Bits` (text bits and padding) instead of `text:`, since TextCodec is T004. Padding to a word boundary is also T004/WordCodec.
+- Not verified: `xcodebuild` of the app (not part of T003's V1; no UI change). No new data flow or asset. Cryptographer review stays launch blocker 6.
