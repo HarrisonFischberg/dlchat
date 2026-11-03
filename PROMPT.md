@@ -1,17 +1,15 @@
 # Per-iteration instructions (dlchat)
 
-Each fresh session:
+You are a fresh session. Do exactly ONE task, then stop.
 
-1. Read `CLAUDE.md`, `prd.md`, `activity.md`, and `docs/launch-blockers.md`.
-2. Pick exactly one dependency-ready atomic task from `prd.md`.
-3. Establish a bounded `/goal` quoting that task's acceptance criteria and the
-   verification command whose real output will decide it. Max 5 turns.
-4. Implement only that task.
-5. Run the task's automated checks plus the relevant browser or runtime check.
-6. Update the task status and record evidence paths.
-7. Append progress, commands, results, and blockers to `activity.md`.
-8. Commit only this task's changes, if commits are authorized.
+1. Read `CLAUDE.md`, `prd.md`, `docs/blueprint.md`, `DESIGN.md`, the tail of `activity.md`, and `docs/launch-blockers.md`.
+2. Pick the first task in the `prd.md` table whose Status is `pending` and whose dependencies are all `done`. A task whose dependency is `ABANDONED` or `blocked` is not ready; skip it.
+3. Treat that task's acceptance criteria and verification command as your goal. You are bounded by a per-iteration dollar cap set by the owner; if you are running out, stop cleanly, mark the task `ABANDONED` with the reason, and commit. State the criteria at the start, and check them against real command output at the end.
+4. Implement only that task. Follow `docs/blueprint.md`; if the blueprint is wrong or incomplete, do not redesign: write the problem to `activity.md` and `docs/launch-blockers.md` and output `<promise>BLOCKED</promise>`.
+5. Run the task's verification command. UI tasks also boot the simulator (iPhone 18 Pro), capture a screenshot with `xcrun simctl io`, and check there are no errors. Apply `DESIGN.md`; build UI only from `DLChat/Design`.
+6. Rules: no third-party dependencies, no network APIs (no URLSession, no sockets; Multipeer only in T017), no real crypto written from scratch (CryptoKit and CommonCrypto only), no secrets or real phrases in logs, tests or screenshots. Never weaken a test to pass. Write whole files, no TODO placeholders.
+7. Update the task's Status in `prd.md` to `done` only when every acceptance criterion is met by real output. Otherwise mark it `ABANDONED` with the reason.
+8. Append to `activity.md`: date, task id, commands run, results, elapsed time, and anything unverified. Record any new data flow in `docs/data-inventory.md` and any new asset in `docs/asset-licenses.md`.
+9. Make one commit for this task only (`git add` the changed files by name, `git commit`). End the message with the Co-Authored-By line from CLAUDE.md or the session. Do not push, init, or change remotes.
 
-Stop on verified completion, a documented blocker needing human input, or the
-turn limit. Never mark a blocked task passing to end the loop. Emit the success
-marker only when every approved task genuinely meets its acceptance criteria.
+Stop after the commit. If every task is `done` or `ABANDONED`, output `<promise>COMPLETE</promise>`.
