@@ -48,3 +48,9 @@
 - Selection prefers words in both lists, then about two syllables, then short. A few words may still sound alarming or odd (arson, assault, vixen); the owner read-aloud pass (blocker 9) decides replacements before the list is frozen.
 - EFF licence text was not re-fetched; the CC BY 3.0 US entry comes from the blueprint.
 - No new data flow. Elapsed: about 8 minutes.
+
+## 2026-11-02 — T002 verified by the main session
+
+- Loop run 3 completed T002 (commit 34b27c3, 191 s). Re-checked: 1024 unique lines, SHA-256 starts 5546897b (matches the pin), `swift test` 6 tests pass, `xcodebuild test` TEST SUCCEEDED with the new package resource, no network APIs.
+- Not done: frequency dictionary moved to T004 (license blocker 8). EFF source copy has no dice numbers and is verified by line count only.
+- Approved run of 3 iterations ended (2 stalled on the rtk hook, 1 completed). Next run needs a new approval.
