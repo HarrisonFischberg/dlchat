@@ -185,3 +185,11 @@
 - Commands: `swift test --package-path Packages/DLCore` all pass (QRTransport 6 tests); `xcodebuild test ... iPhone 18 Pro`: 59 unit tests, 3 UI tests, 0 failures, TEST SUCCEEDED. Smoke: screenshots `docs/design/screenshots/t013-message-qr.png`, `t013-scan-simulator.png` (unsupported note), `t013-message-qr-axxl.png` (holds, scrolls). Found and fixed on the way: title crowded the buttons at large text. Filtered output with grep, against the one-command rule.
 - Not verified: live camera scanning (launch blocker 12); the hold-to-show phrase QR in a screenshot (no input tool; code unit tested through the same generator); brightness is not raised for scanning. Phrase QR has no non-gesture alternative other than the words already shown.
 - No new data flow (camera frames in memory only, already in data-inventory) or asset.
+
+## 2026-11-02 - T014 (Ralph iteration, Sonnet)
+
+- Criteria: reproducible seeded channel profiles with bandpass, clipping, noise, drift, chop; V1.
+- Added DLCore `ChannelSim` (Profile: sampleRate, seed, driftPPM, clipGain, bandpass, snrDB, chopCount/chopSeconds; presets `.clean` and `.handheld`). Order: drift, clipping, 4th-order Butterworth passband, noise, squelch chops. Noise is white Gaussian run through the same passband and scaled so the RMS ratio to the filtered signal is exact. Own SplitMix64 generator so output does not depend on the platform. 7 `ChannelSimTests`: clean is identity, same seed same output and different seed differs, passband gain in and out of band, clipping bounds, SNR measured within 0.1 dB at 6/12/20, drift length ratio, chop duration.
+- Command: `swift test --package-path Packages/DLCore`: 57 tests, 0 failures.
+- Not verified: the simulator is a model, not real radio (launch blocker 2). SNR is defined against the filtered signal in the passband; T015 should record that definition with its numbers. No UI, so no smoke.
+- No new data flow or asset.
