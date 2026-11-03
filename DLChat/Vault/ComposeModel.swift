@@ -16,6 +16,9 @@ final class ComposeModel {
     }
     /// Room word the next message is sealed under; empty is the group's default room.
     var room = ""
+    /// Hidden option: seal the next message with the duress flag so the receiver is warned.
+    /// Shows no mark in the words, and is cleared when the read-out closes.
+    var duress = false
     private(set) var count = 0
     private(set) var words: [String] = []
     private(set) var problem: String?
@@ -65,13 +68,26 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return false }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            words = try Composer.compose(text: text, keys: keys)
+            words = try Composer.compose(text: text, keys: keys, flags: duress ? 1 : 0)
             problem = nil
             return true
         } catch {
             problem = "Type a message with letters or numbers first."
             return false
         }
+    }
+
+    /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft
+    /// reaches a fresh store.
+    func discard() {
+        loaded = false
+        loadedFor = nil
+        text = ""
+        saveTask?.cancel()
+        words = []
+        room = ""
+        duress = false
+        problem = nil
     }
 
     private func scheduleSave() {

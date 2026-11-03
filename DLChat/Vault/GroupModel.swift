@@ -16,11 +16,30 @@ final class GroupModel {
     private(set) var groups: [ChatGroup] = []
     private(set) var loadFailed = false
 
+    private(set) var wipeFailed = false
+
+    let vault: Vault
     private let book: GroupBook
 
     init(vault: Vault = Vault()) {
+        self.vault = vault
         book = GroupBook(vault: vault)
         reload()
+    }
+
+    /// Panic wipe: the store key goes first, then every Keychain item and the store file. Callers
+    /// reset any screen state that holds plaintext before calling this.
+    @discardableResult
+    func wipeEverything() -> Bool {
+        do {
+            try vault.wipe()
+            wipeFailed = false
+        } catch {
+            wipeFailed = true
+        }
+        retention = .standard
+        reload()
+        return !wipeFailed
     }
 
     func reload() {

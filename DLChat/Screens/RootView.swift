@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var groups: GroupModel
     @State private var compose: ComposeModel
     @State private var decode: DecodeModel
+    @State private var lock: AppLock
+    @State private var safety = false
     @State private var mode = 0
     @State private var reading = false
     @State private var creating = false
@@ -16,8 +18,23 @@ struct RootView: View {
         self.start = start
         let model = GroupModel.make()
         _groups = State(initialValue: model)
-        _compose = State(initialValue: ComposeModel(groups: model))
-        _decode = State(initialValue: DecodeModel(groups: model))
+        let decodeModel = DecodeModel(groups: model)
+        _decode = State(initialValue: decodeModel)
+        let composeModel = ComposeModel(groups: model)
+        _compose = State(initialValue: composeModel)
+        _lock = State(initialValue: AppLock(vault: model.vault) {
+            composeModel.discard()
+            decodeModel.clear()
+            model.wipeEverything()
+        })
+    }
+
+    /// Panic wipe: screens holding plaintext are cleared first, then the Vault is erased.
+    private func wipeEverything() {
+        compose.discard()
+        decode.clear()
+        groups.wipeEverything()
+        lock.removePINs()
     }
 
     private func showWords() {
@@ -31,6 +48,7 @@ struct RootView: View {
                 HStack {
                     GroupPill(name: groups.groups.first?.name ?? "New group") { creating = true }
                     Spacer()
+                    SafetyButton { safety = true }
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
@@ -40,14 +58,19 @@ struct RootView: View {
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
             }
         }
+        .overlay { if lock.isLocked { LockView(lock: lock).transition(.opacity) } }
         .tint(Color.dlGo)
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .fullScreenCover(isPresented: $reading) { TeleprompterView(words: compose.words) { reading = false } }
+        .fullScreenCover(isPresented: $reading) {
+            TeleprompterView(words: compose.words, lock: lock, wipe: wipeEverything) { reading = false; compose.duress = false }
+        }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { compose.flush() } else { groups.purgeExpired() }
+            if phase == .background { lock.lock() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .task {
@@ -73,6 +96,11 @@ private struct SendView: View {
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
+    private func toggleDuress() {
+        compose.duress.toggle()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     var body: some View {
         VStack(spacing: DLSpace.md) {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
@@ -86,6 +114,10 @@ private struct SendView: View {
                 Spacer()
             }
             .accessibilityElement(children: .combine)
+            // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
+            .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
             if let group = compose.group, !group.rooms.isEmpty {
                 Picker("Room", selection: Bindable(compose).room) {
                     Text("Main").tag("")
@@ -113,8 +145,11 @@ private struct SendView: View {
 
 private struct TeleprompterView: View {
     let words: [String]
+    let lock: AppLock
+    let wipe: () -> Void
     let done: () -> Void
     @State private var step = 0
+    @State private var safety = false
     @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 54
 
     var body: some View {
@@ -127,6 +162,7 @@ private struct TeleprompterView: View {
                     ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
                         .accessibilityLabel("Progress")
                     Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
+                    SafetyButton { safety = true }
                     Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                 }
@@ -154,6 +190,7 @@ private struct TeleprompterView: View {
             }
             .padding(DLSpace.md)
         }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { wipe(); done() }) { safety = false } }
         .onAppear { step = Launch().screen == .readout ? 2 : 0 }
     }
 }

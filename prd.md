@@ -45,7 +45,7 @@ Verification: `V1` = `swift test --package-path Packages/DLCore`. `V2` = `xcodeb
 | T008 | Compose and read-out screen | T007 | Live word count; large groups; draft survives kill and relaunch | V2, S1-S5 | done |
 | T009 | Decode screen | T008 | Autocomplete; `?`; repair offer; warning states shown; end-to-end XCUITest sends then decodes | V2, S1-S5 | done |
 | T010 | Replay list, rooms, retention | T009 | Duplicate labelled; room isolates; retention purges on schedule | V2 | done |
-| T011 | Panic wipe, PIN, duress PIN, duress flag | T006, T009 | Hold wipes; duress PIN wipes silently and looks normal; failures delay; flag visible only to receiver; VoiceOver alternative works | V2 | pending |
+| T011 | Panic wipe, PIN, duress PIN, duress flag | T006, T009 | Hold wipes; duress PIN wipes silently and looks normal; failures delay; flag visible only to receiver; VoiceOver alternative works | V2 | done |
 | T012 | Hygiene | T009 | Third-party keyboards blocked; autocorrect off; switcher cover; local-only pasteboard; test greps for network APIs and fails on any | V2 | pending |
 | T013 | QR send, scan and phrase share | T007 | Generated frame round trips through generator and a CIDetector test; phrase QR only while held; scanning itself flagged device-only | V2 | pending |
 | T014 | ChannelSim | T001 | Reproducible seeded channel profiles: bandpass, clipping, noise, drift, chop | V1 | pending |
