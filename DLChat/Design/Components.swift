@@ -51,14 +51,14 @@ struct WordChip: View {
     let word: String
     var missing = false
     var body: some View {
-        Text(missing ? "?" : word)
+        Text(word)
             .font(.dl(.callout, .semibold))
             .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
             .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
             .overlay(RoundedRectangle.panel(DLRadius.chip).stroke(missing ? Color.dlWarn : .clear, lineWidth: 2))
-            .accessibilityLabel(missing ? "Missing word" : word)
+            .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
 

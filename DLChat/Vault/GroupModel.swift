@@ -2,6 +2,12 @@ import DLCore
 import Foundation
 import Observation
 
+struct KeySet {
+    let groupName: String
+    let room: String
+    let keys: Keys
+}
+
 /// App-level group state for the UI. Key derivation runs off the main actor.
 @MainActor
 @Observable
@@ -42,6 +48,20 @@ final class GroupModel {
 
     func keys(for group: ChatGroup) throws -> Keys? {
         try book.keys(for: group)
+    }
+
+    /// Every key set a received message could belong to: each group's default room, then its named rooms.
+    /// Order matches `Receiver`'s `keysIndex`.
+    func keySets() -> [KeySet] {
+        var out: [KeySet] = []
+        for group in groups {
+            for room in [""] + group.rooms {
+                if let keys = try? book.keys(for: group, room: room) {
+                    out.append(KeySet(groupName: group.name, room: room, keys: keys))
+                }
+            }
+        }
+        return out
     }
 
     func draft(for groupID: UUID?) -> String {

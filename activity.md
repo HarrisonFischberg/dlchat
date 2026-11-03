@@ -135,3 +135,12 @@
 ## 2026-11-02 — main session
 - Replaced the stock 10/15/20 words segmented control on New group with `ModeSwitch` (64pt buttons), per DESIGN.md. Screenshot: docs/design/screenshots/t007-words-selector.png. Build succeeded; full tests not re-run before the next loop.
 - PROMPT.md now defines S1-S5.
+
+## 2026-11-02 - T009 (Ralph iteration, Sonnet)
+
+- Criteria: autocomplete; `?`; repair offer; warning states; end-to-end XCUITest sends then decodes; V2 plus smoke.
+- Added DLCore `Receiver` (exact read, single-word repair, suggestions, time notes, duress flag) with 9 `ReceiverTests`. App: `DecodeModel` (words kept across Send/Receive, exact read on every word, a single `?` or off-list word repaired automatically and labelled, a wrong word repaired on "Try to repair", paste of several words split, key sets for every group and room), real `ReceiveView` (suggestions, Missed one, Undo, Start over, states: no group, typing, more than one gap, repairing, could not decrypt, verified, repaired with word named, duress, clock may differ, old message, group name when several). Mock receive view removed from RootView. New `DLChatUITests` target (pbxproj and scheme edited by hand) with `SendThenDecodeUITests`: reads the spoken words from the read-out screen, types them on Receive, expects the English back. 7 `DecodeModelTests`.
+- Bug found and fixed on the way: ingesting pasted words from a `didSet` on an `@Observable` property looped (1,350 words); now the view calls `ingestTyped()` from `onChange`.
+- Commands: `swift test --package-path Packages/DLCore`: 44 tests, 0 failures. `xcodebuild test ...iPhone 18 Pro`: 26 unit tests 0 failures, TEST SUCCEEDED (output filtered with grep, against the one-command rule); UI test also passed on its own run (`-only-testing:DLChatUITests`, 25 s). Smoke: launched `-seed-demo -screen decode`, screenshots `docs/design/screenshots/t009-receive-empty.png` and `t009-receive-axxl.png` (holds at accessibility-extra-extra-large; size reset to large). App log shows only XCTest automation noise, none from app code.
+- Not verified: decoded, repaired and warning cards in a screenshot (no input tool outside XCUITest; their logic is unit tested); Listen and Scan QR are still stubs (T016, T013); typed words are kept in memory only, not across a kill; replay "already received" is T010. Unused now: Mock receive data.
+- No new data flow or asset.

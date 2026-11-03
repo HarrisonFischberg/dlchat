@@ -5,6 +5,7 @@ struct RootView: View {
     let start: Screen?
     @State private var groups: GroupModel
     @State private var compose: ComposeModel
+    @State private var decode: DecodeModel
     @State private var mode = 0
     @State private var reading = false
     @State private var creating = false
@@ -16,6 +17,7 @@ struct RootView: View {
         let model = GroupModel.make()
         _groups = State(initialValue: model)
         _compose = State(initialValue: ComposeModel(groups: model))
+        _decode = State(initialValue: DecodeModel(groups: model))
     }
 
     private func showWords() {
@@ -32,7 +34,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords) } else { ReceiveView() }
+                if mode == 0 { SendView(compose: compose, show: showWords) } else { ReceiveView(decode: decode) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -47,12 +49,13 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { compose.flush() }
         }
-        .onChange(of: groups.groups) { _, _ in compose.syncGroup() }
+        .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .task {
             #if DEBUG
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()
+            decode.refreshKeys()
             switch start {
             case .decode: mode = 1
             case .readout: showWords()
@@ -127,7 +130,9 @@ private struct TeleprompterView: View {
                 }
                 .id(i)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(groups[i].joined(separator: " "))
+                .accessibilityIdentifier("readout-words")
                 Spacer(minLength: 0)
                 HStack(spacing: DLSpace.sm) {
                     Button("Back") { withAnimation(.snappy(duration: 0.25)) { step = max(0, i - 1) } }
@@ -141,86 +146,5 @@ private struct TeleprompterView: View {
             .padding(DLSpace.md)
         }
         .onAppear { step = Launch().screen == .readout ? 2 : 0 }
-    }
-}
-
-/// Receive: result on top, a real entry field with suggestions, and the words typed so far.
-private struct ReceiveView: View {
-    @State private var entered = Mock.receivedWords.enumerated().map { $0.offset == Mock.missingIndex ? "?" : $0.element }
-    @State private var typed = ""
-    @FocusState private var focused: Bool
-
-    private var complete: Bool { entered.count >= Mock.receivedWords.count }
-    private var suggestions: [String] {
-        let p = typed.lowercased()
-        return p.isEmpty ? [] : Array(Mock.sampleWords.filter { $0.hasPrefix(p) }.prefix(6))
-    }
-
-    private func add(_ w: String) {
-        let t = w.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !t.isEmpty else { return }
-        entered.append(t); typed = ""
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DLSpace.md) {
-                result
-                if !focused {
-                    ButtonPair {
-                        Button("Listen") {}.buttonStyle(.dlSecondary)
-                    } second: {
-                        Button("Scan QR") {}.buttonStyle(.dlSecondary)
-                    }
-                }
-                TextField("Type a word you heard", text: $typed)
-                    .focused($focused).submitLabel(.next)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .onSubmit { add(typed); focused = true }
-                    .dlField(focused: focused)
-                if !suggestions.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: DLSpace.xs) {
-                            ForEach(suggestions, id: \.self) { s in
-                                Button { add(s); focused = true } label: {
-                                    Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
-                                        .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                                        .background(Color.dlPanel, in: Capsule())
-                                }
-                            }
-                        }
-                    }
-                }
-                ButtonPair {
-                    Button("Missed one: add ?") { add("?") }.buttonStyle(.dlSecondary)
-                } second: {
-                    Button("Undo") { _ = entered.popLast() }.buttonStyle(.dlSecondary).disabled(entered.isEmpty)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DLSpace.xs)], spacing: DLSpace.xs) {
-                    ForEach(entered.indices, id: \.self) { i in WordChip(word: entered[i], missing: entered[i] == "?") }
-                }
-                .accessibilityElement(children: .contain)
-            }
-            .padding(DLSpace.md)
-        }
-        .scrollDismissesKeyboard(.interactively)
-    }
-
-    @ViewBuilder private var result: some View {
-        VStack(alignment: .leading, spacing: DLSpace.xs) {
-            if focused {
-                Text("\(entered.count) words so far").font(.dl(.headline)).foregroundStyle(Color.dlSoft)
-            } else if complete {
-                Text(Mock.receivedPlain).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
-                Label("1 word repaired: harbor", systemImage: "checkmark.seal").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)
-                Text("Sent 2 h ago").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-            } else {
-                Text("\(entered.count) words so far").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
-                Text("Keep typing. The message appears when it can be read.").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-            }
-        }
-        .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
-        .accessibilityElement(children: .combine)
     }
 }
