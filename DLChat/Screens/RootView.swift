@@ -3,12 +3,24 @@ import UIKit
 
 struct RootView: View {
     let start: Screen?
-    @StateObject private var flow = Flow()
-    @State private var groups = GroupModel()
+    @State private var groups: GroupModel
+    @State private var compose: ComposeModel
     @State private var mode = 0
     @State private var reading = false
     @State private var creating = false
     @State private var keyboardUp = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(start: Screen?) {
+        self.start = start
+        let model = GroupModel.make()
+        _groups = State(initialValue: model)
+        _compose = State(initialValue: ComposeModel(groups: model))
+    }
+
+    private func showWords() {
+        if compose.prepareWords() { reading = true }
+    }
 
     var body: some View {
         ZStack {
@@ -20,7 +32,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(flow: flow, reading: $reading) } else { ReceiveView() }
+                if mode == 0 { SendView(compose: compose, show: showWords) } else { ReceiveView() }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -30,12 +42,20 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        .fullScreenCover(isPresented: $reading) { TeleprompterView(flow: flow) { reading = false } }
+        .fullScreenCover(isPresented: $reading) { TeleprompterView(words: compose.words) { reading = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
-        .onAppear {
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { compose.flush() }
+        }
+        .onChange(of: groups.groups) { _, _ in compose.syncGroup() }
+        .task {
+            #if DEBUG
+            await groups.seedDemoIfNeeded()
+            #endif
+            compose.syncGroup()
             switch start {
             case .decode: mode = 1
-            case .readout: reading = true
+            case .readout: showWords()
             case .create: creating = true
             default: break
             }
@@ -44,27 +64,30 @@ struct RootView: View {
 }
 
 private struct SendView: View {
-    @ObservedObject var flow: Flow
-    @Binding var reading: Bool
+    let compose: ComposeModel
+    let show: () -> Void
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
     var body: some View {
         VStack(spacing: DLSpace.md) {
-            TextField("Type your message", text: $flow.text, axis: .vertical)
+            TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .dlField(focused: focused, minHeight: 140)
             HStack(alignment: .firstTextBaseline) {
-                Text("\(flow.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
+                Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.dlText).monospacedDigit()
                 Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }
             .accessibilityElement(children: .combine)
+            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
+                Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
+            }
             Spacer(minLength: 0)
-            Button("Show the words") { focused = false; reading = true }
-                .buttonStyle(.dlPrimary).disabled(flow.count == 0)
+            Button("Show the words") { focused = false; show() }
+                .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
             ButtonPair {
                 Button("Play as sound") {}.buttonStyle(.dlSecondary)
             } second: {
@@ -77,13 +100,13 @@ private struct SendView: View {
 }
 
 private struct TeleprompterView: View {
-    @ObservedObject var flow: Flow
+    let words: [String]
     let done: () -> Void
     @State private var step = 0
     @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 54
 
     var body: some View {
-        let groups = flow.words.chunked(3)
+        let groups = words.chunked(3)
         let i = min(step, groups.count - 1)
         ZStack {
             Color.dlNight.ignoresSafeArea()

@@ -40,8 +40,43 @@ final class GroupModel {
         }
     }
 
+    func keys(for group: ChatGroup) throws -> Keys? {
+        try book.keys(for: group)
+    }
+
+    func draft(for groupID: UUID?) -> String {
+        (try? book.draft(for: groupID)) ?? ""
+    }
+
+    func setDraft(_ text: String, for groupID: UUID?) throws {
+        try book.setDraft(text, for: groupID)
+    }
+
     func save(name: String, prepared: PreparedGroup) throws {
         try book.add(name: name, prepared: prepared)
         reload()
     }
 }
+
+#if DEBUG
+extension GroupModel {
+    /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
+    /// Only seeds when that vault is empty, so a relaunch shows what was saved.
+    static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
+        guard arguments.contains("-seed-demo") else { return GroupModel() }
+        let dir = URL.temporaryDirectory.appending(path: "dlchat-demo-vault", directoryHint: .isDirectory)
+        return GroupModel(vault: Vault(service: "app.dlchat.demo", directory: dir))
+    }
+
+    func seedDemoIfNeeded(arguments: [String] = ProcessInfo.processInfo.arguments) async {
+        guard arguments.contains("-seed-demo"), groups.isEmpty else { return }
+        guard let prepared = try? await prepareNew(words: 10) else { return }
+        try? save(name: "Demo group", prepared: prepared)
+        try? setDraft("need water at north gate", for: groups.first?.id)
+    }
+}
+#else
+extension GroupModel {
+    static func make() -> GroupModel { GroupModel() }
+}
+#endif

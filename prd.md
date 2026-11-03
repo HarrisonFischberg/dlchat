@@ -42,7 +42,7 @@ Verification: `V1` = `swift test --package-path Packages/DLCore`. `V2` = `xcodeb
 | T005 | Repair search | T004 | Recovers any single missing or wrong word; labelled; under 2 s on the slowest supported simulator run, Release | V1 | done |
 | T006 | Vault and encrypted store | T003 | Keychain `ThisDeviceOnly`; files sealed and excluded from backup; wipe leaves no readable data, proven by test | V2 | done |
 | T007 | Group create, join, safety words | T006 | Two simulators or test harness produce the same keys and safety words; bad checksum names the problem | V2, S1-S5 | done |
-| T008 | Compose and read-out screen | T007 | Live word count; large groups; draft survives kill and relaunch | V2, S1-S5 | pending |
+| T008 | Compose and read-out screen | T007 | Live word count; large groups; draft survives kill and relaunch | V2, S1-S5 | done |
 | T009 | Decode screen | T008 | Autocomplete; `?`; repair offer; warning states shown; end-to-end XCUITest sends then decodes | V2, S1-S5 | pending |
 | T010 | Replay list, rooms, retention | T009 | Duplicate labelled; room isolates; retention purges on schedule | V2 | pending |
 | T011 | Panic wipe, PIN, duress PIN, duress flag | T006, T009 | Hold wipes; duress PIN wipes silently and looks normal; failures delay; flag visible only to receiver; VoiceOver alternative works | V2 | pending |

@@ -74,13 +74,28 @@ final class GroupBook {
     // MARK: Groups
 
     func groups() throws -> [ChatGroup] {
-        guard let data = try vault.readStore() else { return [] }
-        return try Self.decoder.decode(StoreFile.self, from: data).groups.sorted { $0.sortIndex < $1.sortIndex }
+        try loadStore().groups.sorted { $0.sortIndex < $1.sortIndex }
+    }
+
+    // MARK: Drafts
+
+    /// Unsent message text for a group (`nil` key: no group yet). Empty when none was saved.
+    func draft(for groupID: UUID?) throws -> String {
+        try loadStore().drafts[Self.draftKey(groupID)] ?? ""
+    }
+
+    func setDraft(_ text: String, for groupID: UUID?) throws {
+        var file = try loadStore()
+        let key = Self.draftKey(groupID)
+        guard (file.drafts[key] ?? "") != text else { return }
+        if text.isEmpty { file.drafts[key] = nil } else { file.drafts[key] = text }
+        try saveStore(file)
     }
 
     @discardableResult
     func add(name: String, prepared: PreparedGroup, now: Date = Date()) throws -> ChatGroup {
-        var all = try groups()
+        var file = try loadStore()
+        var all = file.groups.sorted { $0.sortIndex < $1.sortIndex }
         for existing in all where try phraseText(for: existing) == prepared.phrase.text {
             throw JoinProblem.alreadyJoined(name: existing.name)
         }
@@ -92,7 +107,8 @@ final class GroupBook {
         try vault.setSecret(Data(prepared.phrase.text.utf8), account: Self.phraseAccount(group.id))
         try vault.setSecret(prepared.masterData, account: Self.masterAccount(group.id))
         all.append(group)
-        try vault.writeStore(try Self.encoder.encode(StoreFile(groups: all)))
+        file.groups = all
+        try saveStore(file)
         return group
     }
 
@@ -108,8 +124,29 @@ final class GroupBook {
     // MARK: Storage
 
     private struct StoreFile: Codable {
-        var groups: [ChatGroup]
+        var groups: [ChatGroup] = []
+        var drafts: [String: String] = [:]
+
+        init() {}
+
+        // Stores written before drafts existed have no `drafts` key.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            groups = try c.decode([ChatGroup].self, forKey: .groups)
+            drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
+        }
     }
+
+    private func loadStore() throws -> StoreFile {
+        guard let data = try vault.readStore() else { return StoreFile() }
+        return try Self.decoder.decode(StoreFile.self, from: data)
+    }
+
+    private func saveStore(_ file: StoreFile) throws {
+        try vault.writeStore(try Self.encoder.encode(file))
+    }
+
+    private static func draftKey(_ id: UUID?) -> String { id?.uuidString ?? "none" }
 
     private static func phraseAccount(_ id: UUID) -> String { "phrase/\(id.uuidString)" }
     private static func masterAccount(_ id: UUID) -> String { "master/\(id.uuidString)" }

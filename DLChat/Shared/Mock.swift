@@ -75,14 +75,6 @@ enum Screen: String, Hashable, CaseIterable {
     case create, compose, readout, decode
 }
 
-final class Flow: ObservableObject {
-    @Published var text = "need water at north gate"
-    @Published var step = 0
-
-    var words: [String] { Mock.words(for: text) }
-    var count: Int { Mock.wordCount(for: text) }
-}
-
 /// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode`.
 struct Launch {
     let screen: Screen?

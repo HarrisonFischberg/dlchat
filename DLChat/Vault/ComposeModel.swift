@@ -1,0 +1,83 @@
+import DLCore
+import Foundation
+import Observation
+
+/// The message being written. The text is autosaved to the sealed store per group, so a kill or
+/// relaunch brings it back. The spoken words are made only when the person asks to read them.
+@MainActor
+@Observable
+final class ComposeModel {
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            count = Composer.wordCount(text: text)
+            scheduleSave()
+        }
+    }
+    private(set) var count = 0
+    private(set) var words: [String] = []
+    private(set) var problem: String?
+
+    @ObservationIgnored private let groups: GroupModel
+    @ObservationIgnored private var loadedFor: UUID?
+    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    init(groups: GroupModel) {
+        self.groups = groups
+    }
+
+    var group: ChatGroup? { groups.groups.first }
+
+    /// Call at launch and whenever the first group changes. Text typed before any group existed
+    /// moves to the new group rather than being replaced by its empty draft.
+    func syncGroup() {
+        let id = group?.id
+        guard !loaded || id != loadedFor else { return }
+        let carried = loaded && loadedFor == nil ? text : ""
+        if loaded, loadedFor != nil { flush() }
+        if !carried.isEmpty { try? groups.setDraft("", for: nil) }
+        loaded = true
+        loadedFor = id
+        let saved = groups.draft(for: id)
+        text = saved.isEmpty ? carried : saved
+        if saved.isEmpty, !carried.isEmpty { flush() }
+    }
+
+    /// Writes the draft now. Used on backgrounding, where a delayed save might not run.
+    func flush() {
+        saveTask?.cancel()
+        guard loaded else { return }
+        do {
+            try groups.setDraft(text, for: loadedFor)
+            problem = nil
+        } catch {
+            problem = "The draft could not be saved."
+        }
+    }
+
+    /// Seals the text with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareWords() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group) else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            words = try Composer.compose(text: text, keys: keys)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+}
