@@ -84,3 +84,10 @@
 - Not verified: timing on an actual iOS simulator or device (measured on the Mac host, arm64); timing with many stored groups and rooms (cost grows linearly with the number of key sets, about 0.12 s each at 25 words); `xcodebuild` of the app (not in T005's V1; no UI change).
 - Blueprint note: the repair spends about 14 bits of the 64-bit margin on voice; with several key sets tried the margin is lower. The UI task should say "repaired" and name the word.
 - No new data flow or asset.
+
+## 2026-11-02 — T003 to T005 verified by the main session
+
+- Loop run 4 (3 iterations, 171 s, 178 s, 242 s, all committed): T003 437b345, T004 160d435, T005 7857ec6.
+- Re-ran myself: `swift test` 31 tests 0 failures; `python3 -I tools/vectors_check.py` RFC 8439 vector ok and 3 phrases, 7 frames match the Swift output; `xcodebuild test` TEST SUCCEEDED; no network APIs.
+- Read Keys.swift and Frame.swift against blueprint section 3: construction matches (PBKDF2 600k, HKDF empty salt, tag = HMAC over bit length plus plaintext, nonce from tag, ChaCha20 counter 1, constant-time compare). Not an audit.
+- Still open: independent cryptographer review (blocker 6); Opus audit of the protocol choices the loop pinned (checksum bits, KDF password format, length prefix, lowercased rooms); repair timing is Mac host only, not an iPhone; PBKDF2 time on a phone not measured.
