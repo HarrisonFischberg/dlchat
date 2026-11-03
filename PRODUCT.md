@@ -35,6 +35,7 @@ Power or cell outage; neighbors on FRS/GMRS-style handhelds listening in on shar
 - Real-radio audio reliability and Bluetooth range cannot be verified in Simulator; they are recorded as untested until run on devices.
 - App Store distribution requires encryption export-compliance answers.
 - Free; no accounts; no analytics.
+- Phrase length is user-chosen, not fixed at 7: the owner wants 10, 15, or 20 words available for stronger security. Default length and the entropy shown per length are open decisions for the blueprint.
 
 ## Brand Commitments
 
