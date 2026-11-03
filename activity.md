@@ -131,3 +131,7 @@
 - Re-ran: `swift test` 35 tests 0 failures; `xcodebuild test` 19 tests TEST SUCCEEDED; no network APIs. Captured Create, Compose, Read-out and Receive with `-seed-demo` (docs/design/screenshots/t008-*.png). Read-out shows real words from the shipped list.
 - Found: the 10/15/20 words selector on New group is a stock segmented control, small, against DESIGN.md (the critique P1 about the old mode switch). Receive is still the mock until T009. Generated-phrase screen, join error and large text not seen.
 - Loop children report running S1-S5 as build/install/launch/screenshot/no crash because the smoke doc was not in their prompt; add a one-line definition to PROMPT.md.
+
+## 2026-11-02 — main session
+- Replaced the stock 10/15/20 words segmented control on New group with `ModeSwitch` (64pt buttons), per DESIGN.md. Screenshot: docs/design/screenshots/t007-words-selector.png. Build succeeded; full tests not re-run before the next loop.
+- PROMPT.md now defines S1-S5.

@@ -61,10 +61,9 @@ struct GroupSetupView: View {
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.words).autocorrectionDisabled()
                 .dlField(focused: focused)
-            Picker("Phrase length", selection: $wordCount) {
-                ForEach([10, 15, 20], id: \.self) { Text("\($0) words").tag($0) }
-            }
-            .pickerStyle(.segmented)
+            ModeSwitch(
+                mode: Binding(get: { [10, 15, 20].firstIndex(of: wordCount) ?? 1 }, set: { wordCount = [10, 15, 20][$0] }),
+                labels: ["10 words", "15 words", "20 words"])
             Button(working ? "Making the phrase…" : "Make the phrase") { generate() }
                 .buttonStyle(.dlPrimary).disabled(working)
         }
