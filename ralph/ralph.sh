@@ -22,10 +22,9 @@ mkdir -p ralph/logs
 ALLOW=(Read Edit Write Glob Grep
   "Bash(swift:*)" "Bash(xcodebuild:*)" "Bash(xcrun simctl:*)" "Bash(python3:*)"
   "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git add:*)" "Bash(git commit:*)"
-  "Bash(ls:*)" "Bash(mkdir:*)" "Bash(mv:*)" "Bash(shasum:*)" "Bash(wc:*)" "Bash(grep:*)")
+  "Bash(cd:*)" "Bash(ls:*)" "Bash(mkdir:*)" "Bash(mv:*)" "Bash(shasum:*)" "Bash(wc:*)" "Bash(grep:*)")
 DENY=("Bash(git push:*)" "Bash(sudo:*)" "Bash(rm -rf:*)" WebFetch WebSearch)
 
-stalls=0
 for ((i = 1; i <= N; i++)); do
   before=$(git rev-parse HEAD)
   start=$(date +%s)
@@ -40,7 +39,6 @@ for ((i = 1; i <= N; i++)); do
   [[ "$out" == *"<promise>BLOCKED</promise>"* ]] && { echo "Blocked: see activity.md and docs/launch-blockers.md."; exit 2; }
 
   if [ "$(git rev-parse HEAD)" = "$before" ]; then
-    stalls=$((stalls + 1))
     # Lean mode: one iteration without a commit stops the run and escalates to Opus.
     echo "No commit this iteration. Stopping; escalate to Opus with ralph/logs/iter-$i.log."
     exit 3
