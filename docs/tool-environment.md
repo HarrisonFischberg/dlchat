@@ -4,7 +4,7 @@ Verified: 2026-11-02. Mode: lean. Platform profile: iPhone, native SwiftUI (Xcod
 
 | Tool | Available | Version | How verified |
 | --- | --- | --- | --- |
-| Replica | YES (plugin `replica-skill@replica-skill`; `replica-*` skills in session list) | plugin 1.0.0 | `installed_plugins.json`; not exercised yet (no references, so recon/entrepreneur skipped) |
+| Replica | YES (plugin `replica-skill@replica-skill`) | plugin 1.0.0 | `replica-architect` invoked 2026-11-02: requires a recon map, none exists, web-backend stack table not applicable. No output used. recon, entrepreneur NOT APPLICABLE (no references) |
 | REA (MCP tools answer, not just skill installed) | YES, MCP `rea` connected | n/a | tools listed in session; NOT USED, no reference targets |
 | Claude Code `/goal` | UNVERIFIED | | Check before Phase 4 relies on it |
 | Ralph fresh-context shell loop | NOT YET | | Only `ralph-loop` plugin (same-context) installed; quickstart repo must be cloned in Phase 4 |
@@ -16,7 +16,7 @@ Impeccable hooks (from `~/projects/.claude/settings.local.json`, kept): `Session
 
 | Skill | Available | Version / source | How verified |
 | --- | --- | --- | --- |
-| ui-ux-pro-max (design decisions) | YES | vendored in `~/.claude/skills` | listed in session skills; Python 3.9.6 present |
+| ui-ux-pro-max (design decisions) | YES | vendored in `~/.claude/skills` | Ran `search.py --design-system` 2026-11-02. Kept only: dark OLED, high contrast, low emission. Rejected as wrong fit: enterprise web pattern, Google Fonts, editorial type (PRODUCT.md: native SF, system colors) |
 | fixing-accessibility (edit-time a11y) | YES | vendored in `~/.claude/skills` | listed in session skills |
 | web-quality-audit + siblings (evidence) | N/A for this app | | Native iOS app, no rendered web pages. Native evidence comes from `ios-accessibility`, `swiftui-performance-audit`, and Simulator checks |
 

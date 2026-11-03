@@ -16,7 +16,7 @@ Neighborhood groups and preparedness-minded households using walkie-talkies duri
 
 ## Product Purpose
 
-DLChat lets people within walkie-talkie range talk privately on public airwaves with no internet. A group shares a secret phrase of about 7 words. The app derives a key from it, encrypts a message, and renders the result as gibberish words that can be read aloud, as audio tones played into a radio, as a QR code, or sent over Bluetooth. Only phrase holders can decrypt. Success: a neighbor with no setup beyond the phrase can send and read a message in under a minute.
+DLChat lets people within walkie-talkie range talk privately on public airwaves with no internet. A group shares a generated secret phrase of 10, 15 or 20 words. The app derives a key from it, encrypts a message, and renders the result as gibberish words that can be read aloud, as audio tones played into a radio, as a QR code, or sent over Bluetooth. Only phrase holders can decrypt. Success: a neighbor with no setup beyond the phrase can send and read a message in under a minute.
 
 ## Positioning
 
@@ -35,7 +35,7 @@ Power or cell outage; neighbors on FRS/GMRS-style handhelds listening in on shar
 - Real-radio audio reliability and Bluetooth range cannot be verified in Simulator; they are recorded as untested until run on devices.
 - App Store distribution requires encryption export-compliance answers.
 - Free; no accounts; no analytics.
-- Phrase length is user-chosen, not fixed at 7: the owner wants 10, 15, or 20 words available for stronger security. Default length and the entropy shown per length are open decisions for the blueprint.
+- Phrase length is 10, 15 or 20 words; the proposed default is 15 (see `docs/blueprint.md`).
 
 ## Brand Commitments
 
