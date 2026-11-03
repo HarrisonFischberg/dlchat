@@ -127,11 +127,15 @@ final class GroupModel {
 #if DEBUG
 extension GroupModel {
     /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
-    /// Only seeds when that vault is empty, so a relaunch shows what was saved.
+    /// Only seeds when that vault is empty, so a relaunch shows what was saved. Add `-reset-demo` for a clean start.
     static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
         guard arguments.contains("-seed-demo") else { return GroupModel() }
         let dir = URL.temporaryDirectory.appending(path: "dlchat-demo-vault", directoryHint: .isDirectory)
-        return GroupModel(vault: Vault(service: "app.dlchat.demo", directory: dir))
+        let vault = Vault(service: "app.dlchat.demo", directory: dir)
+        // `-reset-demo` starts clean. The demo Keychain items survive between simulator runs, so a PIN left
+        // behind by an earlier or failed run would otherwise open the next launch on the lock screen.
+        if arguments.contains("-reset-demo") { try? vault.wipe() }
+        return GroupModel(vault: vault)
     }
 
     func seedDemoIfNeeded(arguments: [String] = ProcessInfo.processInfo.arguments) async {

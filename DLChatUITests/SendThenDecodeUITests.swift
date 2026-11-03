@@ -11,7 +11,7 @@ final class SendThenDecodeUITests: XCTestCase {
 
     func testSendThenDecodeEndToEnd() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed-demo"]
+        app.launchArguments = ["-seed-demo", "-reset-demo"]
         app.launch()
 
         let show = app.buttons["Show the words"]

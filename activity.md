@@ -193,3 +193,10 @@
 - Command: `swift test --package-path Packages/DLCore`: 57 tests, 0 failures.
 - Not verified: the simulator is a model, not real radio (launch blocker 2). SNR is defined against the filtered signal in the passband; T015 should record that definition with its numbers. No UI, so no smoke.
 - No new data flow or asset.
+
+## 2026-11-03 — T012 to T014 verified by the main session
+
+- Loop run 8 (3 iterations: 318 s, 471 s, 81 s) committed T012 08776db, T013 777be34, T014 a3dc2a9.
+- Re-ran: `swift test` 57 tests 0 failures; `xcodebuild test` TEST SUCCEEDED twice after the fix below; no network APIs outside tests. Pasteboard copy sets localOnly and a 60 s expiry (Hygiene.swift:10-13). QR show and scan screens captured (t013-qr.png, t013-scan.png); scan correctly falls back in the simulator.
+- Flaky UI test root cause found: the demo vault Keychain items persist between simulator runs, so a PIN left by an earlier or failed run opened the next launch on the lock screen and failed all 3 UI tests (one run took 39 minutes). Fix: `-reset-demo` launch argument wipes the demo vault first; both UI test files pass it. Not a product bug.
+- Not verified: privacy cover in a real app-switcher snapshot; third-party keyboard refusal on a device; QR scan with a real camera; phrase QR hold behaviour (no headless press-and-hold).

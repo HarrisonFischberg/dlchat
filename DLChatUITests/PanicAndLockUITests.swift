@@ -11,7 +11,7 @@ final class PanicAndLockUITests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed-demo"]
+        app.launchArguments = ["-seed-demo", "-reset-demo"]
         app.launch()
         let show = app.buttons["Show the words"]
         XCTAssertTrue(show.waitForExistence(timeout: 20))
