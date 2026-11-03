@@ -1,6 +1,7 @@
 # DLChat blueprint
 
-Status: DRAFT, awaiting owner approval. Author: Opus, Phase 3, 2026-11-02.
+Status: APPROVED by owner 2026-11-02. Author: Opus, Phase 3.
+Owner decisions: build, disclose and get attorney review for radio rules; 1024 radio-distinct word list; default 15 words; real encryption replaces the mixed dictionary.
 No code exists yet. Numbers marked *estimate* come from the throwaway model in
 `tools/wordlist_analysis.py`, not from the app.
 

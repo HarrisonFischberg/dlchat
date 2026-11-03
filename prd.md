@@ -1,6 +1,6 @@
 # DLChat — PRD
 
-Status: DRAFT, awaiting owner approval. Created 2026-11-02. Design and protocol: `docs/blueprint.md`.
+Status: APPROVED by owner 2026-11-02. Created 2026-11-02. Design and protocol: `docs/blueprint.md`.
 
 ## Purpose
 
