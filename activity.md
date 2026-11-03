@@ -73,3 +73,14 @@
 - Choices the blueprint left open (now wire format): normalization is lowercase, split on non-alphanumerics and at letter/digit boundaries, words joined by one space; punctuation and capitals do not survive; digit runs and unknown words are spelled; padding is random bits added before sealing so the tag covers it.
 - Dictionary source: no third-party frequency list was used (launch blocker 8 still open for any future list); the words were written for this project. Weights are Zipf-style by file rank (1,000,000/(rank+2)), not tuned on real text. A better list or tuned weights means a protocol version bump.
 - Not verified: `xcodebuild` of the app with the new resource (not part of T004's V1; no UI change). No new data flow. No new third-party asset.
+
+## 2026-11-02 — T005 (Ralph iteration, Sonnet)
+
+- Criteria: recovers any single missing or wrong word; labelled; under 2 s, Release.
+- Added `Repair.search(words:tagBits:trying:) -> Repaired?` (DLCore). `?` or an off-list word is a known gap and only that position is searched (1024 candidates); with no gap every position is tried with every other word (about 1023 x words). Two or more gaps, a wrong group or room, or an intact message returns nil. `Repaired` names the position, the heard word (nil if missing) and the replacement, plus `wasMissing` and the `Opened` result, so the UI can label it. Each candidate goes through `Frame.open`; no crypto was added.
+- Tests in `RepairTests.swift`: missing word at every position (25-word message), wrong word at every position, sampled wrong values at one position, off-list word, 128-bit tag, key order, and the give-up cases.
+- `swift test --package-path /Users/harrison/projects/dlchat/Packages/DLCore`: 31 tests, 0 failures. Debug worst case 1.2 s. An exhaustive 1023-value test took 116 s in Debug, so it was cut to a stride sample (every 23rd value plus the last).
+- Release: `swift test -c release -Xswiftc -enable-testing --filter RepairTests/testWorstCaseSearchTime`: 0.12 s for 25 words (longest sample, wrong word last, one key set), limit 2 s.
+- Not verified: timing on an actual iOS simulator or device (measured on the Mac host, arm64); timing with many stored groups and rooms (cost grows linearly with the number of key sets, about 0.12 s each at 25 words); `xcodebuild` of the app (not in T005's V1; no UI change).
+- Blueprint note: the repair spends about 14 bits of the 64-bit margin on voice; with several key sets tried the margin is lower. The UI task should say "repaired" and name the word.
+- No new data flow or asset.
