@@ -21,6 +21,8 @@ final class ComposeModel {
     var duress = false
     private(set) var count = 0
     private(set) var words: [String] = []
+    /// The text inside the message QR code, made when the person asks to show it.
+    private(set) var qr = ""
     private(set) var problem: String?
 
     @ObservationIgnored private let groups: GroupModel
@@ -77,6 +79,22 @@ final class ComposeModel {
         }
     }
 
+    /// Seals the text as a QR code payload with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareQR() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            qr = try Composer.composeQR(text: text, keys: keys, flags: duress ? 1 : 0)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
     /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft
     /// reaches a fresh store.
     func discard() {
@@ -85,6 +103,7 @@ final class ComposeModel {
         text = ""
         saveTask?.cancel()
         words = []
+        qr = ""
         room = ""
         duress = false
         problem = nil

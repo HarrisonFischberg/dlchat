@@ -68,6 +68,14 @@ public enum Receiver {
         return message(from: found.opened, repair: found)
     }
 
+    /// Opens the text of a scanned QR code. Nil if it is not a frame or no key set authenticates it.
+    public static func readQR(payload: String, trying keys: [Keys]) -> ReadMessage? {
+        guard let frame = QRTransport.frame(from: payload),
+              let opened = Frame.open(frame, tagBits: QRTransport.tagBits, trying: keys)
+        else { return nil }
+        return message(from: opened, repair: nil)
+    }
+
     public static func timeNote(sentAt: Date, now: Date = Date()) -> TimeNote {
         let ahead = sentAt.timeIntervalSince(now)
         if ahead > Frame.slotSeconds { return .clockMayDiffer }

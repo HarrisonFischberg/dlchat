@@ -7,6 +7,7 @@ struct ReceiveView: View {
     let groups: GroupModel
     @FocusState private var focused: Bool
     @State private var showingHistory = false
+    @State private var scanning = Launch().screen == .scan
 
     var body: some View {
         ScrollView {
@@ -16,7 +17,7 @@ struct ReceiveView: View {
                     ButtonPair {
                         Button("Listen") {}.buttonStyle(.dlSecondary)
                     } second: {
-                        Button("Scan QR") {}.buttonStyle(.dlSecondary)
+                        Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }
                     Button("Received messages and rooms") { showingHistory = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
@@ -65,6 +66,10 @@ struct ReceiveView: View {
             .padding(DLSpace.md)
         }
         .scrollDismissesKeyboard(.interactively)
+        .fullScreenCover(isPresented: $scanning) {
+            QRScanView(title: "Scan a message", rejected: "That code is not a message for your groups.",
+                       onFound: { decode.readScanned($0) }) { scanning = false }
+        }
         .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
     }
 

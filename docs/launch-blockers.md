@@ -12,6 +12,7 @@
 | 9 | Owner read-aloud pass of the 1024-word list: say pairs aloud over a radio or phone and replace words that sound alike | human review | Owner | Freezing the list (changing it later breaks interop) | OPEN |
 | 10 | Owner decision: the duress flag is a hidden 1-second press (blueprint), but the UX baseline wants a visible, non-gesture alternative. Loop only added a VoiceOver action. Recommended: keep the hidden gesture and add a toggle inside the Safety sheet | decision | Owner | Gate A (UX baseline) | OPEN |
 | 11 | PIN lock weaknesses left by T011: rolling the device clock back shortens the wrong-PIN wait; no wipe button on the lock screen, group sheets or history; Face ID not built | failed check | Opus audit | Gate A | OPEN |
+| 12 | Camera QR scanning (message and phrase) cannot run in Simulator: DataScannerViewController is unsupported there. Owner test on a real iPhone: scan a message code and a phrase code from a second phone, deny camera once and see the note | failed check (untestable here) | Owner with two phones | QR transport claim | OPEN |
 | 8 | License review of the frequency word list source (`first20hours/google-10000-english`, MIT repo, derived from a Google corpus); replace if unclear. EFF list CC BY attribution | legal review | Owner | Bundling the dictionary | OPEN |
 
 

@@ -19,4 +19,12 @@ public enum Composer {
         let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
         return try WordCodec.encode(frame)
     }
+
+    /// The text for a QR code carrying the sealed message (128-bit tag, see `QRTransport`).
+    public static func composeQR(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> String {
+        let tagBits = QRTransport.tagBits
+        let body = WordCodec.pad(try TextCodec.encode(text), tagBits: tagBits)
+        let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
+        return QRTransport.payload(for: frame)
+    }
 }

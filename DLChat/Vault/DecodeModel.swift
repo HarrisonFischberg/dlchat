@@ -94,6 +94,19 @@ final class DecodeModel {
         run(automatic: false)
     }
 
+    /// Opens the text of a scanned QR code with every group's keys. Returns false when nothing
+    /// authenticates, leaving the screen as it was. Hearing the same message again, by QR or words, is a repeat.
+    func readScanned(_ payload: String) -> Bool {
+        guard !keySets.isEmpty,
+              let message = Receiver.readQR(payload: payload, trying: keySets.map(\.keys)) else { return false }
+        generation += 1
+        lastShown = nil
+        entered = []
+        typed = ""
+        show(message)
+        return true
+    }
+
     // MARK: Private
 
     /// Pasted or dictated text with several words: every finished word is added, the rest stays typed.

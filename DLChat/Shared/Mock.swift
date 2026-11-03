@@ -72,10 +72,10 @@ extension Array where Element == String {
 }
 
 enum Screen: String, Hashable, CaseIterable {
-    case create, compose, readout, decode
+    case create, compose, readout, decode, qr, scan
 }
 
-/// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode`.
+/// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode|qr|scan`.
 struct Launch {
     let screen: Screen?
     init(_ args: [String] = ProcessInfo.processInfo.arguments) {

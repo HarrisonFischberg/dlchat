@@ -1,3 +1,4 @@
+import DLCore
 import SwiftUI
 
 /// Create a group (generate and show the phrase) or join one (type the phrase). Nothing is saved
@@ -12,6 +13,7 @@ struct GroupSetupView: View {
     @State private var typed = ""
     @State private var prepared: PreparedGroup?
     @State private var working = false
+    @State private var scanning = false
     @State private var problem: String?
     @FocusState private var focused: Bool
 
@@ -46,6 +48,15 @@ struct GroupSetupView: View {
                 .padding(DLSpace.lg)
             }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            QRScanView(title: "Scan the phrase", rejected: "That code is not a group phrase.",
+                       onFound: { found in
+                           guard GroupSetupView.looksLikePhrase(found) else { return false }
+                           typed = found
+                           join()
+                           return true
+                       }) { scanning = false }
         }
         .presentationDetents([.large])
         .preferredColorScheme(.dark)
@@ -84,6 +95,8 @@ struct GroupSetupView: View {
                 .dlField(focused: focused, minHeight: 140)
             Button(working ? "Checking…" : "Check the phrase") { join() }
                 .buttonStyle(.dlPrimary).disabled(working || typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Scan the phrase QR code") { focused = false; scanning = true }
+                .buttonStyle(.dlSecondary).disabled(working).accessibilityIdentifier("scan-phrase")
         }
     }
 
@@ -104,6 +117,7 @@ struct GroupSetupView: View {
                     }
                 }
             }
+            if !joining { HoldToShowPhrase(phrase: prepared.phrase.text) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(prepared.safetyWords.joined(separator: " · ")).font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                 Text("Safety words. Everyone's phone should show these same three. If one differs, someone entered the phrase wrong.")
@@ -113,6 +127,11 @@ struct GroupSetupView: View {
             Button("Save group") { save(prepared) }.buttonStyle(.dlPrimary)
             Button("Start over") { self.prepared = nil; problem = nil }.buttonStyle(.dlSecondary)
         }
+    }
+
+    /// A phrase code is the group's words separated by spaces. Message codes and other codes are not.
+    static func looksLikePhrase(_ text: String) -> Bool {
+        Phrase.lengths.contains(text.split(whereSeparator: \.isWhitespace).count)
     }
 
     // MARK: Actions
