@@ -8,5 +8,6 @@ build/
 *.log
 ralph/logs/
 DerivedData/
+.build/
 *.xcuserstate
 xcuserdata/

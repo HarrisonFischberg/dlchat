@@ -25,3 +25,11 @@
 - Critique run once (24/40); P1/P2 fixed: Receive entry field, big mode buttons, no lock icon, plainer labels, field edges, hold-to-wipe, large-text stacking, keyboard collapse.
 - Not verified: VoiceOver, hold-to-wipe, suggestion strip, Reduce Motion. See docs/design/system.md.
 - Next: Phase 4 task T001 and onward (needs Ralph setup, /goal check).
+
+## 2026-11-02 — T001 (Phase 4, Ralph loop plus supervised finish)
+
+- Loop run 1, iteration 1: created `Packages/DLCore` and linked it into the app, `xcodebuild test` passed, but `swift test` was refused (headless approval), so no commit. Stall stop fired. Cost: 53 s.
+- Loop run 2, iteration 1 (after allowing `cd` and rewording the prompt): every Bash call refused, including `git`; no commit. Stall stop fired again. Cost: 34 s. Third approved iteration NOT spent.
+- Finished by hand in the main session: `swift test --package-path Packages/DLCore` 1 test passed; `xcodebuild test` (DLChat scheme, iPhone 18 Pro) TEST SUCCEEDED; grep for URLSession, NWConnection, CFStream finds nothing. Reviewed the pbxproj diff (adds local package reference only).
+- Not done: a launch screenshot for T001 (the app is the existing Console screens, not empty).
+- Open problem: the headless loop cannot run Bash even with `--allowedTools`. Cause not found. See below.
