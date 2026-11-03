@@ -1,0 +1,65 @@
+import CryptoKit
+import DLCore
+import Foundation
+
+/// How long received messages (and the hashes that spot a repeat) are kept.
+enum Retention: String, Codable, CaseIterable, Identifiable {
+    case off, day, week, month, forever
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "Don't keep"
+        case .day: return "1 day"
+        case .week: return "7 days"
+        case .month: return "30 days"
+        case .forever: return "Forever"
+        }
+    }
+
+    /// Nil for `forever`; zero for `off`.
+    var seconds: TimeInterval? {
+        switch self {
+        case .off: return 0
+        case .day: return 86_400
+        case .week: return 7 * 86_400
+        case .month: return 30 * 86_400
+        case .forever: return nil
+        }
+    }
+
+    static let standard = Retention.week
+}
+
+/// One received message as kept in the sealed store. `id` is a SHA-256 over what makes a message
+/// the same message, so hearing it again is recognised without keeping the words.
+struct StoredMessage: Codable, Identifiable, Equatable {
+    var id: String
+    var groupID: UUID
+    var room: String
+    var text: String
+    var sentAt: Date
+    var recordedAt: Date
+    var repairedWord: String?
+    var duress: Bool
+    var timesHeard: Int
+
+    static func identity(of message: ReadMessage, groupID: UUID, room: String) -> String {
+        var data = Data(groupID.uuidString.utf8)
+        data.append(0)
+        data.append(Data(room.lowercased().utf8))
+        data.append(0)
+        data.append(Data(String(Int(message.sentAt.timeIntervalSince1970)).utf8))
+        data.append(0)
+        data.append(contentsOf: [message.salt, message.flags])
+        data.append(Data(message.text.utf8))
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+enum RecordResult: Equatable {
+    case new
+    /// Heard before; `firstHeard` is when it was first recorded.
+    case repeated(firstHeard: Date)
+}

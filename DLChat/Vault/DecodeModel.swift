@@ -19,10 +19,13 @@ final class DecodeModel {
     private(set) var entered: [String] = []
     private(set) var outcome: Outcome = .typing
     var typed = ""
+    /// Set when the message on screen was heard before; the time it was first recorded.
+    private(set) var heardBefore: Date?
 
     @ObservationIgnored private let groups: GroupModel
     @ObservationIgnored private var keySets: [KeySet] = []
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var lastShown: (message: ReadMessage, result: RecordResult)?
 
     init(groups: GroupModel) {
         self.groups = groups
@@ -79,6 +82,7 @@ final class DecodeModel {
     }
 
     func clear() {
+        lastShown = nil
         entered = []
         typed = ""
         recompute()
@@ -108,10 +112,11 @@ final class DecodeModel {
     private func recompute() {
         generation += 1
         outcome = .typing
+        heardBefore = nil
         guard hasEnoughWords, !keySets.isEmpty else { return }
         if gaps == 0 {
             if let message = Receiver.read(words: entered, trying: keySets.map(\.keys)) {
-                outcome = .message(message, groupName: name(for: message))
+                show(message)
             }
         } else if gaps == 1 {
             run(automatic: true)
@@ -128,11 +133,26 @@ final class DecodeModel {
             let found = await Task.detached { Receiver.repair(words: words, trying: keys) }.value
             guard mine == generation else { return }
             if let found {
-                outcome = .message(found, groupName: name(for: found))
+                show(found)
             } else if !automatic {
                 outcome = .notRead(gaps: Receiver.gapCount(in: words))
             }
         }
+    }
+
+    /// Shows a read message and records it. Showing the same message again (undo, retype) is not a repeat.
+    private func show(_ message: ReadMessage) {
+        let result: RecordResult
+        if let last = lastShown, last.message == message {
+            result = last.result
+        } else if keySets.indices.contains(message.keysIndex) {
+            result = groups.record(message, from: keySets[message.keysIndex])
+            lastShown = (message, result)
+        } else {
+            result = .new
+        }
+        if case .repeated(let first) = result { heardBefore = first } else { heardBefore = nil }
+        outcome = .message(message, groupName: name(for: message))
     }
 
     /// The group name, only when there is more than one to tell apart.

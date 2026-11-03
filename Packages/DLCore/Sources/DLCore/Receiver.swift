@@ -5,6 +5,8 @@ public struct ReadMessage: Equatable {
     public let text: String
     public let sentAt: Date
     public let flags: UInt8
+    /// The sender's 6-bit random salt; part of the identity used to spot a repeated message.
+    public let salt: UInt8
     /// Position in the `trying` list of the keys that opened it.
     public let keysIndex: Int
     /// Set when one word had to be changed or filled in. The screen must say so and name the word.
@@ -75,7 +77,7 @@ public enum Receiver {
     private static func message(from opened: Opened, repair: Repaired?) -> ReadMessage? {
         guard let text = try? TextCodec.decode(opened.body) else { return nil }
         return ReadMessage(
-            text: text, sentAt: opened.sentAt, flags: opened.flags,
+            text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
             keysIndex: opened.keysIndex, repair: repair)
     }
 }

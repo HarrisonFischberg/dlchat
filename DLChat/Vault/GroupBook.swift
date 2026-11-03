@@ -77,6 +77,66 @@ final class GroupBook {
         try loadStore().groups.sorted { $0.sortIndex < $1.sortIndex }
     }
 
+    /// Adds a room word to a group. Lowercased, so "North" and "north" are one room.
+    @discardableResult
+    func addRoom(_ name: String, to group: ChatGroup) throws -> ChatGroup {
+        let room = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var file = try loadStore()
+        guard !room.isEmpty, let i = file.groups.firstIndex(where: { $0.id == group.id }) else { return group }
+        if !file.groups[i].rooms.contains(room) {
+            file.groups[i].rooms.append(room)
+            try saveStore(file)
+        }
+        return file.groups[i]
+    }
+
+    // MARK: Received messages
+
+    func retention() throws -> Retention { try loadStore().retention }
+
+    func setRetention(_ value: Retention, now: Date = Date()) throws {
+        var file = try loadStore()
+        file.retention = value
+        file.purge(now: now)
+        try saveStore(file)
+    }
+
+    /// Keeps a received message, or says it was heard before. With retention off nothing is kept
+    /// and a repeat cannot be told.
+    @discardableResult
+    func record(_ message: ReadMessage, group: ChatGroup, room: String, now: Date = Date()) throws -> RecordResult {
+        var file = try loadStore()
+        file.purge(now: now)
+        let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
+        defer { if file.retention != .off { try? saveStore(file) } }
+        if let i = file.messages.firstIndex(where: { $0.id == id }) {
+            file.messages[i].timesHeard += 1
+            return .repeated(firstHeard: file.messages[i].recordedAt)
+        }
+        guard file.retention != .off else { return .new }
+        file.messages.append(StoredMessage(
+            id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
+            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1))
+        return .new
+    }
+
+    /// Newest first. A nil room means every room of the group.
+    func messages(groupID: UUID? = nil, room: String? = nil) throws -> [StoredMessage] {
+        try loadStore().messages
+            .filter { (groupID == nil || $0.groupID == groupID) && (room == nil || $0.room == room?.lowercased()) }
+            .sorted { $0.recordedAt > $1.recordedAt }
+    }
+
+    /// Removes messages older than the retention period. Returns how many went.
+    @discardableResult
+    func purgeExpired(now: Date = Date()) throws -> Int {
+        var file = try loadStore()
+        let before = file.messages.count
+        file.purge(now: now)
+        if file.messages.count != before { try saveStore(file) }
+        return before - file.messages.count
+    }
+
     // MARK: Drafts
 
     /// Unsent message text for a group (`nil` key: no group yet). Empty when none was saved.
@@ -126,14 +186,23 @@ final class GroupBook {
     private struct StoreFile: Codable {
         var groups: [ChatGroup] = []
         var drafts: [String: String] = [:]
+        var messages: [StoredMessage] = []
+        var retention = Retention.standard
 
         init() {}
 
-        // Stores written before drafts existed have no `drafts` key.
+        mutating func purge(now: Date) {
+            guard let keep = retention.seconds else { return }
+            messages.removeAll { now.timeIntervalSince($0.recordedAt) >= keep }
+        }
+
+        // Stores written before drafts, messages or retention existed lack those keys.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             groups = try c.decode([ChatGroup].self, forKey: .groups)
             drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
+            messages = try c.decodeIfPresent([StoredMessage].self, forKey: .messages) ?? []
+            retention = try c.decodeIfPresent(Retention.self, forKey: .retention) ?? .standard
         }
     }
 

@@ -34,7 +34,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords) } else { ReceiveView(decode: decode) }
+                if mode == 0 { SendView(compose: compose, show: showWords) } else { ReceiveView(decode: decode, groups: groups) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -47,7 +47,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $reading) { TeleprompterView(words: compose.words) { reading = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { compose.flush() }
+            if phase != .active { compose.flush() } else { groups.purgeExpired() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .task {
@@ -56,6 +56,7 @@ struct RootView: View {
             #endif
             compose.syncGroup()
             decode.refreshKeys()
+            groups.purgeExpired()
             switch start {
             case .decode: mode = 1
             case .readout: showWords()
@@ -85,6 +86,14 @@ private struct SendView: View {
                 Spacer()
             }
             .accessibilityElement(children: .combine)
+            if let group = compose.group, !group.rooms.isEmpty {
+                Picker("Room", selection: Bindable(compose).room) {
+                    Text("Main").tag("")
+                    ForEach(group.rooms, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }

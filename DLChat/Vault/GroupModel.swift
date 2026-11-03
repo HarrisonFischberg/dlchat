@@ -3,6 +3,7 @@ import Foundation
 import Observation
 
 struct KeySet {
+    let groupID: UUID
     let groupName: String
     let room: String
     let keys: Keys
@@ -46,8 +47,8 @@ final class GroupModel {
         }
     }
 
-    func keys(for group: ChatGroup) throws -> Keys? {
-        try book.keys(for: group)
+    func keys(for group: ChatGroup, room: String = "") throws -> Keys? {
+        try book.keys(for: group, room: room)
     }
 
     /// Every key set a received message could belong to: each group's default room, then its named rooms.
@@ -57,7 +58,7 @@ final class GroupModel {
         for group in groups {
             for room in [""] + group.rooms {
                 if let keys = try? book.keys(for: group, room: room) {
-                    out.append(KeySet(groupName: group.name, room: room, keys: keys))
+                    out.append(KeySet(groupID: group.id, groupName: group.name, room: room, keys: keys))
                 }
             }
         }
@@ -71,6 +72,32 @@ final class GroupModel {
     func setDraft(_ text: String, for groupID: UUID?) throws {
         try book.setDraft(text, for: groupID)
     }
+
+    // MARK: Rooms, received messages, retention
+
+    func addRoom(_ name: String, to group: ChatGroup) {
+        _ = try? book.addRoom(name, to: group)
+        reload()
+    }
+
+    private(set) var retention = Retention.standard
+
+    func loadRetention() { retention = (try? book.retention()) ?? .standard }
+
+    func setRetention(_ value: Retention) {
+        try? book.setRetention(value)
+        retention = value
+    }
+
+    func record(_ message: ReadMessage, from keySet: KeySet) -> RecordResult {
+        guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
+        return (try? book.record(message, group: group, room: keySet.room)) ?? .new
+    }
+
+    func messages() -> [StoredMessage] { (try? book.messages()) ?? [] }
+
+    /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.
+    func purgeExpired() { _ = try? book.purgeExpired() }
 
     func save(name: String, prepared: PreparedGroup) throws {
         try book.add(name: name, prepared: prepared)

@@ -4,7 +4,9 @@ import SwiftUI
 /// Receive: result on top, a real entry field with suggestions, and the words typed so far.
 struct ReceiveView: View {
     let decode: DecodeModel
+    let groups: GroupModel
     @FocusState private var focused: Bool
+    @State private var showingHistory = false
 
     var body: some View {
         ScrollView {
@@ -16,6 +18,8 @@ struct ReceiveView: View {
                     } second: {
                         Button("Scan QR") {}.buttonStyle(.dlSecondary)
                     }
+                    Button("Received messages and rooms") { showingHistory = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }
                 TextField("Type a word you heard", text: Bindable(decode).typed)
                     .focused($focused).submitLabel(.next)
@@ -61,6 +65,7 @@ struct ReceiveView: View {
             .padding(DLSpace.md)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
     }
 
     @ViewBuilder private var result: some View {
@@ -115,6 +120,11 @@ struct ReceiveView: View {
         } else {
             Label("Verified", systemImage: "checkmark.seal")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)
+        }
+        if let first = decode.heardBefore {
+            Label("Already received \(first.formatted(date: .abbreviated, time: .shortened)). This may be the same message sent again.", systemImage: "arrow.triangle.2.circlepath")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                .accessibilityIdentifier("already-received")
         }
         if message.duress {
             Label("The sender marked this as sent under pressure. Treat it with care.", systemImage: "exclamationmark.triangle")

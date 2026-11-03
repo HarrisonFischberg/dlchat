@@ -14,6 +14,8 @@ final class ComposeModel {
             scheduleSave()
         }
     }
+    /// Room word the next message is sealed under; empty is the group's default room.
+    var room = ""
     private(set) var count = 0
     private(set) var words: [String] = []
     private(set) var problem: String?
@@ -62,7 +64,7 @@ final class ComposeModel {
         flush()
         guard let group else { problem = "Create or join a group first."; return false }
         do {
-            guard let keys = try groups.keys(for: group) else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
             words = try Composer.compose(text: text, keys: keys)
             problem = nil
             return true
