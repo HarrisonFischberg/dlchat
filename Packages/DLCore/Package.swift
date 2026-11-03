@@ -6,7 +6,11 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "DLCore", targets: ["DLCore"])],
     targets: [
-        .target(name: "DLCore", swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]),
+        .target(
+            name: "DLCore",
+            resources: [.copy("Resources/words.txt")],
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
+        ),
         .testTarget(name: "DLCoreTests", dependencies: ["DLCore"]),
     ]
 )

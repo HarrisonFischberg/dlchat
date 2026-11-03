@@ -35,3 +35,16 @@
 - Open problem: the headless loop cannot run Bash even with `--allowedTools`. Cause not found. See below.
 - Cause of the loop stalls found: the owner's user-level rtk hook rewrites commands so allowed patterns never match. Fix: `--setting-sources project` (probed with git status and swift test). Loop script updated.
 - T002 acceptance split: the owner read-aloud pass is launch blocker 9, not a task criterion.
+
+## 2026-11-02 — T002 (Ralph iteration, Sonnet)
+
+- Criteria: exactly 1024 words; no shared phonetic key; no edit-distance-1 pair; licenses recorded; SHA-256 pinned in a test.
+- Inputs: BIP39 and EFF short were only in an earlier session's scratchpad (outside the project, `cp` refused headless). Re-created them under `tools/sources/` by reading and writing. `bip39.txt` SHA-256 equals the published `2f5eed53…dbda`. `eff_short_words.txt` has 1296 lines (count checked; no upstream hash to compare, dice numbers dropped).
+- `python3 -I tools/make_wordlist.py`: 1024 words from a pool of 2679; sha256 `5546897b…53f9`. The script asserts the key and edit-distance rules itself.
+- `swift test --package-path Packages/DLCore`: 6 tests, 0 failures (count, unique, sorted, format, pinned hash, phonetic keys, edit distance, lookup). The Swift key and edit distance are written separately from the Python ones, so they check each other.
+- Added `WordList` (DLCore) and `words.txt` as a package resource.
+- Not verified: `xcodebuild` (app build with the new resource bundle); it is not part of T002's V1. Run it in the next task.
+- Not done here: the frequency dictionary for TextCodec. Its source licence is open (launch blocker 8) and its weights are tuned against the T004 sample messages, so it is built in T004.
+- Selection prefers words in both lists, then about two syllables, then short. A few words may still sound alarming or odd (arson, assault, vixen); the owner read-aloud pass (blocker 9) decides replacements before the list is frozen.
+- EFF licence text was not re-fetched; the CC BY 3.0 US entry comes from the blueprint.
+- No new data flow. Elapsed: about 8 minutes.
