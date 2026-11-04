@@ -266,3 +266,10 @@
 - Result: compliance checklist, 20 rows: PASS 5 (7, 8, 9, 11, 20; 7, 9 and 20 engineering-only), NOT APPLICABLE 6 (3, 4, 5, 6, 10, 18), NEEDS REVIEW 8 (1, 2, 12, 13, 14, 15, 17, 19), BLOCKED 1 (16, business details), FAIL 0. UX baseline, 31 rows: present 11, partly 8, missing 7, N/A 5. The missing items are launch blocker 16 for an owner decision; I built nothing to fix them (out of scope for an audit).
 - Not verified: VoiceOver on any screen, rendered contrast, hardware-keyboard order, a Release build path, device logs for secrets. Contrast numbers come from DESIGN.md, not a measurement.
 - Gate A is not met: blockers 10, 11, 15, 16 are open. No new data flow or asset.
+
+## 2026-11-03 — T019, T020 verified; Phase 4 task list finished
+
+- Loop run 11 (2 iterations: 645 s, 120 s) committed T019 f5a5555 and T020 e56b916; loop printed COMPLETE.
+- Re-ran: `swift test` 80 tests 0 failures; `xcodebuild test` TEST SUCCEEDED with 7 UI tests; no network APIs. Tree clean.
+- compliance-checklist.md: PASS (engineering) 4 (7, 9, 20, plus 8 and 11 as plain PASS), NEEDS REVIEW 8, BLOCKED 1 (16 business details), NOT APPLICABLE 6. Statuses look conservative; Opus should still audit rows 1, 2, 7, 9, 12, 17, 20 (privacy, retention, deletion, claims, children) per the workflow.
+- Gate A NOT met: blockers 10, 11, 15, 16 open. Phase 5 and 6 belong to Opus. Recommended owner decisions for blocker 16 are in the Next Step prompt.
