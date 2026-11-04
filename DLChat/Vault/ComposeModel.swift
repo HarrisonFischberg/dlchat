@@ -23,6 +23,8 @@ final class ComposeModel {
     private(set) var words: [String] = []
     /// The text inside the message QR code, made when the person asks to show it.
     private(set) var qr = ""
+    /// The audio samples for the tone modem, made when the person asks to play the message as sound.
+    private(set) var tone: [Float] = []
     private(set) var problem: String?
 
     @ObservationIgnored private let groups: GroupModel
@@ -95,6 +97,22 @@ final class ComposeModel {
         }
     }
 
+    /// Seals the text as tone modem audio with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareTone() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            tone = try Composer.composeTone(text: text, keys: keys, flags: duress ? 1 : 0)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
     /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft
     /// reaches a fresh store.
     func discard() {
@@ -104,6 +122,7 @@ final class ComposeModel {
         saveTask?.cancel()
         words = []
         qr = ""
+        tone = []
         room = ""
         duress = false
         problem = nil

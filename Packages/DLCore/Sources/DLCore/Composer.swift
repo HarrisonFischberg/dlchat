@@ -27,4 +27,12 @@ public enum Composer {
         let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
         return QRTransport.payload(for: frame)
     }
+
+    /// The audio samples (8 kHz mono) of a sealed message for the tone modem (128-bit tag, as QR).
+    public static func composeTone(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> [Float] {
+        let tagBits = QRTransport.tagBits
+        let body = WordCodec.pad(try TextCodec.encode(text), tagBits: tagBits)
+        let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
+        return Modem.encode(frame)
+    }
 }

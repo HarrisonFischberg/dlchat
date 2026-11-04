@@ -76,6 +76,14 @@ public enum Receiver {
         return message(from: opened, repair: nil)
     }
 
+    /// Opens the bytes of a decoded tone burst. Nil if they are not a frame or no key set authenticates them.
+    public static func readTone(payload: Data, trying keys: [Keys]) -> ReadMessage? {
+        guard let frame = Modem.frame(from: payload),
+              let opened = Frame.open(frame, tagBits: QRTransport.tagBits, trying: keys)
+        else { return nil }
+        return message(from: opened, repair: nil)
+    }
+
     public static func timeNote(sentAt: Date, now: Date = Date()) -> TimeNote {
         let ahead = sentAt.timeIntervalSince(now)
         if ahead > Frame.slotSeconds { return .clockMayDiffer }

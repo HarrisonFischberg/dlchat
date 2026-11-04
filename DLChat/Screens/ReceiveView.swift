@@ -8,6 +8,7 @@ struct ReceiveView: View {
     @FocusState private var focused: Bool
     @State private var showingHistory = false
     @State private var scanning = Launch().screen == .scan
+    @State private var listening = Launch().screen == .listen
 
     var body: some View {
         ScrollView {
@@ -15,7 +16,7 @@ struct ReceiveView: View {
                 result
                 if !focused {
                     ButtonPair {
-                        Button("Listen") {}.buttonStyle(.dlSecondary)
+                        Button("Listen") { listening = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
                     } second: {
                         Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }
@@ -69,6 +70,9 @@ struct ReceiveView: View {
         .fullScreenCover(isPresented: $scanning) {
             QRScanView(title: "Scan a message", rejected: "That code is not a message for your groups.",
                        onFound: { decode.readScanned($0) }) { scanning = false }
+        }
+        .fullScreenCover(isPresented: $listening) {
+            ToneListenView(onHeard: { decode.readHeard($0) }) { listening = false }
         }
         .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
     }

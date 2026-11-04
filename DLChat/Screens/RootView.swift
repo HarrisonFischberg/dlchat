@@ -11,6 +11,7 @@ struct RootView: View {
     @State private var mode = 0
     @State private var reading = false
     @State private var showingQR = false
+    @State private var playingTones = false
     @State private var creating = false
     @State private var keyboardUp = false
     @Environment(\.scenePhase) private var scenePhase
@@ -46,6 +47,10 @@ struct RootView: View {
         if compose.prepareQR() { showingQR = true }
     }
 
+    private func showTones() {
+        if compose.prepareTone() { playingTones = true }
+    }
+
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
@@ -57,7 +62,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR) } else { ReceiveView(decode: decode, groups: groups) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: showTones) } else { ReceiveView(decode: decode, groups: groups) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -73,6 +78,9 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showingQR) {
             QRShowView(payload: compose.qr, lock: lock, wipe: wipeEverything) { showingQR = false; compose.duress = false }
+        }
+        .fullScreenCover(isPresented: $playingTones) {
+            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
@@ -93,7 +101,8 @@ struct RootView: View {
             case .decode: mode = 1
             case .readout: showWords()
             case .qr: showQR()
-            case .scan: mode = 1
+            case .scan, .listen: mode = 1
+            case .tones: showTones()
             case .create: creating = true
             default: break
             }
@@ -105,6 +114,7 @@ private struct SendView: View {
     let compose: ComposeModel
     let show: () -> Void
     let showQR: () -> Void
+    let showTones: () -> Void
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -145,7 +155,9 @@ private struct SendView: View {
             Button("Show the words") { focused = false; show() }
                 .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
             ButtonPair {
-                Button("Play as sound") {}.buttonStyle(.dlSecondary)
+                Button("Play as sound") { focused = false; showTones() }
+                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                    .accessibilityIdentifier("play-tones")
             } second: {
                 Button("Show QR code") { focused = false; showQR() }
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)

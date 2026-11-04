@@ -99,6 +99,17 @@ final class DecodeModel {
     func readScanned(_ payload: String) -> Bool {
         guard !keySets.isEmpty,
               let message = Receiver.readQR(payload: payload, trying: keySets.map(\.keys)) else { return false }
+        return showHeard(message)
+    }
+
+    /// Opens the bytes of a tone burst heard on the microphone, with the same rules as a scanned code.
+    func readHeard(_ payload: Data) -> Bool {
+        guard !keySets.isEmpty,
+              let message = Receiver.readTone(payload: payload, trying: keySets.map(\.keys)) else { return false }
+        return showHeard(message)
+    }
+
+    private func showHeard(_ message: ReadMessage) -> Bool {
         generation += 1
         lastShown = nil
         entered = []
