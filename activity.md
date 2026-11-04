@@ -258,3 +258,11 @@
 - Smoke: S1 launches `-screen settings`; S2 covered by the UI test; S3 not checked; S4 N/A; S5 `docs/design/screenshots/t019-settings.png` and `t019-settings-axxl.png` (scrolls and holds; size reset to large). At AXXL the top bar behind the sheet wraps the group pill mid-word now that it also holds the gear: not fixed here, added as launch blocker 15.
 - Not verified: the share sheet itself and an export with real messages (no input tool), the lower half of Settings in a screenshot, VoiceOver. Privacy, Terms and Licenses are plain summaries, not lawyer-reviewed, and name no entity, contact or hosted URL (blockers 4, 5, 7). Licenses leave out the frequency-list source until blocker 8 is settled. No sort or default-word-count setting, because neither exists in the app yet; no account deletion, because there are no accounts.
 - No new data flow (export is a user-started share of local text) or asset.
+
+## 2026-11-03 - T020 (Ralph iteration, Sonnet)
+
+- Criteria: every row in `compliance-checklist.md` and `ux-baseline.md` has a status and evidence; verification is an audit.
+- Method: read the code, design doc, data inventory, asset licenses, claims register and earlier task logs; grepped `DLChat/` for gestures, haptics, accessibility labels, Dynamic Type and Reduce Motion handling, deep links, notifications, StoreKit, mail and web views. No build or test run was made because no code changed; test evidence cited is from the T017 re-check and the T019 run (89 unit, 7 UI, TEST SUCCEEDED).
+- Result: compliance checklist, 20 rows: PASS 5 (7, 8, 9, 11, 20; 7, 9 and 20 engineering-only), NOT APPLICABLE 6 (3, 4, 5, 6, 10, 18), NEEDS REVIEW 8 (1, 2, 12, 13, 14, 15, 17, 19), BLOCKED 1 (16, business details), FAIL 0. UX baseline, 31 rows: present 11, partly 8, missing 7, N/A 5. The missing items are launch blocker 16 for an owner decision; I built nothing to fix them (out of scope for an audit).
+- Not verified: VoiceOver on any screen, rendered contrast, hardware-keyboard order, a Release build path, device logs for secrets. Contrast numbers come from DESIGN.md, not a measurement.
+- Gate A is not met: blockers 10, 11, 15, 16 are open. No new data flow or asset.
