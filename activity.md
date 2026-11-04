@@ -243,3 +243,9 @@
 - Smoke: S1 launches `-screen notice` and `-screen practice`; S2 covered by the UI tests; S3 not checked for log lines; S4 N/A; S5 screenshots `docs/design/screenshots/t018-notice.png`, `t018-practice.png`, `t018-practice-axxl.png` (holds at accessibility-extra-extra-large); size reset to large. I viewed the notice and the AXXL practice shot, not the default-size practice shot.
 - Not verified: the notice and drill on a device; VoiceOver pass; notice wording is not attorney-reviewed (launch blocker 5). Wipe does not clear the notice flag (not sensitive). The notice is not shown before Nearby or QR, by design.
 - No new data flow (one local boolean) or asset.
+
+## 2026-11-03 — T016 to T018 verified by the main session
+
+- Loop run 10 (3 iterations: 633 s, 437 s, 472 s) committed T016 7ca78c2, T017 b4a14c3, T018 ff6eefb.
+- Re-ran: `swift test` 80 tests 0 failures; `xcodebuild test` TEST SUCCEEDED including 6 UI tests; no network APIs outside the one allowed Multipeer file. Checked: Nearby is off by default (UserDefaults bool), Multipeer is only in NearbyLink/NearbyLink.swift and the Hygiene test still fails elsewhere.
+- Not verified: any sound heard, real route changes, microphone prompt, local-network prompt, Nearby on two or three phones, VoiceOver on the new screens (blockers 12-14).
