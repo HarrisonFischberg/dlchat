@@ -273,3 +273,8 @@
 - Re-ran: `swift test` 80 tests 0 failures; `xcodebuild test` TEST SUCCEEDED with 7 UI tests; no network APIs. Tree clean.
 - compliance-checklist.md: PASS (engineering) 4 (7, 9, 20, plus 8 and 11 as plain PASS), NEEDS REVIEW 8, BLOCKED 1 (16 business details), NOT APPLICABLE 6. Statuses look conservative; Opus should still audit rows 1, 2, 7, 9, 12, 17, 20 (privacy, retention, deletion, claims, children) per the workflow.
 - Gate A NOT met: blockers 10, 11, 15, 16 open. Phase 5 and 6 belong to Opus. Recommended owner decisions for blocker 16 are in the Next Step prompt.
+
+## 2026-11-03 — Opus audit, Gate A not met
+
+- Wrote `docs/audit-opus.md`: 12 findings (A1 lock bypass demonstrated with a temporary UI test, not committed; A2 first-group-only; A3 failed wipe opens the app). Safeguard row 20 now FAIL, row 7 NEEDS REVIEW. Added tasks T021 to T026, not started.
+- Gate A NOT MET. Gate B NOT READY. replica-test and replica-diff NOT APPLICABLE (no reference spec).
