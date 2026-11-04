@@ -7,11 +7,13 @@ struct RootView: View {
     @State private var compose: ComposeModel
     @State private var decode: DecodeModel
     @State private var lock: AppLock
+    @State private var nearby: NearbyModel
     @State private var safety = false
     @State private var mode = 0
     @State private var reading = false
     @State private var showingQR = false
     @State private var playingTones = false
+    @State private var showingNearby = Launch().screen == .nearby
     @State private var creating = false
     @State private var keyboardUp = false
     @Environment(\.scenePhase) private var scenePhase
@@ -24,9 +26,12 @@ struct RootView: View {
         _decode = State(initialValue: decodeModel)
         let composeModel = ComposeModel(groups: model)
         _compose = State(initialValue: composeModel)
+        let nearbyModel = NearbyModel(groups: model, decode: decodeModel)
+        _nearby = State(initialValue: nearbyModel)
         _lock = State(initialValue: AppLock(vault: model.vault) {
             composeModel.discard()
             decodeModel.clear()
+            nearbyModel.wipe()
             model.wipeEverything()
         })
     }
@@ -35,6 +40,7 @@ struct RootView: View {
     private func wipeEverything() {
         compose.discard()
         decode.clear()
+        nearby.wipe()
         groups.wipeEverything()
         lock.removePINs()
     }
@@ -62,7 +68,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: showTones) } else { ReceiveView(decode: decode, groups: groups) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: showTones, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -82,11 +88,15 @@ struct RootView: View {
         .fullScreenCover(isPresented: $playingTones) {
             TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
         }
+        .fullScreenCover(isPresented: $showingNearby) {
+            NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
+        }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active)
-            if phase != .active { compose.flush() } else { groups.purgeExpired() }
+            if phase != .active { compose.flush() } else { groups.purgeExpired(); nearby.refresh() }
+            nearby.setActive(phase == .active)
             if phase == .background { lock.lock() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
@@ -97,6 +107,8 @@ struct RootView: View {
             compose.syncGroup()
             decode.refreshKeys()
             groups.purgeExpired()
+            nearby.refresh()
+            nearby.setActive(scenePhase == .active)
             switch start {
             case .decode: mode = 1
             case .readout: showWords()
@@ -115,6 +127,7 @@ private struct SendView: View {
     let show: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
+    let showNearby: () -> Void
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -163,6 +176,8 @@ private struct SendView: View {
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
                     .accessibilityIdentifier("show-qr")
             }
+            Button("Nearby phones") { focused = false; showNearby() }
+                .buttonStyle(.dlSecondary).accessibilityIdentifier("show-nearby")
         }
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
         .contentShape(Rectangle()).onTapGesture { focused = false }

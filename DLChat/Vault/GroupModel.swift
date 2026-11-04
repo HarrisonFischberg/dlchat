@@ -113,6 +113,10 @@ final class GroupModel {
         return (try? book.record(message, group: group, room: keySet.room)) ?? .new
     }
 
+    func relayStore() -> RelayStore { (try? book.relayStore()) ?? RelayStore() }
+
+    func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
+
     func messages() -> [StoredMessage] { (try? book.messages()) ?? [] }
 
     /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.

@@ -109,6 +109,18 @@ final class DecodeModel {
         return showHeard(message)
     }
 
+    /// Opens a Nearby wire message with every group's keys, with the same rules as a scanned code.
+    func readNearby(_ wire: Data) -> Bool {
+        guard !keySets.isEmpty,
+              let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
+        return showHeard(message)
+    }
+
+    /// Whether a Nearby wire message is for one of this phone's groups, without showing it.
+    func canRead(nearby wire: Data) -> Bool {
+        !keySets.isEmpty && Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) != nil
+    }
+
     private func showHeard(_ message: ReadMessage) -> Bool {
         generation += 1
         lastShown = nil

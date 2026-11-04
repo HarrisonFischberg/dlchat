@@ -5,6 +5,8 @@ import SwiftUI
 struct ReceiveView: View {
     let decode: DecodeModel
     let groups: GroupModel
+    let nearby: NearbyModel
+    let showNearby: () -> Void
     @FocusState private var focused: Bool
     @State private var showingHistory = false
     @State private var scanning = Launch().screen == .scan
@@ -20,6 +22,12 @@ struct ReceiveView: View {
                     } second: {
                         Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }
+                    if nearby.arrived != nil {
+                        Button("Open the message that arrived nearby") { nearby.openArrived() }
+                            .buttonStyle(.dlPrimary).accessibilityIdentifier("open-nearby")
+                    }
+                    Button("Nearby phones") { showNearby() }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("receive-nearby")
                     Button("Received messages and rooms") { showingHistory = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }

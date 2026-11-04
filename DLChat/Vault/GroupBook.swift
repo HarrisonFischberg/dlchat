@@ -181,6 +181,16 @@ final class GroupBook {
         try vault.secret(account: Self.masterAccount(group.id)).map { Keys(masterData: $0, room: room) }
     }
 
+    // MARK: Relay
+
+    func relayStore() throws -> RelayStore { try loadStore().relay }
+
+    func saveRelay(_ relay: RelayStore) throws {
+        var file = try loadStore()
+        file.relay = relay
+        try saveStore(file)
+    }
+
     // MARK: Storage
 
     private struct StoreFile: Codable {
@@ -188,6 +198,7 @@ final class GroupBook {
         var drafts: [String: String] = [:]
         var messages: [StoredMessage] = []
         var retention = Retention.standard
+        var relay = RelayStore()
 
         init() {}
 
@@ -203,6 +214,7 @@ final class GroupBook {
             drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
             messages = try c.decodeIfPresent([StoredMessage].self, forKey: .messages) ?? []
             retention = try c.decodeIfPresent(Retention.self, forKey: .retention) ?? .standard
+            relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
         }
     }
 

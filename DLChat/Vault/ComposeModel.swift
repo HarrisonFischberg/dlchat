@@ -113,6 +113,21 @@ final class ComposeModel {
         }
     }
 
+    /// Seals the text as a Nearby wire message with the group's keys. Nil, with `problem` set, on failure.
+    func prepareNearby() -> Data? {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return nil }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
+            let frame = try Composer.composeNearby(text: text, keys: keys, flags: duress ? 1 : 0)
+            problem = nil
+            return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return nil
+        }
+    }
+
     /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft
     /// reaches a fresh store.
     func discard() {

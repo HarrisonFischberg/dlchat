@@ -51,7 +51,11 @@ final class HygieneTests: XCTestCase {
         let all = try sources(under: ["DLChat", "Packages/DLCore/Sources"])
         XCTAssertGreaterThan(all.count, 10)
         for (path, text) in all {
-            for name in banned { XCTAssertFalse(text.contains(name), "\(path) uses \(name)") }
+            for name in banned {
+                // Nearby is the one deliberate use of Multipeer, and only inside its own file.
+                if name.hasPrefix("Multipeer"), path.hasSuffix("NearbyLink/NearbyLink.swift") { continue }
+                XCTAssertFalse(text.contains(name), "\(path) uses \(name)")
+            }
         }
     }
 }
