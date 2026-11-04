@@ -15,6 +15,9 @@ struct RootView: View {
     @State private var playingTones = false
     @State private var showingNearby = Launch().screen == .nearby
     @State private var creating = false
+    @State private var radioNotice = false
+    @State private var radioContinue: (() -> Void)?
+    @State private var radioAccepted = false
     @State private var keyboardUp = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -57,6 +60,14 @@ struct RootView: View {
         if compose.prepareTone() { playingTones = true }
     }
 
+    /// Runs `action` now if the radio-rules notice has been seen, otherwise after the person accepts it.
+    private func afterRadioNotice(_ action: @escaping () -> Void) {
+        if RadioNotice.seen() { action(); return }
+        radioContinue = action
+        radioAccepted = false
+        radioNotice = true
+    }
+
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
@@ -68,7 +79,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: showTones, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -92,6 +103,13 @@ struct RootView: View {
             NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
+        .sheet(isPresented: $radioNotice, onDismiss: {
+            if radioAccepted { radioContinue?() }
+            radioContinue = nil
+        }) {
+            RadioNoticeView(onContinue: { RadioNotice.markSeen(); radioAccepted = true; radioNotice = false }) { radioNotice = false }
+                .interactiveDismissDisabled()
+        }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active)
@@ -102,6 +120,7 @@ struct RootView: View {
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .task {
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset() }
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()
@@ -116,6 +135,8 @@ struct RootView: View {
             case .scan, .listen: mode = 1
             case .tones: showTones()
             case .create: creating = true
+            case .practice, .radio: safety = true
+            case .notice: afterRadioNotice(showTones)
             default: break
             }
         }

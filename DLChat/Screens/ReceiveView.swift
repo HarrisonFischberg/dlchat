@@ -7,6 +7,7 @@ struct ReceiveView: View {
     let groups: GroupModel
     let nearby: NearbyModel
     let showNearby: () -> Void
+    let radioGate: (@escaping () -> Void) -> Void
     @FocusState private var focused: Bool
     @State private var showingHistory = false
     @State private var scanning = Launch().screen == .scan
@@ -18,7 +19,7 @@ struct ReceiveView: View {
                 result
                 if !focused {
                     ButtonPair {
-                        Button("Listen") { listening = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
+                        Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
                     } second: {
                         Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }

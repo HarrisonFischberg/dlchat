@@ -52,7 +52,7 @@ Verification: `V1` = `swift test --package-path Packages/DLCore`. `V2` = `xcodeb
 | T015 | Modem encode and decode | T014 | At least 95% of 500 seeded frames decode at 12 dB SNR with clipping and 1% drift; numbers recorded in `claims-evidence.md` as simulated only; failure stops for Opus | V1 | done |
 | T016 | AudioIO and Tones UI | T015, T009 | Plays and listens with route warnings; mic asked at first use; device loopback listed as owner test | V2, S1-S5 | done |
 | T017 | Nearby and relay | T009 | Off by default; opaque frames only; dedupe and 24 h expiry unit tested; random display names; two-phone test listed as owner test | V1, V2 | done |
-| T018 | Practice drill and radio-rules notice | T009 | Drill completes without radio; notice shows once at first radio use, and remains in Settings | V2 | pending |
+| T018 | Practice drill and radio-rules notice | T009 | Drill completes without radio; notice shows once at first radio use, and remains in Settings | V2 | done |
 | T019 | Settings and documents | All above | Retention, wipe, export, policy, terms, licenses; copy says what is and is not protected | V2 | pending |
 | T020 | Safeguards and UX baseline | All above | Every row in `compliance-checklist.md` and `ux-baseline.md` has status and evidence | Audit | pending |
 
