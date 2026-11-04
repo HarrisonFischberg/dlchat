@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Panic wipe and PIN settings. Opens from the shield button, which is on every main screen.
+/// Panic wipe and PIN. Practice, radio rules and the rest are in `SettingsView`. Opens from the shield button, which is on every main screen.
 struct SafetyView: View {
     let lock: AppLock
     let wipe: () -> Void
@@ -8,8 +8,6 @@ struct SafetyView: View {
     @State private var pin = ""
     @State private var duress = ""
     @State private var note = ""
-    @State private var practicing = Launch().screen == .practice
-    @State private var showingRules = Launch().screen == .radio
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -59,13 +57,6 @@ struct SafetyView: View {
                             .accessibilityIdentifier("safety-note")
                     }
 
-                    Text("Practice and radio rules").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
-                    Text("Try sending and receiving without a radio, or read the radio rules notice again.")
-                        .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-                    Button("Practice drill") { practicing = true }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("practice-open")
-                    Button("Radio rules") { showingRules = true }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("radio-rules-open")
                 }
                 .padding(DLSpace.md)
                 .contentShape(Rectangle()).onTapGesture { focused = false }
@@ -73,8 +64,6 @@ struct SafetyView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $practicing) { PracticeView { practicing = false } }
-        .sheet(isPresented: $showingRules) { RadioNoticeView { showingRules = false } }
     }
 
     private func field(_ title: String, text: Binding<String>) -> some View {

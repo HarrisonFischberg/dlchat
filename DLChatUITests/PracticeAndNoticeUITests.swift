@@ -20,7 +20,7 @@ final class PracticeAndNoticeUITests: XCTestCase {
 
     func testPracticeDrillCompletesWithoutRadio() throws {
         let app = launch()
-        app.buttons["safety-button"].tap()
+        app.buttons["settings-button"].tap()
         let open = app.buttons["practice-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         if !open.isHittable { app.swipeUp() }
@@ -74,13 +74,23 @@ final class PracticeAndNoticeUITests: XCTestCase {
         XCTAssertFalse(title.exists)
         app.buttons["tones-close"].tap()
 
-        // Still readable from the Safety sheet.
-        app.buttons["safety-button"].tap()
+        // Still readable from Settings.
+        app.buttons["settings-button"].tap()
         let rules = app.buttons["radio-rules-open"]
         XCTAssertTrue(rules.waitForExistence(timeout: 10))
         if !rules.isHittable { app.swipeUp() }
         rules.tap()
         XCTAssertTrue(app.staticTexts["radio-notice-title"].waitForExistence(timeout: 10))
+    }
+
+    func testSettingsShowsDocumentsAndRetention() throws {
+        let app = launch()
+        app.buttons["settings-button"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["settings-retention"].waitForExistence(timeout: 10))
+        let terms = app.buttons["settings-doc-terms"]
+        for _ in 0..<4 where !terms.isHittable { app.swipeUp() }
+        terms.tap()
+        XCTAssertTrue(app.staticTexts["Terms"].waitForExistence(timeout: 10))
     }
 
     func testDecliningTheNoticeDoesNotOpenTones() throws {

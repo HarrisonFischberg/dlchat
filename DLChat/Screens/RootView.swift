@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var lock: AppLock
     @State private var nearby: NearbyModel
     @State private var safety = false
+    @State private var settings = false
     @State private var mode = 0
     @State private var reading = false
     @State private var showingQR = false
@@ -75,6 +76,7 @@ struct RootView: View {
                 HStack {
                     GroupPill(name: groups.groups.first?.name ?? "New group") { creating = true }
                     Spacer()
+                    SettingsButton { settings = true }
                     SafetyButton { safety = true }
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
@@ -103,6 +105,7 @@ struct RootView: View {
             NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
+        .sheet(isPresented: $settings) { SettingsView(groups: groups, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
             radioContinue = nil
@@ -135,7 +138,7 @@ struct RootView: View {
             case .scan, .listen: mode = 1
             case .tones: showTones()
             case .create: creating = true
-            case .practice, .radio: safety = true
+            case .practice, .radio, .settings: settings = true
             case .notice: afterRadioNotice(showTones)
             default: break
             }
