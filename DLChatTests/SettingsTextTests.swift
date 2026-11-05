@@ -34,6 +34,14 @@ final class SettingsTextTests: XCTestCase {
         XCTAssertTrue(SettingsText.exportNote.contains("Phrases are never included"))
     }
 
+    func testStatesPINAddsNoEncryptionAndForensicLimit() {
+        let notProtected = SettingsText.notProtectedList.joined(separator: " ").lowercased()
+        XCTAssertTrue(notProtected.contains("pin only guards the screen"))
+        XCTAssertTrue(notProtected.contains("adds no encryption"))
+        XCTAssertTrue(notProtected.contains("forensic recovery"))
+        XCTAssertTrue(notProtected.contains("cannot rule out"))
+    }
+
     func testThreeDocumentsAndEFFAttribution() {
         XCTAssertEqual(SettingsText.documents.map(\.id), ["privacy", "terms", "licenses"])
         XCTAssertTrue(SettingsText.licenses.paragraphs.joined().contains("Creative Commons Attribution 3.0 US"))

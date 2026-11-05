@@ -320,3 +320,12 @@
 - Audit exceptions (recorded in `ux-baseline.md`): Dynamic Type findings on buttons and text inside `ViewThatFits` (unexplained, not proven false positives; I widened the filter step by step as the audit named element after element, so this check is weak); contrast on disabled controls.
 - Smoke: S1 launches; S2 by UI tests; S3 not checked; S4 N/A; S5 `docs/design/screenshots/t025-main-axxl.png` (top bar stacked, content scrolls) and `t025-main-axxxl.png` (taken before the label fix, shows truncation). Size reset to large.
 - Not verified: Increase Contrast edges (no test or screenshot with it on), audit on screens other than Send, Receive, Settings and Safety, VoiceOver, the pill still wraps "Demo group" over two lines at AXXL, the confirmation dialogs' Cancel path. No new data flow or asset.
+
+## 2026-11-04 - T026 (Ralph iteration, Sonnet)
+
+- Criteria: Settings says the PIN guards the screen and adds no encryption, and that forensic recovery cannot be ruled out (A7); `data-inventory.md` matches the built app (A12); `compliance-checklist.md` rows re-checked against the fixes, nothing marked legally approved; V2.
+- `SettingsText`: two new not-protected items (PIN guards the screen only and adds no encryption; forensic recovery cannot be ruled out) and the wipe line now says what a wipe does (file deleted, key dropped). New test `testStatesPINAddsNoEncryptionAndForensicLimit`.
+- `data-inventory.md` rewritten from the code: dropped "Planned"; added the store key, active group and order, retention setting, wrong-PIN record, the two UserDefaults flags (`relayOn`, `radioNoticeSeen`), pasteboard copies, the plain-text export, and the real deletion mechanisms (group removal, single-message delete, wipe). No vendor rows (none exist).
+- `compliance-checklist.md`: row 20 moved FAIL to NEEDS REVIEW (A2 fixed T023, A3 fixed T022); rows 1, 7 and 12 notes updated. Rows 7 and 20 still want the Opus re-check; no row is a legal PASS. Blocker 17 now reads "re-check due".
+- Command: `xcodebuild test ... iPhone 18 Pro`: 101 unit tests, 15 UI tests, 0 failures, TEST SUCCEEDED. `swift test` not run (DLCore unchanged). No new screen, so no screenshot or S5 run of the longer not-protected list.
+- Not verified: how the longer not-protected list lays out at accessibility-extra-extra-large; the inventory was checked by reading code, not on a device (console logs, UserDefaults contents). No new data flow or asset.

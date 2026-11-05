@@ -7,13 +7,15 @@ enum SettingsText {
         "Message text and drafts are sealed on this phone and excluded from backups.",
         "Phrases and keys sit in the Keychain, on this phone only.",
         "Anyone without your phrase hears only gibberish words or sound.",
-        "A wipe, or the duress PIN, erases all of it.",
+        "A wipe, or the duress PIN, erases all of it: the sealed file is deleted and its key is dropped from the Keychain.",
     ]
 
     static let notProtectedList = [
         "That you are sending something, when, and how long it is: the words, sound or code can be seen and heard by anyone nearby.",
         "A phrase that is lost, photographed or shared. Anyone who has it can read every message in the group, past and future: there is no forward secrecy.",
         "A phone that is unlocked, or one where someone watches you read.",
+        "The app PIN only guards the screen. It adds no encryption: your messages are sealed the same way with or without it.",
+        "Forensic recovery. A wipe drops the key and deletes the files, but we cannot rule out that someone with lab tools recovers traces from the phone's storage.",
         "Radio rules. Encrypted traffic may be prohibited on some radio services.",
         "Independent review: the design has not been checked by an outside cryptographer.",
     ]
