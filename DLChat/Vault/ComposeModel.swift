@@ -36,7 +36,7 @@ final class ComposeModel {
         self.groups = groups
     }
 
-    var group: ChatGroup? { groups.groups.first }
+    var group: ChatGroup? { groups.activeGroup }
 
     /// Call at launch and whenever the first group changes. Text typed before any group existed
     /// moves to the new group rather than being replaced by its empty draft.

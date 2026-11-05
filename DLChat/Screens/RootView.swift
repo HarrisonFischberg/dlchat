@@ -16,6 +16,7 @@ struct RootView: View {
     @State private var playingTones = false
     @State private var showingNearby = Launch().screen == .nearby
     @State private var creating = false
+    @State private var picking = false
     @State private var radioNotice = false
     @State private var radioContinue: (() -> Void)?
     @State private var radioAccepted = false
@@ -79,7 +80,7 @@ struct RootView: View {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack {
-                    GroupPill(name: groups.groups.first?.name ?? "New group") { creating = true }
+                    GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
                     Spacer()
                     SettingsButton { settings = true }
                     SafetyButton { safety = true }
@@ -122,6 +123,7 @@ struct RootView: View {
             RadioNoticeView(onContinue: { RadioNotice.markSeen(); radioAccepted = true; radioNotice = false }) { radioNotice = false }
                 .interactiveDismissDisabled()
         }
+        .sheet(isPresented: $picking) { GroupListView(groups: groups) { picking = false } }
         .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active)
@@ -130,6 +132,7 @@ struct RootView: View {
             if phase == .background { lock.lock() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
+        .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         .task {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset() }
@@ -147,6 +150,7 @@ struct RootView: View {
             case .scan, .listen: mode = 1
             case .tones: showTones()
             case .create: creating = true
+            case .groups: picking = true
             case .practice, .radio, .settings: settings = true
             case .notice: afterRadioNotice(showTones)
             default: break

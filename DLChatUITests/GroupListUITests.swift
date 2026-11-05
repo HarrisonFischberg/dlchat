@@ -1,0 +1,58 @@
+import XCTest
+
+/// The group pill opens a group list: view a group's phrase behind a hold, then remove it.
+/// Uses the throwaway `-seed-demo` vault (one group named "Demo group").
+final class GroupListUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo"]
+        app.launch()
+        let show = app.buttons["Show the words"]
+        XCTAssertTrue(show.waitForExistence(timeout: 20))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: show)
+        waitForExpectations(timeout: 10)
+        return app
+    }
+
+    func testPillOpensTheListAndPhraseNeedsAHold() throws {
+        let app = launch()
+        app.buttons["Group Demo group. Open group details"].tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["choose-Demo group"].label, "Demo group, active group")
+        app.buttons["details-Demo group"].tap()
+
+        let reveal = app.buttons["hold-reveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["group-phrase"].exists, "the phrase is hidden until held")
+        reveal.press(forDuration: 1.0, thenDragTo: reveal)
+        XCTAssertFalse(app.staticTexts["group-phrase"].exists, "letting go hides it again")
+    }
+
+    func testRemovingTheGroupErasesItAndSendIsDisabled() throws {
+        let app = launch()
+        app.buttons["Group Demo group. Open group details"].tap()
+        app.buttons["details-Demo group"].tap()
+
+        let remove = app.buttons["remove-group"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        remove.tap()
+        // Declining the confirmation keeps the group.
+        // The system dialog has no Cancel button on this layout; a tap outside it dismisses it.
+        XCTAssertTrue(app.buttons["Remove and erase"].waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["Remove and erase"])
+        waitForExpectations(timeout: 10)
+        XCTAssertTrue(remove.exists)
+
+        remove.tap()
+        app.buttons["Remove and erase"].tap()
+        XCTAssertTrue(app.staticTexts["No groups yet. Create one and share its words in person, or join with a phrase you were given."].waitForExistence(timeout: 10))
+        app.buttons["groups-done"].tap()
+        XCTAssertTrue(app.staticTexts["Create or join a group first (top left)."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Show the words"].isEnabled)
+    }
+}

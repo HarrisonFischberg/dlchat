@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Received messages, the rooms of the current group, and how long messages are kept.
 struct HistoryView: View {
@@ -28,7 +29,7 @@ struct HistoryView: View {
                          : "Older messages are erased from this phone automatically.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                 }
-                if let group = groups.groups.first {
+                if let group = groups.activeGroup {
                     Section("Rooms in \(group.name)") {
                         Text("Main").foregroundStyle(Color.dlText)
                         ForEach(group.rooms, id: \.self) { Text($0).foregroundStyle(Color.dlText) }
@@ -85,6 +86,19 @@ struct HistoryView: View {
         }
         .accessibilityElement(children: .combine)
         .listRowBackground(Color.dlPanel)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
+        }
+        .contextMenu {
+            Button(role: .destructive) { delete(m) } label: { Label("Delete message", systemImage: "trash") }
+        }
+        .accessibilityAction(named: "Delete message") { delete(m) }
+    }
+
+    private func delete(_ m: StoredMessage) {
+        groups.deleteMessage(m)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        reload()
     }
 
     private func detail(_ m: StoredMessage) -> String {
@@ -93,7 +107,7 @@ struct HistoryView: View {
     }
 
     private func addRoom() {
-        guard let group = groups.groups.first else { return }
+        guard let group = groups.activeGroup else { return }
         groups.addRoom(newRoom, to: group)
         newRoom = ""
     }

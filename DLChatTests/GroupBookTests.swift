@@ -98,6 +98,93 @@ final class GroupBookTests: XCTestCase {
         XCTAssertNil(try book.keys(for: group))
         XCTAssertNil(try book.phraseText(for: group))
     }
+
+    // MARK: Group list (T023)
+
+    private func addThree(_ book: GroupBook) throws -> [ChatGroup] {
+        try ["A", "B", "C"].map { try book.add(name: $0, prepared: PreparedGroup(phrase: try Phrase.generate(words: 10))) }
+    }
+
+    func testActiveGroupDefaultsToFirstAndFollowsTheChoice() throws {
+        let (_, book) = makePhone()
+        let groups = try addThree(book)
+        XCTAssertNil(try book.activeGroupID())
+        try book.setActive(groups[2].id)
+        XCTAssertEqual(try book.activeGroupID(), groups[2].id)
+        try book.setActive(UUID())
+        XCTAssertEqual(try book.activeGroupID(), groups[2].id, "unknown ids are ignored")
+    }
+
+    func testReorderRenumbersAndKeepsTheActiveChoice() throws {
+        let (_, book) = makePhone()
+        let groups = try addThree(book)
+        try book.setActive(groups[1].id)
+        try book.moveGroups(from: IndexSet(integer: 2), to: 0)
+        XCTAssertEqual(try book.groups().map(\.name), ["C", "A", "B"])
+        XCTAssertEqual(try book.groups().map(\.sortIndex), [0, 1, 2])
+        XCTAssertEqual(try book.activeGroupID(), groups[1].id)
+    }
+
+    @MainActor
+    func testRemovingAGroupDeletesItsKeysMessagesAndDraft() throws {
+        let (vault, book) = makePhone()
+        let groups = try addThree(book)
+        let doomed = groups[1]
+        let keys = try XCTUnwrap(try book.keys(for: doomed))
+        let words = try Composer.compose(text: "need water at north gate", keys: keys)
+        let message = try XCTUnwrap(Receiver.read(words: words, trying: [keys]))
+        try book.record(message, group: doomed, room: "")
+        let kept = try XCTUnwrap(try book.keys(for: groups[0]))
+        try book.record(try XCTUnwrap(Receiver.read(words: try Composer.compose(text: "meet at the bridge at noon", keys: kept), trying: [kept])), group: groups[0], room: "")
+        try book.setDraft("unsent", for: doomed.id)
+        try book.setActive(doomed.id)
+
+        try book.removeGroup(doomed)
+
+        XCTAssertEqual(try book.groups().map(\.name), ["A", "C"])
+        XCTAssertEqual(try book.groups().map(\.sortIndex), [0, 1])
+        XCTAssertNil(try book.keys(for: doomed))
+        XCTAssertNil(try book.phraseText(for: doomed))
+        XCTAssertNil(try vault.secret(account: "master/\(doomed.id.uuidString)"))
+        XCTAssertEqual(try book.messages(groupID: doomed.id), [])
+        XCTAssertEqual(try book.messages(groupID: groups[0].id).count, 1)
+        XCTAssertEqual(try book.draft(for: doomed.id), "")
+        XCTAssertNil(try book.activeGroupID())
+        XCTAssertNotNil(try book.keys(for: groups[0]), "other groups keep their keys")
+    }
+
+    @MainActor
+    func testDeletingOneMessageLeavesTheRest() throws {
+        let (_, book) = makePhone()
+        let group = try book.add(name: "A", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        let keys = try XCTUnwrap(try book.keys(for: group))
+        for text in ["need water at north gate", "meet at the bridge at noon"] {
+            let read = try XCTUnwrap(Receiver.read(words: try Composer.compose(text: text, keys: keys), trying: [keys]))
+            try book.record(read, group: group, room: "")
+        }
+        let all = try book.messages()
+        XCTAssertEqual(all.count, 2)
+        try book.deleteMessage(id: all[0].id)
+        XCTAssertEqual(try book.messages().map(\.id), [all[1].id])
+    }
+
+    @MainActor
+    func testModelFollowsTheActiveGroupAndFallsBackAfterRemoval() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-groups-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        cleanup.append { try? vault.wipe() }
+        let model = GroupModel(vault: vault)
+        for name in ["A", "B"] { try model.save(name: name, prepared: try await model.prepareNew(words: 10)) }
+        XCTAssertEqual(model.activeGroup?.name, "A")
+        model.setActive(model.groups[1])
+        XCTAssertEqual(model.activeGroup?.name, "B")
+        XCTAssertEqual(model.safetyWords(of: model.groups[1]).count, 3)
+        XCTAssertNotNil(model.phrase(of: model.groups[1]))
+        XCTAssertTrue(model.remove(model.groups[1]))
+        XCTAssertEqual(model.activeGroup?.name, "A")
+        XCTAssertTrue(model.remove(model.groups[0]))
+        XCTAssertNil(model.activeGroup)
+    }
 }
 
 private extension Result {

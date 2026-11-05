@@ -77,6 +77,42 @@ final class GroupBook {
         try loadStore().groups.sorted { $0.sortIndex < $1.sortIndex }
     }
 
+    func activeGroupID() throws -> UUID? { try loadStore().activeGroupID }
+
+    /// Chooses the group Send, History and rooms follow. Unknown ids are ignored.
+    func setActive(_ id: UUID) throws {
+        var file = try loadStore()
+        guard file.groups.contains(where: { $0.id == id }), file.activeGroupID != id else { return }
+        file.activeGroupID = id
+        try saveStore(file)
+    }
+
+    /// Moves groups the way `Array.move(fromOffsets:toOffset:)` does, then renumbers `sortIndex`.
+    func moveGroups(from source: IndexSet, to destination: Int) throws {
+        var file = try loadStore()
+        var all = file.groups.sorted { $0.sortIndex < $1.sortIndex }
+        all.move(fromOffsets: source, toOffset: destination)
+        for i in all.indices { all[i].sortIndex = i }
+        file.groups = all
+        try saveStore(file)
+    }
+
+    /// Deletes the group's phrase and key from the Keychain, then its messages, draft and place in the list.
+    /// Keychain items go first: if that fails nothing else is touched and the group stays whole.
+    func removeGroup(_ group: ChatGroup) throws {
+        var file = try loadStore()
+        guard file.groups.contains(where: { $0.id == group.id }) else { return }
+        try vault.removeSecret(account: Self.phraseAccount(group.id))
+        try vault.removeSecret(account: Self.masterAccount(group.id))
+        file.groups.removeAll { $0.id == group.id }
+        file.messages.removeAll { $0.groupID == group.id }
+        file.drafts[Self.draftKey(group.id)] = nil
+        if file.activeGroupID == group.id { file.activeGroupID = nil }
+        let ordered = file.groups.sorted { $0.sortIndex < $1.sortIndex }
+        for (i, g) in ordered.enumerated() { if let j = file.groups.firstIndex(where: { $0.id == g.id }) { file.groups[j].sortIndex = i } }
+        try saveStore(file)
+    }
+
     /// Adds a room word to a group. Lowercased, so "North" and "north" are one room.
     @discardableResult
     func addRoom(_ name: String, to group: ChatGroup) throws -> ChatGroup {
@@ -125,6 +161,13 @@ final class GroupBook {
         try loadStore().messages
             .filter { (groupID == nil || $0.groupID == groupID) && (room == nil || $0.room == room?.lowercased()) }
             .sorted { $0.recordedAt > $1.recordedAt }
+    }
+
+    func deleteMessage(id: String) throws {
+        var file = try loadStore()
+        let before = file.messages.count
+        file.messages.removeAll { $0.id == id }
+        if file.messages.count != before { try saveStore(file) }
     }
 
     /// Removes messages older than the retention period. Returns how many went.
@@ -199,6 +242,7 @@ final class GroupBook {
         var messages: [StoredMessage] = []
         var retention = Retention.standard
         var relay = RelayStore()
+        var activeGroupID: UUID?
 
         init() {}
 
@@ -215,6 +259,7 @@ final class GroupBook {
             messages = try c.decodeIfPresent([StoredMessage].self, forKey: .messages) ?? []
             retention = try c.decodeIfPresent(Retention.self, forKey: .retention) ?? .standard
             relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
+            activeGroupID = try c.decodeIfPresent(UUID.self, forKey: .activeGroupID)
         }
     }
 

@@ -17,6 +17,10 @@ final class GroupModel {
     private(set) var loadFailed = false
 
     private(set) var wipeFailed = false
+    private(set) var activeID: UUID?
+
+    /// The group Send, History and rooms follow: the chosen one, else the first in the list.
+    var activeGroup: ChatGroup? { groups.first { $0.id == activeID } ?? groups.first }
 
     let vault: Vault
     private let book: GroupBook
@@ -45,9 +49,11 @@ final class GroupModel {
     func reload() {
         do {
             groups = try book.groups()
+            activeID = try book.activeGroupID()
             loadFailed = false
         } catch {
             groups = []
+            activeID = nil
             loadFailed = true
         }
     }
@@ -83,6 +89,33 @@ final class GroupModel {
         }
         return out
     }
+
+    // MARK: Group list
+
+    func setActive(_ group: ChatGroup) {
+        try? book.setActive(group.id)
+        reload()
+    }
+
+    func move(from source: IndexSet, to destination: Int) {
+        try? book.moveGroups(from: source, to: destination)
+        reload()
+    }
+
+    /// Returns false when the group's keys could not be deleted; the group is then still listed.
+    @discardableResult
+    func remove(_ group: ChatGroup) -> Bool {
+        defer { reload() }
+        do { try book.removeGroup(group); return true } catch { return false }
+    }
+
+    func deleteMessage(_ message: StoredMessage) {
+        try? book.deleteMessage(id: message.id)
+    }
+
+    func phrase(of group: ChatGroup) -> String? { (try? book.phraseText(for: group)) ?? nil }
+
+    func safetyWords(of group: ChatGroup) -> [String] { ((try? book.keys(for: group)) ?? nil)?.safetyWords ?? [] }
 
     func draft(for groupID: UUID?) -> String {
         (try? book.draft(for: groupID)) ?? ""
@@ -146,7 +179,7 @@ extension GroupModel {
         guard arguments.contains("-seed-demo"), groups.isEmpty else { return }
         guard let prepared = try? await prepareNew(words: 10) else { return }
         try? save(name: "Demo group", prepared: prepared)
-        try? setDraft("need water at north gate", for: groups.first?.id)
+        try? setDraft("need water at north gate", for: activeGroup?.id)
     }
 }
 #else

@@ -1,0 +1,214 @@
+import SwiftUI
+import UIKit
+
+/// The group pill's screen: choose the active group, reorder, remove, and open a group's phrase and rooms.
+/// Create and join live here too, so the pill is the one place groups are managed.
+struct GroupListView: View {
+    let groups: GroupModel
+    let done: () -> Void
+    @State private var creating = false
+    @State private var removing: ChatGroup?
+    @State private var removeFailed = false
+    @State private var editing: EditMode = .inactive
+    @State private var detailID: UUID?
+
+    private static let removeNote = "Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper."
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if groups.groups.isEmpty {
+                    Section {
+                        Text("No groups yet. Create one and share its words in person, or join with a phrase you were given.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                            .listRowBackground(Color.dlPanel)
+                    }
+                } else {
+                    Section {
+                        ForEach(groups.groups) { group in row(group) }
+                            .onMove { groups.move(from: $0, to: $1); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                    } footer: {
+                        Text("Send, History and rooms use the group with the check mark.")
+                            .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                    }
+                }
+                if removeFailed {
+                    Label("The group could not be removed. Its keys are still on this phone.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                        .listRowBackground(Color.dlPanel).accessibilityIdentifier("remove-failed")
+                }
+                Section {
+                    Button { creating = true } label: {
+                        Label("Create or join a group", systemImage: "plus.circle.fill")
+                            .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
+                    }
+                    .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.dlNight)
+            .navigationTitle("Groups")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if groups.groups.count > 1 { EditButton().accessibilityIdentifier("reorder-groups") }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: done).accessibilityIdentifier("groups-done") }
+            }
+            .environment(\.editMode, $editing)
+            .navigationDestination(isPresented: Binding(get: { detailID != nil }, set: { if !$0 { detailID = nil } })) {
+                if let detailID { GroupDetailView(groups: groups, groupID: detailID) }
+            }
+            .confirmationDialog(
+                "Remove \(removing?.name ?? "group")?",
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                titleVisibility: .visible, presenting: removing
+            ) { group in
+                Button("Remove and erase", role: .destructive) { remove(group) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text(Self.removeNote)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
+    }
+
+    private func row(_ group: ChatGroup) -> some View {
+        let active = group.id == groups.activeGroup?.id
+        return HStack(spacing: DLSpace.xs) {
+            Button { choose(group) } label: {
+                HStack(spacing: DLSpace.sm) {
+                    Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                        .font(.dl(.title2)).foregroundStyle(active ? Color.dlGo : Color.dlSoft)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.name).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Text(summary(group)).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: DLSize.control).contentShape(Rectangle())
+            }
+            .accessibilityLabel(active ? "\(group.name), active group" : "Make \(group.name) the active group")
+            .accessibilityIdentifier("choose-\(group.name)")
+            Button { detailID = group.id } label: {
+                Image(systemName: "info.circle").font(.dl(.title3)).foregroundStyle(Color.dlSoft)
+                    .frame(width: DLSize.control, height: DLSize.control)
+            }
+            .accessibilityLabel("Details for \(group.name)")
+            .accessibilityIdentifier("details-\(group.name)")
+        }
+        .buttonStyle(.borderless)
+        .listRowBackground(Color.dlPanel)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if !active { Button { choose(group) } label: { Label("Use", systemImage: "checkmark.circle") }.tint(Color.dlGo) }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) { removing = group } label: { Label("Remove", systemImage: "trash") }
+        }
+        .contextMenu {
+            if !active { Button { choose(group) } label: { Label("Use this group", systemImage: "checkmark.circle") } }
+            Button(role: .destructive) { removing = group } label: { Label("Remove group", systemImage: "trash") }
+        }
+        .accessibilityAction(named: "Remove group") { removing = group }
+        .accessibilityAction(named: "Move up") { shift(group, by: -1) }
+        .accessibilityAction(named: "Move down") { shift(group, by: 1) }
+    }
+
+    private func summary(_ group: ChatGroup) -> String {
+        let rooms = group.rooms.count
+        return "\(group.wordCount) words" + (rooms == 0 ? "" : " · \(rooms) room" + (rooms == 1 ? "" : "s"))
+    }
+
+    private func choose(_ group: ChatGroup) {
+        guard group.id != groups.activeGroup?.id else { return }
+        groups.setActive(group)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func shift(_ group: ChatGroup, by step: Int) {
+        guard let i = groups.groups.firstIndex(of: group) else { return }
+        let j = i + step
+        guard groups.groups.indices.contains(j) else { return }
+        groups.move(from: IndexSet(integer: i), to: step > 0 ? j + 1 : j)
+    }
+
+    private func remove(_ group: ChatGroup) {
+        removeFailed = !groups.remove(group)
+        UINotificationFeedbackGenerator().notificationOccurred(removeFailed ? .error : .success)
+    }
+}
+
+/// One group: its phrase and safety words behind a hold, its rooms, and removal.
+struct GroupDetailView: View {
+    let groups: GroupModel
+    let groupID: UUID
+    @Environment(\.dismiss) private var dismiss
+    @State private var newRoom = ""
+    @State private var confirming = false
+    @FocusState private var roomFocused: Bool
+
+    var body: some View {
+        if let group = groups.groups.first(where: { $0.id == groupID }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DLSpace.md) {
+                    if let phrase = groups.phrase(of: group) {
+                        HoldToReveal(title: "Hold to see the phrase and safety words") {
+                            VStack(alignment: .leading, spacing: DLSpace.sm) {
+                                Text(phrase).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
+                                    .accessibilityIdentifier("group-phrase")
+                                Text(groups.safetyWords(of: group).joined(separator: " · "))
+                                    .font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+                                Text("Safety words. Everyone's phone should show these same three.")
+                                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                            }
+                            .padding(DLSpace.md).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.dlPanel, in: RoundedRectangle.panel())
+                        }
+                        HoldToShowPhrase(phrase: phrase)
+                    } else {
+                        Text("This group's phrase is missing from the Keychain. Remove it and join again.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+                    }
+
+                    Text("Rooms").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    Text((["Main"] + group.rooms).joined(separator: ", ")).font(.dl(.body)).foregroundStyle(Color.dlText)
+                    TextField("New room word", text: $newRoom)
+                        .focused($roomFocused).submitLabel(.done)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit(addRoom).dlField(focused: roomFocused)
+                        .accessibilityIdentifier("group-room-field")
+                    Button("Add room", action: addRoom).buttonStyle(.dlSecondary)
+                        .disabled(newRoom.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("group-add-room")
+                    Text("Only people who use the same room word can read messages sent in a room.")
+                        .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+
+                    Button("Remove this group") { confirming = true }
+                        .buttonStyle(.dlDanger).padding(.top, DLSpace.md).accessibilityIdentifier("remove-group")
+                }
+                .padding(DLSpace.md)
+                .contentShape(Rectangle()).onTapGesture { roomFocused = false }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.dlNight)
+            .navigationTitle(group.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Remove \(group.name)?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Remove and erase", role: .destructive) { if groups.remove(group) { dismiss() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper.")
+            }
+        } else {
+            Color.dlNight
+        }
+    }
+
+    private func addRoom() {
+        guard let group = groups.groups.first(where: { $0.id == groupID }) else { return }
+        groups.addRoom(newRoom, to: group)
+        newRoom = ""
+        roomFocused = false
+    }
+}
