@@ -28,10 +28,7 @@ struct SettingsView: View {
                     bullets(SettingsText.notProtectedList)
 
                     heading("Keep messages for")
-                    Picker("Keep messages for", selection: Binding(get: { groups.retention }, set: { groups.setRetention($0) })) {
-                        ForEach(Retention.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu).frame(minHeight: DLSize.control)
+                    RetentionPicker(groups: groups, changed: refreshExport)
                     .accessibilityIdentifier("settings-retention")
                     note(groups.retention == .off
                          ? "Nothing is kept, so a repeated message cannot be spotted."
@@ -129,11 +126,13 @@ struct DocumentView: View {
 /// The gear button that opens `SettingsView`.
 struct SettingsButton: View {
     let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Button(action: action) {
             Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())
+                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("settings-button")

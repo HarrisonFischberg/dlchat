@@ -19,10 +19,7 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 Section("Keep messages for") {
-                    Picker("Keep messages for", selection: Binding(get: { groups.retention }, set: { groups.setRetention($0); reload() })) {
-                        ForEach(Retention.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.menu).frame(minHeight: DLSize.control)
+                    RetentionPicker(groups: groups, changed: reload)
                     .accessibilityIdentifier("retention-picker")
                     Text(groups.retention == .off
                          ? "Nothing is kept, so a repeated message cannot be spotted."

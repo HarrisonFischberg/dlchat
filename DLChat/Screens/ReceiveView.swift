@@ -32,7 +32,7 @@ struct ReceiveView: View {
                     Button("Received messages and rooms") { showingHistory = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }
-                TextField("Type a word you heard", text: Bindable(decode).typed)
+                TextField("A word you heard", text: Bindable(decode).typed)
                     .focused($focused).submitLabel(.next)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .keyboardType(.asciiCapable)

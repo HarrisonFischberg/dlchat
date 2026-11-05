@@ -3,9 +3,12 @@ import SwiftUI
 /// Panic wipe and PIN. Practice, radio rules and the rest are in `SettingsView`. Opens from the shield button, which is on every main screen.
 struct SafetyView: View {
     let lock: AppLock
+    /// The compose model, when Safety opens over the main screen; it owns the pressure mark.
+    var compose: ComposeModel?
     let wipe: () -> Bool
     let done: () -> Void
     @State private var pin = ""
+    @State private var confirmRemove = false
     @State private var duress = ""
     @State private var note = ""
     @FocusState private var focused: Bool
@@ -25,6 +28,16 @@ struct SafetyView: View {
                     Text("Erases every group, phrase and message on this phone. It cannot be undone, so keep your phrase on paper.")
                         .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
 
+                    if let compose {
+                        Text("Pressure mark").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                        Toggle("Mark my next message as sent under pressure", isOn: Bindable(compose).duress)
+                            .font(.dl(.body)).foregroundStyle(Color.dlText)
+                            .frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("safety-pressure")
+                        Text("The people who read it are warned to treat it with care. Nothing shows on your screen. It clears after you send.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                    }
+
                     Text("PIN").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
                     if lock.hasPIN {
                         Text("A PIN is set. The app asks for it each time you come back to it.")
@@ -38,10 +51,13 @@ struct SafetyView: View {
                             duress = ""; focused = false
                         }
                         .buttonStyle(.dlSecondary).disabled(duress.isEmpty)
-                        Button("Remove PIN") {
-                            lock.removePINs(); note = "PIN removed."
-                        }
-                        .buttonStyle(.dlSecondary)
+                        Button("Remove PIN") { confirmRemove = true }
+                            .buttonStyle(.dlSecondary).accessibilityIdentifier("safety-remove-pin")
+                            .confirmationDialog("Remove the PIN and the duress PIN?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                                Button("Remove both PINs", role: .destructive) { lock.removePINs(); note = "PIN removed." }
+                            } message: {
+                                Text("The app will no longer lock. You would set new PINs to bring the lock back.")
+                            }
                     } else {
                         Text("A PIN of \(AppLock.minimumLength) or more digits locks the app each time you leave it. There is no way to recover a forgotten PIN except the wipe.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
@@ -77,11 +93,13 @@ struct SafetyView: View {
 /// The shield button that opens `SafetyView`. Always visible, never one tap to wipe.
 struct SafetyButton: View {
     let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Button(action: action) {
             Image(systemName: "shield.lefthalf.filled").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())
+                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Safety and wipe")
         .accessibilityIdentifier("safety-button")

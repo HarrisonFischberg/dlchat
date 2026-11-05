@@ -7,6 +7,7 @@ struct DLButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
     var kind: Kind = .primary
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
         let fill = kind == .primary ? Color.dlGo : Color.dlPanel
@@ -14,8 +15,12 @@ struct DLButtonStyle: ButtonStyle {
         configuration.label
             .font(.dl(.title2, .bold))
             .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, DLSpace.xs)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
             .background(fill, in: RoundedRectangle.panel())
+            .overlay { if contrast == .increased && kind != .primary { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
             .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
@@ -32,6 +37,7 @@ extension ButtonStyle where Self == DLButtonStyle {
 struct DLFieldStyle: ViewModifier {
     var focused: Bool
     var minHeight: CGFloat = 0
+    @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
@@ -39,7 +45,7 @@ struct DLFieldStyle: ViewModifier {
             .foregroundStyle(Color.dlText)
             .padding(18)
             .background(Color.dlPanel, in: RoundedRectangle.panel())
-            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : 1.5))
+            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
     }
 }
 
@@ -50,6 +56,7 @@ extension View {
 struct WordChip: View {
     let word: String
     var missing = false
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Text(word)
             .font(.dl(.callout, .semibold))
@@ -57,7 +64,7 @@ struct WordChip: View {
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
             .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
-            .overlay(RoundedRectangle.panel(DLRadius.chip).stroke(missing ? Color.dlWarn : .clear, lineWidth: 2))
+            .overlay(RoundedRectangle.panel(DLRadius.chip).stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : .clear), lineWidth: 2))
             .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
@@ -66,6 +73,7 @@ struct WordChip: View {
 struct ModeSwitch: View {
     @Binding var mode: Int
     let labels: [String]
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         HStack(spacing: DLSpace.sm) {
             ForEach(labels.indices, id: \.self) { i in
@@ -76,6 +84,7 @@ struct ModeSwitch: View {
                         .minimumScaleFactor(0.7).lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
+                        .overlay { if contrast == .increased && mode != i { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
                 }
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
@@ -86,6 +95,7 @@ struct ModeSwitch: View {
 struct GroupPill: View {
     let name: String
     let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Button(action: action) {
             Label(name, systemImage: "person.3.fill")
@@ -93,6 +103,7 @@ struct GroupPill: View {
                 .foregroundStyle(Color.dlText)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                 .background(Color.dlPanel, in: Capsule())
+                .overlay { if contrast == .increased { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Group \(name). Open group details")
     }
@@ -159,5 +170,37 @@ struct ButtonPair<A: View, B: View>: View {
             HStack(spacing: DLSpace.sm) { first; second }
             VStack(spacing: DLSpace.sm) { first; second }
         }
+    }
+}
+
+/// Picks how long received messages are kept. Choosing a shorter time erases messages at once and
+/// cannot be undone, so it asks first.
+struct RetentionPicker: View {
+    let groups: GroupModel
+    var changed: () -> Void = {}
+    @State private var pending: Retention?
+
+    private func isShorter(_ new: Retention) -> Bool {
+        let old = groups.retention.seconds ?? .infinity
+        return (new.seconds ?? .infinity) < old
+    }
+
+    var body: some View {
+        Picker("Keep messages for", selection: Binding(get: { groups.retention }, set: choose)) {
+            ForEach(Retention.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu).frame(minHeight: DLSize.control)
+        .confirmationDialog("Keep messages for \(pending?.title ?? "")?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
+            Button("Erase older messages", role: .destructive) {
+                if let pending { groups.setRetention(pending); changed() }
+                pending = nil
+            }
+        } message: {
+            Text("Messages older than this are erased now. This cannot be undone.")
+        }
+    }
+
+    private func choose(_ new: Retention) {
+        if isShorter(new) { pending = new } else { groups.setRetention(new); changed() }
     }
 }

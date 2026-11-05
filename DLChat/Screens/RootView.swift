@@ -75,15 +75,27 @@ struct RootView: View {
         radioNotice = true
     }
 
+    private func pill(oneLine: Bool) -> some View {
+        GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
+            .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
+    }
+
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: 0) {
-                HStack {
-                    GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
-                    Spacer()
-                    SettingsButton { settings = true }
-                    SafetyButton { safety = true }
+                // At the largest text sizes the pill gets its own row instead of wrapping mid-word.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        pill(oneLine: true)
+                        Spacer()
+                        SettingsButton { settings = true }
+                        SafetyButton { safety = true }
+                    }
+                    VStack(alignment: .leading, spacing: DLSpace.xs) {
+                        HStack { Spacer(); SettingsButton { settings = true }; SafetyButton { safety = true } }
+                        pill(oneLine: false)
+                    }
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
@@ -114,7 +126,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showingNearby) {
             NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: wipeEverything) { safety = false } }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $settings) { SettingsView(groups: groups, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
@@ -174,6 +186,14 @@ private struct SendView: View {
     }
 
     var body: some View {
+        // Scrolls only when the content does not fit (large text), so the top bar stays on screen.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: DLSpace.md) {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .focused($focused).submitLabel(.done)
