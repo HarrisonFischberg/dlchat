@@ -13,6 +13,7 @@ import hmac
 import json
 import struct
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -119,9 +120,15 @@ def phrase_from_entropy(entropy, n, words):
     return [int(allbits[i:i + 10], 2) for i in range(0, 10 * n, 10)]
 
 
+def normalize_room(room):
+    """Trim, NFC, lowercase, NFC again: the same steps as Keys.normalizedRoom."""
+    nfc = unicodedata.normalize
+    return nfc("NFC", nfc("NFC", room.strip()).lower())
+
+
 def derive_keys(phrase_text, room):
     master = hashlib.pbkdf2_hmac("sha256", phrase_text.encode(), KDF_SALT, KDF_ROUNDS, 32)
-    room_key = hkdf(master, b"room/" + room.lower().encode())
+    room_key = hkdf(master, b"room/" + normalize_room(room).encode())
     return {
         "master": master,
         "room": room_key,
@@ -157,6 +164,9 @@ FRAME_CASES = [
     (1, "Bridge", 128, 54321, 2, 5, "1" * 100),
     (0, "", 128, 777, 1, 21, "01" * 40),
     (2, "north", 64, 9, 0, 9, "110" * 33),
+    # Non-ASCII rooms: decomposed with padding and capitals, then the composed spelling (same keys)
+    (1, " Cafe\u0301 ", 128, 4242, 1, 17, "10" * 30),
+    (1, "caf\u00e9", 128, 4242, 1, 17, "10" * 30),
 ]
 
 
@@ -170,7 +180,7 @@ def build_vectors():
         text = " ".join(words[i] for i in indices)
         master = derive_keys(text, "")["master"]
         rooms = []
-        for room in ("", "bridge"):
+        for room in ("", "bridge", " Cafe\u0301 "):
             k = derive_keys(text, room)
             rooms.append({"room": room, "roomKeyHex": k["room"].hex(),
                           "macKeyHex": k["mac"].hex(), "encKeyHex": k["enc"].hex()})

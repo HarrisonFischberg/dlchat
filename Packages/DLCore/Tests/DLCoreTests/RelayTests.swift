@@ -21,6 +21,15 @@ final class RelayTests: XCTestCase {
         XCTAssertNil(NearbyWire.parse(Data(repeating: 7, count: NearbyWire.maxBytes + 1)))
     }
 
+    func testIncomingHopCountIsCappedToStartTTL() throws {
+        let frame = try frameBytes()
+        for ttl: UInt8 in [RelayStore.startTTL + 1, 100, 255] {
+            let parsed = try XCTUnwrap(NearbyWire.parse(NearbyWire.wire(frame: frame, ttl: ttl)))
+            XCTAssertEqual(parsed.ttl, RelayStore.startTTL)
+        }
+        XCTAssertEqual(NearbyWire.parse(NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL))?.ttl, RelayStore.startTTL)
+    }
+
     func testDuplicateIsNotStoredTwice() throws {
         var store = RelayStore()
         let frame = try frameBytes()

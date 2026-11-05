@@ -11,11 +11,12 @@ public enum NearbyWire {
     }
 
     /// The hop count and frame bytes, or nil when the bytes are too large or cannot be a frame.
+    /// A hop count above `RelayStore.startTTL` is lowered to it, so a nearby phone cannot make a frame travel further.
     public static func parse(_ data: Data) -> (ttl: UInt8, frame: Data)? {
         guard data.count > 1, data.count <= maxBytes else { return nil }
         let frame = Data(data.dropFirst())
         guard Modem.frame(from: frame) != nil else { return nil }
-        return (data[data.startIndex], frame)
+        return (min(data[data.startIndex], RelayStore.startTTL), frame)
     }
 }
 

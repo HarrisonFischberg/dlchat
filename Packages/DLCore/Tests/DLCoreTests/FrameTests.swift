@@ -131,9 +131,34 @@ final class FrameTests: XCTestCase {
 
     func testRejectsBadArguments() {
         XCTAssertThrowsError(try Frame.seal(body: Bits(), sentAt: sentAt, keys: sharedKeys, tagBits: 32))
-        XCTAssertThrowsError(try Frame.seal(body: Bits(), sentAt: Frame.epoch.addingTimeInterval(-1), keys: sharedKeys, tagBits: 64))
         XCTAssertThrowsError(try Frame.seal(body: Bits(), flags: 4, sentAt: sentAt, keys: sharedKeys, tagBits: 64))
         XCTAssertNil(Frame.open(Frame(bits: Bits()), tagBits: 64, trying: [sharedKeys]))
+    }
+
+    func testOutOfRangeClockClampsInsteadOfThrowing() throws {
+        let last = Frame.epoch.addingTimeInterval(300 * Double((1 << 20) - 1))
+        let cases: [(Date, Date)] = [
+            (Frame.epoch.addingTimeInterval(-1), Frame.epoch),
+            (Date(timeIntervalSince1970: 0), Frame.epoch),
+            (.distantPast, Frame.epoch),
+            (last.addingTimeInterval(300 * 5), last),
+            (.distantFuture, last),
+        ]
+        for (clock, expected) in cases {
+            let frame = try Frame.seal(body: bits(from: "101"), sentAt: clock, keys: sharedKeys, tagBits: 64)
+            let opened = try XCTUnwrap(Frame.open(frame, tagBits: 64, trying: [sharedKeys]))
+            XCTAssertEqual(opened.sentAt, expected)
+            XCTAssertEqual(opened.body, bits(from: "101"))
+        }
+    }
+
+    func testRoomWordIsTrimmedAndNormalized() throws {
+        let composed = Keys(master: sharedKeys.master, room: "caf\u{e9}")
+        for spelling in [" Cafe\u{301} ", "CAF\u{c9}\n", "cafe\u{301}"] {
+            XCTAssertEqual(Keys(master: sharedKeys.master, room: spelling).roomKey.bytes, composed.roomKey.bytes, spelling)
+        }
+        XCTAssertNotEqual(Keys(master: sharedKeys.master, room: "cafe").roomKey.bytes, composed.roomKey.bytes)
+        XCTAssertEqual(Keys(master: sharedKeys.master, room: "  \n").roomKey.bytes, Keys(master: sharedKeys.master).roomKey.bytes)
     }
 
     func testGeneratedPhrasesParse() throws {

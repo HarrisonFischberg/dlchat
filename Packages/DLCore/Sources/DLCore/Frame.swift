@@ -3,7 +3,6 @@ import Foundation
 
 public enum FrameError: Error, Equatable {
     case unsupportedTagBits(Int)
-    case sendTimeOutOfRange
     case badField
 }
 
@@ -40,8 +39,9 @@ public struct Frame: Equatable {
     ) throws -> Frame {
         guard tagBits == 64 || tagBits == 128 else { throw FrameError.unsupportedTagBits(tagBits) }
         guard flags < 4, salt.map({ $0 < 64 }) ?? true else { throw FrameError.badField }
-        let slot = Int((sentAt.timeIntervalSince(epoch) / slotSeconds).rounded(.down))
-        guard (0..<(1 << 20)).contains(slot) else { throw FrameError.sendTimeOutOfRange }
+        // Time is display-only, so a wrong clock clamps to the first or last slot instead of failing.
+        let rawSlot = (sentAt.timeIntervalSince(epoch) / slotSeconds).rounded(.down)
+        let slot = rawSlot.isNaN ? 0 : Int(min(max(rawSlot, 0), Double((1 << 20) - 1)))
 
         var plain = Bits()
         plain.append(UInt64(slot), width: 20)

@@ -29,7 +29,7 @@ public struct Keys {
     /// Reuses an already derived master key, so changing rooms stays fast.
     public init(master: SymmetricKey, room: String = "") {
         self.master = master
-        roomKey = Keys.hkdf(master, info: "room/" + room.lowercased())
+        roomKey = Keys.hkdf(master, info: "room/" + Keys.normalizedRoom(room))
         macKey = Keys.hkdf(roomKey, info: "mac")
         encKey = Keys.hkdf(roomKey, info: "enc")
     }
@@ -39,6 +39,13 @@ public struct Keys {
         let bytes = Keys.hkdf(master, info: "safety").withUnsafeBytes { Array($0.prefix(4)) }
         let value = bytes.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
         return [22, 12, 2].map { WordList.word(at: Int((value >> UInt32($0)) & 1023)) }
+    }
+
+    /// Room words are trimmed, put in Unicode NFC and lowercased, so two keyboards give the same key.
+    public static func normalizedRoom(_ room: String) -> String {
+        room.trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping.lowercased()
+            .precomposedStringWithCanonicalMapping
     }
 
     static func derivedMaster(phrase: Phrase) -> SymmetricKey {
