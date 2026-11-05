@@ -126,6 +126,20 @@ final class GroupBookTests: XCTestCase {
     }
 
     @MainActor
+    func testHistoryShowsOnlyTheActiveGroup() throws {
+        let (vault, book) = makePhone()
+        let groups = try addThree(book)
+        for (group, text) in [(groups[0], "meet at the bridge at noon"), (groups[1], "need water at north gate")] {
+            let keys = try XCTUnwrap(try book.keys(for: group))
+            try book.record(try XCTUnwrap(Receiver.read(words: try Composer.compose(text: text, keys: keys), trying: [keys])), group: group, room: "")
+        }
+        let model = GroupModel(vault: vault)
+        model.setActive(groups[1])
+
+        XCTAssertEqual(model.messages().count, 2)
+        XCTAssertEqual(model.activeGroupMessages().map(\.groupID), [groups[1].id])
+    }
+
     func testRemovingAGroupDeletesItsKeysMessagesAndDraft() throws {
         let (vault, book) = makePhone()
         let groups = try addThree(book)

@@ -58,3 +58,33 @@ Date: 2026-11-03. Auditor: Opus 5.5. Method: read the security, storage and copy
 ## Owner items before Gate B
 
 Attorney review (5), cryptographer review (6), export classification (1), read-aloud pass and word-list freeze (9), business facts and hosted URLs (4, 7, 16), age rating and markets (row 17), license review (8), real-phone and radio tests (2, 3, 12, 13, 14).
+
+## Re-check after T021 to T026 (2026-11-04, Opus 5.5)
+
+Method: re-ran every suite, read the diffs, and wrote failing tests first for what the task tests missed. Not a third-party security review and not legal advice.
+
+**Findings A1 to A12:** fixed in code and covered by tests, except where listed under "Not verified". A10 is partly fixed: hop count is capped, there is still no per-phone limit, so a hostile nearby phone can still flood and evict relay frames (unreadable). Recorded, not a Gate A item.
+
+**New defects found in the fixes, now fixed (R1 to R4):**
+
+| # | Severity | Finding | Proof | Fix |
+| --- | --- | --- | --- | --- |
+| R1 | High | Moving the lock above open screens (T021) meant a duress PIN or lock-screen wipe left those screens open. With the read-out open the app **crashed**. An open History sheet would have kept showing decrypted messages after the wipe (read from code, not run) | New UI test crashed the app before the fix | Every screen closes without animation after a finished wipe; History clears its list; read-out tolerates empty words |
+| R2 | Medium | Removing the active group wrote its draft back to the sealed store when Send switched groups, so "removal deletes the draft" was false in the real app | New unit test failed | `ComposeModel.flush` skips a group that no longer exists |
+| R3 | Low | The room choice carried over when switching groups | New unit test failed | Cleared on switch |
+| R4 | Medium | History listed every group's messages although T023 and its footer say it follows the active group. Also, a failed removal from the group detail screen showed nothing | Read from code; new unit test covers the filter | History filters to the active group (export still covers all); failure note added |
+
+**Weak checks, stated plainly:**
+
+- The accessibility audit test ignores **every** Dynamic Type finding on buttons and static text, so it does not really test Dynamic Type; screenshots at large sizes are the only evidence. It also runs on 4 screens only.
+- No test exercises the failed-wipe message on screen: the Vault wipe cannot be made to fail in a test.
+- If the Keychain delete succeeds and the store save then fails during removal, the group stays listed without keys. The detail screen says so and removal can be retried.
+
+**Not verified:** VoiceOver, Increase Contrast on screen, hardware keyboard, drag reorder and swipe by hand, switching among several groups in the UI, device console, anything on a real phone or radio.
+
+**Rows:** 7 and 20 are NEEDS REVIEW (no FAIL remains). 20 waits on a real-device wipe check; 7 on the device console.
+
+**Verdicts:**
+
+- **Gate A (engineering work package complete): MET**, by the definition in the workflow: all approved tasks are built and verified, external and review items are recorded, and `docs/ux-baseline.md` has no unexplained missing rows. Still owed for the Phase 6 report: a final `/impeccable audit`, which has not been run on this app. `replica-test` and `replica-diff` stay NOT APPLICABLE.
+- **Gate B (ready for release): NOT READY.** Owner items above are all still open.

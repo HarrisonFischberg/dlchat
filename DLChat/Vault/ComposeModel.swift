@@ -48,6 +48,7 @@ final class ComposeModel {
         if !carried.isEmpty { try? groups.setDraft("", for: nil) }
         loaded = true
         loadedFor = id
+        room = ""
         let saved = groups.draft(for: id)
         text = saved.isEmpty ? carried : saved
         if saved.isEmpty, !carried.isEmpty { flush() }
@@ -57,6 +58,8 @@ final class ComposeModel {
     func flush() {
         saveTask?.cancel()
         guard loaded else { return }
+        // A removed group's draft was erased with it; do not write it back.
+        if let loadedFor, !groups.groups.contains(where: { $0.id == loadedFor }) { return }
         do {
             try groups.setDraft(text, for: loadedFor)
             problem = nil

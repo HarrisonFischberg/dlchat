@@ -81,6 +81,35 @@ final class PanicAndLockUITests: XCTestCase {
         XCTAssertFalse(unlock.exists)
     }
 
+    /// The lock now sits above open screens, so a duress PIN must also clear what was left open behind it.
+    func testDuressPINClosesAScreenLeftOpenBehindTheLock() throws {
+        let app = launch()
+        setPIN(app, "246810")
+        openSafety(app)
+        let duress = app.secureTextFields["safety-Duress PIN"]
+        XCTAssertTrue(duress.waitForExistence(timeout: 10))
+        duress.tap()
+        duress.typeText("999999")
+        app.staticTexts["Safety"].tap()
+        app.buttons["Set duress PIN"].tap()
+        XCTAssertTrue(app.staticTexts["Duress PIN saved."].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+
+        app.buttons["Show the words"].tap()
+        XCTAssertTrue(app.otherElements["readout-words"].waitForExistence(timeout: 10))
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let unlock = app.buttons["lock-unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        for digit in "999999" { app.buttons[String(digit)].tap() }
+        unlock.tap()
+
+        XCTAssertTrue(app.staticTexts[emptyNote].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertFalse(app.otherElements["readout-words"].exists)
+    }
+
     /// Sets a PIN through Safety and leaves the app on the main screen.
     private func setPIN(_ app: XCUIApplication, _ value: String) {
         openSafety(app)

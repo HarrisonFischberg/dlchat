@@ -17,6 +17,8 @@ final class GroupModel {
     private(set) var loadFailed = false
 
     private(set) var wipeFailed = false
+    /// Counts finished wipes, so screens left open behind the lock can close.
+    private(set) var wipes = 0
     private(set) var activeID: UUID?
 
     /// The group Send, History and rooms follow: the chosen one, else the first in the list.
@@ -38,6 +40,7 @@ final class GroupModel {
         do {
             try vault.wipe()
             wipeFailed = false
+            wipes += 1
         } catch {
             wipeFailed = true
         }
@@ -151,6 +154,8 @@ final class GroupModel {
     func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
 
     func messages() -> [StoredMessage] { (try? book.messages()) ?? [] }
+
+    func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
 
     /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.
     func purgeExpired() { _ = try? book.purgeExpired() }

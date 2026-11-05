@@ -329,3 +329,11 @@
 - `compliance-checklist.md`: row 20 moved FAIL to NEEDS REVIEW (A2 fixed T023, A3 fixed T022); rows 1, 7 and 12 notes updated. Rows 7 and 20 still want the Opus re-check; no row is a legal PASS. Blocker 17 now reads "re-check due".
 - Command: `xcodebuild test ... iPhone 18 Pro`: 101 unit tests, 15 UI tests, 0 failures, TEST SUCCEEDED. `swift test` not run (DLCore unchanged). No new screen, so no screenshot or S5 run of the longer not-protected list.
 - Not verified: how the longer not-protected list lays out at accessibility-extra-extra-large; the inventory was checked by reading code, not on a device (console logs, UserDefaults contents). No new data flow or asset.
+
+## 2026-11-04 — Opus re-check of T021 to T026, Gate A met
+
+- Loop run (6 iterations, $5 cap each) committed T021 to T026. Re-ran: `swift test` 83 tests 0 failures; `python3 -I tools/vectors_check.py` match; `xcodebuild test` 101 unit and 15 UI, TEST SUCCEEDED.
+- Wrote failing tests first: duress PIN with the read-out open crashed the app; a removed group's draft was written back; room carried across groups. Also found History ignored the active group. Fixed all (R1 to R4 in `docs/audit-opus.md`).
+- After fixes: `xcodebuild test` 104 unit, 16 UI, 0 failures, TEST SUCCEEDED. `swift test` not re-run (DLCore unchanged since the run above).
+- Gate A MET. Gate B NOT READY. Final `/impeccable audit` not run. Not verified: see `docs/audit-opus.md`. Nothing pushed.
+

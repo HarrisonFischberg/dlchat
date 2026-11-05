@@ -99,7 +99,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice).id(groups.wipes) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
@@ -145,6 +145,15 @@ struct RootView: View {
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
+        // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
+        .onChange(of: groups.wipes) { _, _ in
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                reading = false; showingQR = false; playingTones = false; showingNearby = false
+                safety = false; settings = false; radioNotice = false; picking = false; creating = false
+            }
+        }
         .task {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset() }
@@ -251,7 +260,8 @@ private struct TeleprompterView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 54
 
     var body: some View {
-        let groups = words.chunked(3)
+        // Words empty out during a wipe while this screen is still closing.
+        let groups = words.isEmpty ? [[]] : words.chunked(3)
         let i = min(step, groups.count - 1)
         ZStack {
             Color.dlNight.ignoresSafeArea()

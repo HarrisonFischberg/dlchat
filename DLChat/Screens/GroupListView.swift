@@ -146,6 +146,7 @@ struct GroupDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var newRoom = ""
     @State private var confirming = false
+    @State private var removeFailed = false
     @FocusState private var roomFocused: Bool
 
     var body: some View {
@@ -184,6 +185,10 @@ struct GroupDetailView: View {
                     Text("Only people who use the same room word can read messages sent in a room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
 
+                    if removeFailed {
+                        Text("The group could not be removed. Its keys are still on this phone.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+                    }
                     Button("Remove this group") { confirming = true }
                         .buttonStyle(.dlDanger).padding(.top, DLSpace.md).accessibilityIdentifier("remove-group")
                 }
@@ -195,7 +200,7 @@ struct GroupDetailView: View {
             .navigationTitle(group.name)
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Remove \(group.name)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Remove and erase", role: .destructive) { if groups.remove(group) { dismiss() } }
+                Button("Remove and erase", role: .destructive) { if groups.remove(group) { dismiss() } else { removeFailed = true } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper.")

@@ -68,6 +68,39 @@ final class ComposeModelTests: XCTestCase {
         XCTAssertEqual(try book.draft(for: nil), "")
     }
 
+    func testRemovingTheActiveGroupDoesNotWriteItsDraftBack() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        try addGroup(vault)
+        let model = GroupModel(vault: vault)
+        let compose = ComposeModel(groups: model)
+        compose.syncGroup()
+        let removed = try XCTUnwrap(model.activeGroup)
+        compose.text = "meet at the old barn"
+        compose.flush()
+
+        XCTAssertTrue(model.remove(removed))
+        compose.syncGroup()
+
+        XCTAssertEqual(compose.text, "")
+        XCTAssertEqual(model.draft(for: removed.id), "", "the removed group's draft stays erased")
+    }
+
+    func testSwitchingGroupsClearsTheRoom() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        try addGroup(vault)
+        let model = GroupModel(vault: vault)
+        let compose = ComposeModel(groups: model)
+        compose.syncGroup()
+        compose.room = "north"
+
+        model.setActive(try XCTUnwrap(model.groups.last))
+        compose.syncGroup()
+
+        XCTAssertEqual(compose.room, "")
+    }
+
     func testAddingAGroupKeepsDrafts() throws {
         let vault = makeVault()
         try addGroup(vault)

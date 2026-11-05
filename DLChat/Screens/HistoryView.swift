@@ -62,6 +62,7 @@ struct HistoryView: View {
         }
         .preferredColorScheme(.dark)
         .task { groups.loadRetention(); reload() }
+        .onChange(of: groups.wipes) { _, _ in messages = [] }
     }
 
     private func row(_ m: StoredMessage) -> some View {
@@ -109,5 +110,5 @@ struct HistoryView: View {
         newRoom = ""
     }
 
-    private func reload() { messages = groups.messages() }
+    private func reload() { messages = groups.activeGroupMessages() }
 }
