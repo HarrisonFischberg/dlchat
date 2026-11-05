@@ -5,6 +5,7 @@ import UIKit
 /// both end in the same unlock; nothing here says which one was typed.
 struct LockView: View {
     let lock: AppLock
+    let wipe: () -> Void
     @State private var digits = ""
     @State private var note = ""
     @State private var waitUntil: Date?
@@ -42,6 +43,8 @@ struct LockView: View {
                     }
                     Button("Unlock", action: submit).buttonStyle(.dlPrimary)
                         .disabled(digits.isEmpty).accessibilityIdentifier("lock-unlock")
+                    // Someone may only ever see this screen, so wiping must be possible from here.
+                    HoldToWipeButton(onWipe: wipe).padding(.top, DLSpace.md)
                 }
                 .padding(.horizontal, DLSpace.md)
             }

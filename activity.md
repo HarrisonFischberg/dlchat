@@ -278,3 +278,11 @@
 
 - Wrote `docs/audit-opus.md`: 12 findings (A1 lock bypass demonstrated with a temporary UI test, not committed; A2 first-group-only; A3 failed wipe opens the app). Safeguard row 20 now FAIL, row 7 NEEDS REVIEW. Added tasks T021 to T026, not started.
 - Gate A NOT MET. Gate B NOT READY. replica-test and replica-diff NOT APPLICABLE (no reference spec).
+
+## 2026-11-04 - T021 (Ralph iteration, Sonnet)
+
+- Criteria: lock in its own window above every sheet and full-screen screen; UI test: leave with Settings open, return, Unlock hittable and Settings not; hold-to-wipe on the lock screen; V2.
+- Added `LockWindow` (Hygiene.swift): a key `UIWindow` at `.alert` level (below the privacy cover at `.alert + 1`) with `accessibilityViewIsModal`, hosting `LockView`. `RootView` shows or hides it from `onChange(of: lock.isLocked, initial: true)`; the old in-tree overlay is now an opaque cover only, so lock identifiers appear once. `LockView` takes a `wipe` closure and shows `HoldToWipeButton` under Unlock, using the same `wipeEverything` as Safety.
+- Commands: `xcodebuild test ... iPhone 18 Pro`: 89 unit tests, 9 UI tests (2 new in `PanicAndLockUITests`: `testLockShowsAboveAnOpenSheet`, `testHoldToWipeIsOnTheLockScreen`), 0 failures, TEST SUCCEEDED. Did not run `swift test` (DLCore unchanged).
+- Not verified: the new sheet test was not run against the old code to see it fail (Opus demonstrated A1 with a similar test); no screenshot or accessibility-extra-extra-large check of the lock screen with the added wipe button (S5); no VoiceOver pass. Wipe from the lock screen still removes the PIN even if the wipe fails (T022, A3).
+- No new data flow or asset.

@@ -80,4 +80,51 @@ final class PanicAndLockUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[emptyNote].waitForExistence(timeout: 10))
         XCTAssertFalse(unlock.exists)
     }
+
+    /// Sets a PIN through Safety and leaves the app on the main screen.
+    private func setPIN(_ app: XCUIApplication, _ value: String) {
+        openSafety(app)
+        let pin = app.secureTextFields["safety-New PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 10))
+        pin.tap()
+        pin.typeText(value)
+        app.staticTexts["Safety"].tap()
+        app.buttons["Set PIN"].tap()
+        XCTAssertTrue(app.buttons["Remove PIN"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+    }
+
+    func testLockShowsAboveAnOpenSheet() throws {
+        let app = launch()
+        setPIN(app, "246810")
+
+        let settings = app.buttons["settings-button"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let retention = app.otherElements["settings-retention"]
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let unlock = app.buttons["lock-unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        XCTAssertTrue(unlock.isHittable)
+        XCTAssertFalse(app.buttons["Done"].isHittable)
+        XCTAssertFalse(retention.isHittable)
+    }
+
+    func testHoldToWipeIsOnTheLockScreen() throws {
+        let app = launch()
+        setPIN(app, "246810")
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["lock-unlock"].waitForExistence(timeout: 10))
+        let wipe = app.buttons["Wipe everything"]
+        XCTAssertTrue(wipe.waitForExistence(timeout: 5))
+        wipe.press(forDuration: 3.6)
+
+        XCTAssertTrue(app.staticTexts[emptyNote].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["lock-unlock"].exists)
+    }
 }

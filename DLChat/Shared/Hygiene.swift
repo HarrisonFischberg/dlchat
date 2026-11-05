@@ -41,6 +41,34 @@ final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// Puts `LockView` in its own window above every sheet and full-screen cover (but below the privacy cover),
+/// so nothing presented over the main window can stay reachable while the app is locked.
+@MainActor enum LockWindow {
+    private static var window: UIWindow?
+    private static weak var previous: UIWindow?
+
+    static func set(visible: Bool, lock: AppLock, wipe: @escaping () -> Void) {
+        if !visible {
+            window?.isHidden = true
+            window = nil
+            previous?.makeKey()
+            previous = nil
+            return
+        }
+        guard window == nil,
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        previous = scene.windows.first { $0.isKeyWindow }
+        let cover = UIWindow(windowScene: scene)
+        cover.windowLevel = .alert
+        let host = UIHostingController(rootView: LockView(lock: lock, wipe: wipe).preferredColorScheme(.dark).tint(Color.dlGo))
+        host.view.backgroundColor = UIColor(Color.dlNight)
+        host.view.accessibilityViewIsModal = true
+        cover.rootViewController = host
+        cover.makeKeyAndVisible()
+        window = cover
+    }
+}
+
 /// Opaque screen shown whenever the app is not active, so the app switcher snapshot is blank.
 struct PrivacyCover: View {
     var body: some View {

@@ -87,7 +87,11 @@ struct RootView: View {
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
             }
         }
-        .overlay { if lock.isLocked { LockView(lock: lock).transition(.opacity) } }
+        // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
+        .overlay { if lock.isLocked { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
+        .onChange(of: lock.isLocked, initial: true) { _, locked in
+            LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
+        }
         .tint(Color.dlGo)
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
