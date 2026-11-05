@@ -5,7 +5,7 @@ import UIKit
 /// both end in the same unlock; nothing here says which one was typed.
 struct LockView: View {
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     @State private var digits = ""
     @State private var note = ""
     @State private var waitUntil: Date?
@@ -68,6 +68,9 @@ struct LockView: View {
             note = ""
         case .wrong:
             note = "Wrong PIN."
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        case .wipeFailed:
+            note = "Could not finish. Try again."
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         case .waiting(let seconds):
             note = "Too many wrong tries. Wait \(Self.format(seconds)) and try again."

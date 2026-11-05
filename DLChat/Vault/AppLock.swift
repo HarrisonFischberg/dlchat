@@ -8,7 +8,8 @@ import Observation
 /// delay the next try, so a kill and relaunch does not reset the delay.
 ///
 /// Typing the duress PIN wipes everything through `wipe` and then reports `.unlocked`, exactly as a
-/// correct PIN does, so the screen cannot tell the two apart.
+/// correct PIN does, so the screen cannot tell the two apart. If the wipe fails the app stays locked,
+/// the PINs are kept and `.wipeFailed` is reported, so the person can try again.
 @MainActor
 @Observable
 final class AppLock {
@@ -17,6 +18,8 @@ final class AppLock {
         case wrong(failures: Int)
         /// Too many wrong tries: the PIN is not checked until this many seconds have passed.
         case waiting(seconds: Int)
+        /// The duress PIN was typed but the wipe did not finish. Still locked; nothing was removed.
+        case wipeFailed
     }
 
     enum SetupProblem: Equatable {
@@ -44,7 +47,8 @@ final class AppLock {
     @ObservationIgnored private let vault: Vault
     @ObservationIgnored private let rounds: UInt32
     @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let wipe: () -> Void
+    @ObservationIgnored private let uptime: () -> TimeInterval
+    @ObservationIgnored private let wipe: () -> Bool
     @ObservationIgnored private let readSecret: (String) throws -> Data?
     /// True when the Keychain could not be read at start (for example, launched while the phone is locked). The app stays locked until a read works.
     private var unreadable = false
@@ -56,16 +60,24 @@ final class AppLock {
     private struct Failures: Codable {
         var count = 0
         var until: Date?
+        /// Wall time of the last wrong try. A clock earlier than this has been set back.
+        var last: Date?
+        /// Length of the current wait and the monotonic clock at the last wrong try. The monotonic clock
+        /// keeps counting when the wall clock is moved, so a forward jump cannot shorten the wait.
+        var seconds: TimeInterval?
+        var uptimeAtLast: TimeInterval?
     }
 
-    /// `rounds` is lowered by tests only; `wipe` erases everything and resets the screens.
+    /// `rounds` is lowered by tests only; `wipe` erases everything, resets the screens and says whether it worked.
     init(
-        vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init, wipe: @escaping () -> Void,
-        readSecret: ((String) throws -> Data?)? = nil
+        vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        wipe: @escaping () -> Bool, readSecret: ((String) throws -> Data?)? = nil
     ) {
         self.vault = vault
         self.rounds = rounds
         self.now = now
+        self.uptime = uptime
         self.wipe = wipe
         let read = readSecret ?? { try vault.secret(account: $0) }
         self.readSecret = read
@@ -109,19 +121,19 @@ final class AppLock {
         refreshIfUnreadable()
         if unreadable { return .waiting(seconds: 5) }
         var failures = loadFailures()
-        if let until = failures.until, until > now() {
-            return .waiting(seconds: Int(until.timeIntervalSince(now()).rounded(.up)))
-        }
-        // The duress PIN is checked first and both hashes are always computed, so timing does not tell them apart.
+        // Both hashes are always computed, so timing does not tell the duress PIN from the real one. The
+        // duress PIN is checked before the wait: it is the one PIN someone under pressure must be able to use.
         let duress = matches(pin, account: Self.duressAccount)
         let real = matches(pin, account: Self.pinAccount)
         if duress {
-            wipe()
+            guard wipe() else { return .wipeFailed }
             hasPIN = false
             hasDuressPIN = false
             isLocked = false
             return .unlocked
         }
+        let remaining = remainingWait(&failures)
+        if remaining > 0 { return .waiting(seconds: Int(remaining.rounded(.up))) }
         if real {
             try? vault.removeSecret(account: Self.failureAccount)
             isLocked = false
@@ -129,9 +141,34 @@ final class AppLock {
         }
         failures.count += 1
         let wait = Self.delay(afterFailures: failures.count)
-        failures.until = wait > 0 ? now().addingTimeInterval(wait) : nil
+        let current = now()
+        failures.until = wait > 0 ? current.addingTimeInterval(wait) : nil
+        failures.last = current
+        failures.seconds = wait
+        failures.uptimeAtLast = uptime()
         saveFailures(failures)
         return wait > 0 ? .waiting(seconds: Int(wait)) : .wrong(failures: failures.count)
+    }
+
+    /// Seconds left to wait. A wall clock set back before the last wrong try starts the full wait again
+    /// (and saves that), and within one boot the monotonic clock can only lengthen the wait.
+    private func remainingWait(_ failures: inout Failures) -> TimeInterval {
+        guard let until = failures.until else { return 0 }
+        let current = now()
+        if let last = failures.last, current < last {
+            let wait = Self.delay(afterFailures: failures.count)
+            failures.until = current.addingTimeInterval(wait)
+            failures.last = current
+            failures.seconds = wait
+            failures.uptimeAtLast = uptime()
+            saveFailures(failures)
+            return wait
+        }
+        var left = until.timeIntervalSince(current)
+        if let seconds = failures.seconds, let at = failures.uptimeAtLast, uptime() >= at {
+            left = max(left, seconds - (uptime() - at))
+        }
+        return max(left, 0)
     }
 
     // MARK: Setup

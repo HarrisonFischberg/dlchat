@@ -6,7 +6,7 @@ import VisionKit
 struct QRShowView: View {
     let payload: String
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var safety = false
 
@@ -35,7 +35,7 @@ struct QRShowView: View {
             }
             .padding(DLSpace.md)
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { wipe(); done() }) { safety = false } }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
     }
 }
 

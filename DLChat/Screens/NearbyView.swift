@@ -5,7 +5,7 @@ struct NearbyView: View {
     let nearby: NearbyModel
     let compose: ComposeModel
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var safety = false
     @State private var sent = false
@@ -46,7 +46,7 @@ struct NearbyView: View {
             }
             .padding(DLSpace.md)
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { wipe(); done() }) { safety = false } }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
     }
 
     @ViewBuilder private var status: some View {

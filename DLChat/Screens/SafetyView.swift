@@ -3,7 +3,7 @@ import SwiftUI
 /// Panic wipe and PIN. Practice, radio rules and the rest are in `SettingsView`. Opens from the shield button, which is on every main screen.
 struct SafetyView: View {
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var pin = ""
     @State private var duress = ""
@@ -21,7 +21,7 @@ struct SafetyView: View {
                         Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
-                    HoldToWipeButton { wipe(); done() }
+                    HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
                     Text("Erases every group, phrase and message on this phone. It cannot be undone, so keep your phrase on paper.")
                         .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
 

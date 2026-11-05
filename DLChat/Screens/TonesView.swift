@@ -4,7 +4,7 @@ import SwiftUI
 struct TonePlayView: View {
     let samples: [Float]
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var player = TonePlayer()
     @State private var safety = false
@@ -44,7 +44,7 @@ struct TonePlayView: View {
             }
             .padding(DLSpace.md)
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { player.stop(); wipe(); done() }) { safety = false } }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { player.stop(); let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
         .onDisappear { player.stop() }
     }

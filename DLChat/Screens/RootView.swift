@@ -36,17 +36,22 @@ struct RootView: View {
             composeModel.discard()
             decodeModel.clear()
             nearbyModel.wipe()
-            model.wipeEverything()
+            let wiped = model.wipeEverything()
+            Hygiene.clearAfterWipe()
+            return wiped
         })
     }
 
     /// Panic wipe: screens holding plaintext are cleared first, then the Vault is erased.
-    private func wipeEverything() {
+    /// Returns false when the Vault could not be erased. The PIN is kept then, so the lock still holds.
+    private func wipeEverything() -> Bool {
         compose.discard()
         decode.clear()
         nearby.wipe()
-        groups.wipeEverything()
-        lock.removePINs()
+        let wiped = groups.wipeEverything()
+        Hygiene.clearAfterWipe()
+        if wiped { lock.removePINs() }
+        return wiped
     }
 
     private func showWords() {
@@ -215,7 +220,7 @@ private struct SendView: View {
 private struct TeleprompterView: View {
     let words: [String]
     let lock: AppLock
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var step = 0
     @State private var safety = false
@@ -259,7 +264,7 @@ private struct TeleprompterView: View {
             }
             .padding(DLSpace.md)
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { wipe(); done() }) { safety = false } }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
         .onAppear { step = Launch().screen == .readout ? 2 : 0 }
     }
 }

@@ -32,6 +32,27 @@ final class HygieneTests: XCTestCase {
         XCTAssertEqual(board.items.count, 1)
     }
 
+    func testWipeClearsCopiedTextAndTheRadioNoticeFlag() throws {
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
+        RadioNotice.markSeen(defaults)
+        Hygiene.copyPlaintext("meet at the bridge", to: board)
+        Hygiene.clearAfterWipe(pasteboard: board, defaults: defaults)
+        XCTAssertNil(board.string)
+        XCTAssertFalse(RadioNotice.seen(defaults))
+    }
+
+    func testWipeLeavesPasteboardTextThatIsNotOurs() throws {
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
+        Hygiene.copyPlaintext("ours", to: board)
+        board.string = "copied from another app"
+        Hygiene.clearAfterWipe(pasteboard: board, defaults: defaults)
+        XCTAssertEqual(board.string, "copied from another app")
+    }
+
     func testEveryTextEntryTurnsAutocorrectOff() throws {
         let all = try sources(under: ["DLChat/Screens"])
         XCTAssertFalse(all.isEmpty)

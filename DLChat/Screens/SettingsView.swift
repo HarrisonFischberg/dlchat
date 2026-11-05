@@ -3,7 +3,7 @@ import SwiftUI
 /// Retention, export, wipe, practice, radio rules and the documents. PIN lives in the Safety sheet.
 struct SettingsView: View {
     let groups: GroupModel
-    let wipe: () -> Void
+    let wipe: () -> Bool
     let done: () -> Void
     @State private var practicing = Launch().screen == .practice
     @State private var showingRules = Launch().screen == .radio
@@ -55,7 +55,7 @@ struct SettingsView: View {
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("radio-rules-open")
 
                     heading("Wipe")
-                    HoldToWipeButton { wipe(); done() }
+                    HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
                     note(SettingsText.deletionNote)
 
                     heading("Documents")

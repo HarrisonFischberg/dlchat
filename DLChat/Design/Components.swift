@@ -101,11 +101,28 @@ struct GroupPill: View {
 /// Wipe needs a deliberate 3 second hold. VoiceOver gets a custom action, since holding is a gesture.
 struct HoldToWipeButton: View {
     var seconds = 3.0
-    let onWipe: () -> Void
+    /// Returns false when the wipe did not finish; the button then says so and can be held again.
+    let onWipe: () -> Bool
     @State private var held = false
+    @State private var failed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        VStack(spacing: DLSpace.xs) {
+            button
+            if failed {
+                Text("The wipe did not finish, so some data may remain. Hold again to retry.")
+                    .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                    .multilineTextAlignment(.center).accessibilityIdentifier("wipe-failed")
+            }
+        }
+    }
+
+    private func wipe() {
+        failed = !onWipe()
+    }
+
+    private var button: some View {
         Text(held ? "Keep holding…" : "Hold to wipe everything")
             .font(.dl(.title2, .bold))
             .foregroundStyle(Color.dlWarn)
@@ -123,13 +140,13 @@ struct HoldToWipeButton: View {
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 held = false
-                onWipe()
+                wipe()
             }, onPressingChanged: { held = $0 })
             .accessibilityElement()
             .accessibilityLabel("Wipe everything")
             .accessibilityHint("Press and hold for three seconds. Erases all groups, phrases and messages. This cannot be undone.")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Wipe everything now", onWipe)
+            .accessibilityAction(named: "Wipe everything now", wipe)
     }
 }
 

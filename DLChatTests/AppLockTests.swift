@@ -20,8 +20,12 @@ final class AppLockTests: XCTestCase {
         return vault
     }
 
-    private func makeLock(_ vault: Vault, wipe: (() -> Void)? = nil) -> AppLock {
-        AppLock(vault: vault, rounds: 1_000, now: { self.clock }, wipe: wipe ?? { self.wipes += 1 })
+    /// By default the monotonic clock follows the wall clock; tests that move only the wall clock pass `uptime`.
+    private func makeLock(_ vault: Vault, uptime: (() -> TimeInterval)? = nil, wipe: (() -> Bool)? = nil) -> AppLock {
+        AppLock(
+            vault: vault, rounds: 1_000, now: { self.clock },
+            uptime: uptime ?? { self.clock.timeIntervalSince1970 - 1_800_000_000 },
+            wipe: wipe ?? { self.wipes += 1; return true })
     }
 
     func testPINRulesAndUnlock() {
@@ -60,7 +64,7 @@ final class AppLockTests: XCTestCase {
         XCTAssertNil(makeLock(vault).setPIN("246810"))
         var readable = false
         let lock = AppLock(
-            vault: vault, rounds: 1_000, now: { self.clock }, wipe: { self.wipes += 1 },
+            vault: vault, rounds: 1_000, now: { self.clock }, wipe: { self.wipes += 1; return true },
             readSecret: { account in
                 if !readable { throw Unreadable() }
                 return try vault.secret(account: account)
@@ -128,6 +132,65 @@ final class AppLockTests: XCTestCase {
         _ = lock.enter("000000")
         XCTAssertEqual(lock.enter("999999"), .unlocked)
         XCTAssertEqual(wipes, 1)
+    }
+
+    func testFailedDuressWipeStaysLockedKeepsThePINsAndCanBeRetried() {
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        XCTAssertNil(makeLock(vault).setDuressPIN("999999"))
+        var works = false
+        var tries = 0
+        let lock = makeLock(vault) { tries += 1; return works }
+        XCTAssertEqual(lock.enter("999999"), .wipeFailed)
+        XCTAssertTrue(lock.isLocked)
+        XCTAssertTrue(lock.hasPIN)
+        XCTAssertTrue(lock.hasDuressPIN)
+        // The real PIN still opens, and a failed wipe did not count as a wrong try.
+        XCTAssertEqual(lock.enter("000000"), .wrong(failures: 1))
+        works = true
+        XCTAssertEqual(lock.enter("999999"), .unlocked)
+        XCTAssertEqual(tries, 2)
+        XCTAssertFalse(lock.hasPIN)
+    }
+
+    func testDuressPINWorksDuringAWrongPINWait() {
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        XCTAssertNil(makeLock(vault).setDuressPIN("999999"))
+        let lock = makeLock(vault)
+        for _ in 0..<3 { _ = lock.enter("000000") }
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 30))
+        XCTAssertEqual(lock.enter("999999"), .unlocked)
+        XCTAssertEqual(wipes, 1)
+        XCTAssertFalse(lock.isLocked)
+    }
+
+    func testClockSetBackStartsTheWaitAgain() {
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        let lock = makeLock(vault)
+        for _ in 0..<3 { _ = lock.enter("000000") }
+        clock.addTimeInterval(-86_400 * 365)
+        // A full wait from the new time, saved, not a wait of a year and not an open door.
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 30))
+        clock.addTimeInterval(29)
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 1))
+        clock.addTimeInterval(2)
+        XCTAssertEqual(lock.enter("246810"), .unlocked)
+    }
+
+    func testClockSetForwardDoesNotShortenTheWait() {
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        let boot = 5_000.0
+        var up = boot
+        let lock = makeLock(vault, uptime: { up })
+        for _ in 0..<3 { _ = lock.enter("000000") }
+        clock.addTimeInterval(3_600)
+        up += 10
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 20))
+        up += 21
+        XCTAssertEqual(lock.enter("246810"), .unlocked)
     }
 
     func testRemovingPINsUnlocksAndClearsEverything() throws {
