@@ -357,3 +357,4 @@
 - Deliberately not set: `ITSAppUsesNonExemptEncryption`. Its value is the owner's export-compliance answer (blocker 1).
 - Registered bundle ID com.harrisonfischberg.dlchat via the ASC API (id H2WG93K4PD). The API refuses to create apps (403, `apps` does not allow CREATE), so the owner created the app record (ASC app 6831788539) on the website.
 - Uploaded 0.1 (1) from `build/DLChat-0.1-1.xcarchive` with `xcodebuild -exportArchive` + `Config/ExportOptions-TestFlight.plist` + ASC key flags. Upload succeeded; processing at Apple. Next build number: 2.
+- TestFlight external testing: group "Friends" (no public link) with Micah and Brian; beta description, feedback email, reviewer notes and What to Test set via API. Owner answered export compliance ("None of the algorithms": only iOS crypto). Build 1 attached to Friends; READY_FOR_BETA_SUBMISSION. Owner is entering the reviewer contact and submitting for beta review on the website (API requires a contact phone).
