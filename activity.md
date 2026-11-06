@@ -347,3 +347,4 @@
 
 - Read-out crossfades under Reduce Motion; read-out progress bar gets its own row at accessibility sizes; buttons and mode switch get horizontal padding; Back uncapped at accessibility sizes (read-out, Practice). Practice never slid, so the audit's Practice note was wrong.
 - 104 unit + 16 UI tests passed (before the Back tweak); AXXL screenshots `docs/design/screenshots/audit-fixes-acces.png`. Open: light-mode decision, three P3 items.
+- Owner decision: dark only in v1. PRODUCT.md updated to match DESIGN.md; light theme is a later decision.

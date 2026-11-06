@@ -55,4 +55,4 @@ None. No reviews, testimonials, benchmarks, or usage data exist and none may be 
 
 ## Accessibility & Inclusion
 
-Glove, low-light, and high-stress use: large touch targets (44pt minimum, larger for primary actions), high contrast, dark-first with light supported, VoiceOver labels, Dynamic Type, Reduce Motion, and a visible non-gesture alternative for every gesture.
+Glove, low-light, and high-stress use: large touch targets (44pt minimum, larger for primary actions), high contrast, dark only in v1 (owner decision 2026-11-06; a light theme for daylight use is a later decision), VoiceOver labels, Dynamic Type, Reduce Motion, and a visible non-gesture alternative for every gesture.

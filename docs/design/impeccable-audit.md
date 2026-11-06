@@ -124,4 +124,4 @@ The owner approved fixing the three code-level P2 findings.
 
 Evidence: 104 unit and 16 UI tests passed before the Back change; after it the app built and was checked by screenshot only. The contact sheet `docs/design/screenshots/audit-fixes-acces.png` shows the read-out, Send and Practice at accessibility-extra-extra-large. Reduce Motion was not switched on in the simulator, so the crossfade was checked by reading the code only.
 
-Still open: the light-mode decision (owner) and the three P3 items.
+Light mode: the owner decided dark only in v1 (2026-11-06); `PRODUCT.md` now matches `DESIGN.md`. Still open: the three P3 items.
