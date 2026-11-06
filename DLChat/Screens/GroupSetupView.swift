@@ -16,6 +16,7 @@ struct GroupSetupView: View {
     @State private var scanning = false
     @State private var problem: String?
     @FocusState private var focused: Bool
+    @FocusState private var phraseFocused: Bool
 
     var body: some View {
         ZStack {
@@ -71,7 +72,7 @@ struct GroupSetupView: View {
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.words).autocorrectionDisabled()
-                .dlField(focused: focused)
+                .dlField(focused: focused) { focused = true }
             ModeSwitch(
                 mode: Binding(get: { [10, 15, 20].firstIndex(of: wordCount) ?? 1 }, set: { wordCount = [10, 15, 20][$0] }),
                 labels: ["10 words", "15 words", "20 words"])
@@ -87,15 +88,17 @@ struct GroupSetupView: View {
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.next)
                 .textInputAutocapitalization(.words).autocorrectionDisabled()
-                .dlField(focused: focused)
+                .onSubmit { phraseFocused = true }
+                .dlField(focused: focused) { focused = true }
             TextField("The phrase", text: $typed, axis: .vertical)
-                .focused($focused).submitLabel(.done)
+                .focused($phraseFocused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .keyboardType(.asciiCapable).textContentType(.none)
-                .dlField(focused: focused, minHeight: 140)
+                .dlField(focused: phraseFocused, minHeight: 140) { phraseFocused = true }
+                .accessibilityIdentifier("join-phrase")
             Button(working ? "Checking…" : "Check the phrase") { join() }
                 .buttonStyle(.dlPrimary).disabled(working || typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Scan the phrase QR code") { focused = false; scanning = true }
+            Button("Scan the phrase QR code") { focused = false; phraseFocused = false; scanning = true }
                 .buttonStyle(.dlSecondary).disabled(working).accessibilityIdentifier("scan-phrase")
         }
     }
@@ -145,7 +148,7 @@ struct GroupSetupView: View {
     }
 
     private func join() {
-        focused = false; working = true; problem = nil
+        focused = false; phraseFocused = false; working = true; problem = nil
         Task {
             defer { working = false }
             switch await model.prepareJoin(typed) {

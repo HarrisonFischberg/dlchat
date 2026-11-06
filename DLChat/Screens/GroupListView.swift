@@ -177,7 +177,7 @@ struct GroupDetailView: View {
                     TextField("New room word", text: $newRoom)
                         .focused($roomFocused).submitLabel(.done)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .onSubmit(addRoom).dlField(focused: roomFocused)
+                        .onSubmit(addRoom).dlField(focused: roomFocused) { roomFocused = true }
                         .accessibilityIdentifier("group-room-field")
                     Button("Add room", action: addRoom).buttonStyle(.dlSecondary)
                         .disabled(newRoom.trimmingCharacters(in: .whitespaces).isEmpty)

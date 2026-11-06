@@ -38,7 +38,7 @@ struct ReceiveView: View {
                     .keyboardType(.asciiCapable)
                     .onChange(of: decode.typed) { decode.ingestTyped() }
                     .onSubmit { decode.submit(); focused = true }
-                    .dlField(focused: focused)
+                    .dlField(focused: focused) { focused = true }
                     .accessibilityIdentifier("word-field")
                 if !decode.suggestions.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {

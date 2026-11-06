@@ -18,6 +18,29 @@ final class UXBaselineUITests: XCTestCase {
         return app
     }
 
+    /// The message box is 140 pt tall but its text field is one line; a tap on the empty part must still open typing.
+    func testTappingTheEmptyPartOfTheMessageBoxStartsTyping() throws {
+        let app = launch()
+        let field = app.descendants(matching: .any)["compose-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 90)).tap()
+        app.typeText(" now")
+        XCTAssertEqual(field.value as? String, "need water at north gate now")
+    }
+
+    /// Same for the 140 pt phrase box on Join group, the first thing a new tester types into.
+    func testTappingTheEmptyPartOfThePhraseBoxStartsTyping() throws {
+        let app = launch(["-screen", "create"])
+        let join = app.buttons["Join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 10))
+        join.tap()
+        let phrase = app.descendants(matching: .any)["join-phrase"].firstMatch
+        XCTAssertTrue(phrase.waitForExistence(timeout: 10))
+        phrase.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 90)).tap()
+        app.typeText("apple")
+        XCTAssertEqual(phrase.value as? String, "apple")
+    }
+
     func testPressureMarkToggleIsInSafety() throws {
         let app = launch()
         app.buttons["safety-button"].tap()

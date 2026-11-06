@@ -172,7 +172,7 @@ struct PracticeView: View {
                 .keyboardType(.asciiCapable)
                 .onChange(of: model.typed) { model.ingestTyped() }
                 .onSubmit { model.submit(); focused = true }
-                .dlField(focused: focused)
+                .dlField(focused: focused) { focused = true }
                 .accessibilityIdentifier("practice-field")
             ButtonPair {
                 Button("Missed one") { model.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")

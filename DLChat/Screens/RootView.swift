@@ -195,19 +195,21 @@ private struct SendView: View {
     }
 
     var body: some View {
-        // Scrolls only when the content does not fit (large text), so the top bar stays on screen.
-        ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }.scrollDismissesKeyboard(.interactively)
+        // Scrolls only when the content does not fit (large text), so the top bar stays on screen. One copy of
+        // `content`: ViewThatFits built two message fields on one focus flag, so focus could land on the hidden one.
+        GeometryReader { geo in
+            ScrollView { content.frame(minHeight: geo.size.height) }
+                .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         }
     }
 
     private var content: some View {
         VStack(spacing: DLSpace.md) {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
+                .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .dlField(focused: focused, minHeight: 140)
+                .dlField(focused: focused, minHeight: 140) { focused = true }
             HStack(alignment: .firstTextBaseline) {
                 Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.dlText).monospacedDigit()

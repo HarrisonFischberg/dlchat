@@ -38,6 +38,9 @@ extension ButtonStyle where Self == DLButtonStyle {
 struct DLFieldStyle: ViewModifier {
     var focused: Bool
     var minHeight: CGFloat = 0
+    /// Focuses the field from anywhere in the box. The text field is smaller than the box (padding, minHeight),
+    /// so without this a tap there misses it, or hits a screen's dismiss-keyboard gesture.
+    var onTap: (() -> Void)?
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         content
@@ -47,11 +50,15 @@ struct DLFieldStyle: ViewModifier {
             .padding(18)
             .background(Color.dlPanel, in: RoundedRectangle.panel())
             .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
+            .contentShape(RoundedRectangle.panel())
+            .onTapGesture { onTap?() }
     }
 }
 
 extension View {
-    func dlField(focused: Bool, minHeight: CGFloat = 0) -> some View { modifier(DLFieldStyle(focused: focused, minHeight: minHeight)) }
+    func dlField(focused: Bool, minHeight: CGFloat = 0, onTap: (() -> Void)? = nil) -> some View {
+        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, onTap: onTap))
+    }
 }
 
 struct WordChip: View {
