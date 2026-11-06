@@ -342,3 +342,8 @@
 - `/impeccable audit` (Impeccable 4.6.0, native iOS checks): 15/20 Good; P0 0, P1 0, P2 4 (read-out ignores Reduce Motion, read-out header and button padding at AXXL, light-mode mismatch between PRODUCT.md and DESIGN.md), P3 3. Report `docs/design/impeccable-audit.md`; contact sheets `docs/design/screenshots/final-audit-*.png`.
 - Evidence: source scan plus 16 simulator screenshots (8 screens at default and AXXL). Not captured: lock, Practice, History, group detail, Safety, cameras, Increase Contrast, Reduce Motion. No code changed.
 
+
+## 2026-11-06 — Audit P2 fixes (Opus)
+
+- Read-out crossfades under Reduce Motion; read-out progress bar gets its own row at accessibility sizes; buttons and mode switch get horizontal padding; Back uncapped at accessibility sizes (read-out, Practice). Practice never slid, so the audit's Practice note was wrong.
+- 104 unit + 16 UI tests passed (before the Back tweak); AXXL screenshots `docs/design/screenshots/audit-fixes-acces.png`. Open: light-mode decision, three P3 items.

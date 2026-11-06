@@ -258,6 +258,8 @@ private struct TeleprompterView: View {
     @State private var step = 0
     @State private var safety = false
     @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 54
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // Words empty out during a wipe while this screen is still closing.
@@ -266,13 +268,19 @@ private struct TeleprompterView: View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: DLSpace.lg) {
-                HStack {
-                    ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
-                        .accessibilityLabel("Progress")
+                let bar = ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
+                    .accessibilityLabel("Progress")
+                let controls = Group {
                     Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
                     SafetyButton { safety = true }
                     Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
+                }
+                // At accessibility sizes the controls fill the row, so the bar gets its own.
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: DLSpace.sm) { HStack { controls }.frame(maxWidth: .infinity, alignment: .trailing); bar }
+                } else {
+                    HStack { bar; controls }
                 }
                 Spacer(minLength: 0)
                 VStack(spacing: DLSpace.lg) {
@@ -282,14 +290,14 @@ private struct TeleprompterView: View {
                     }
                 }
                 .id(i)
-                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(groups[i].joined(separator: " "))
                 .accessibilityIdentifier("readout-words")
                 Spacer(minLength: 0)
                 HStack(spacing: DLSpace.sm) {
                     Button("Back") { withAnimation(.snappy(duration: 0.25)) { step = max(0, i - 1) } }
-                        .buttonStyle(.dlSecondary).frame(maxWidth: 140).disabled(i == 0)
+                        .buttonStyle(.dlSecondary).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 140).disabled(i == 0)
                     Button(i == groups.count - 1 ? "Say \"over\"" : "Next") {
                         if i == groups.count - 1 { done() } else { withAnimation(.snappy(duration: 0.25)) { step = i + 1 } }
                     }

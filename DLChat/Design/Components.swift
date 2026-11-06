@@ -18,6 +18,7 @@ struct DLButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, DLSpace.xs)
+            .padding(.horizontal, DLSpace.md)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
             .background(fill, in: RoundedRectangle.panel())
             .overlay { if contrast == .increased && kind != .primary { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
@@ -82,6 +83,7 @@ struct ModeSwitch: View {
                         .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
                         .minimumScaleFactor(0.7).lineLimit(1)
+                        .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
                         .overlay { if contrast == .increased && mode != i { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }

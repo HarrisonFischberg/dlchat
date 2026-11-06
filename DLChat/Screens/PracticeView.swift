@@ -50,6 +50,7 @@ struct PracticeView: View {
     @FocusState private var focused: Bool
     @State private var wordStep = 0
     @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 48
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack {
@@ -114,7 +115,7 @@ struct PracticeView: View {
             Spacer(minLength: 0)
             HStack(spacing: DLSpace.sm) {
                 Button("Back") { withAnimation(.snappy(duration: 0.25)) { wordStep = max(0, i - 1) } }
-                    .buttonStyle(.dlSecondary).frame(maxWidth: 140).disabled(i == 0)
+                    .buttonStyle(.dlSecondary).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 140).disabled(i == 0)
                 if i < groups.count - 1 {
                     Button("Next") { withAnimation(.snappy(duration: 0.25)) { wordStep = i + 1 } }
                         .buttonStyle(.dlPrimary).accessibilityIdentifier("practice-next")

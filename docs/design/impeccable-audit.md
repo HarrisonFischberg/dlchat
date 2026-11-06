@@ -110,3 +110,18 @@ All evidence comes from the simulator; nothing was checked on hardware.
 5. **[P3] `/impeccable polish`**: Close/Done consistency and the QR title, as the final step.
 
 None of these block Gate A. They should be fixed before release screenshots are made.
+
+## Fixes after the audit (2026-11-06)
+
+The owner approved fixing the three code-level P2 findings.
+
+| Finding | Fix | Where |
+|---|---|---|
+| Read-out slide ignores Reduce Motion | With Reduce Motion on, word groups crossfade (`.opacity`) instead of sliding. Correction: Practice never had a slide (no `.transition` or `.id`, the words change in place), so it needed no change | `RootView.swift`, `TeleprompterView` |
+| Progress bar shrinks at the largest text | At accessibility text sizes (`dynamicTypeSize.isAccessibilitySize`) the counter, Safety and Close sit on one row and the bar gets a full-width row under them | `RootView.swift`, `TeleprompterView` header |
+| Button labels touch their edges | `DLSpace.md` horizontal padding inside `DLButtonStyle` and each `ModeSwitch` segment | `Components.swift` |
+| Knock-on: the padding split "Back" into "Bac / k" in its 140 pt slot | At accessibility sizes Back is uncapped and shares the row evenly with Next | `RootView.swift`, `PracticeView.swift` |
+
+Evidence: 104 unit and 16 UI tests passed before the Back change; after it the app built and was checked by screenshot only. The contact sheet `docs/design/screenshots/audit-fixes-acces.png` shows the read-out, Send and Practice at accessibility-extra-extra-large. Reduce Motion was not switched on in the simulator, so the crossfade was checked by reading the code only.
+
+Still open: the light-mode decision (owner) and the three P3 items.
