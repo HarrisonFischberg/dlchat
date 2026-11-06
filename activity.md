@@ -355,3 +355,5 @@
 - Added `DLChat/PrivacyInfo.xcprivacy` (no tracking, no collected data; UserDefaults CA92.1, system boot time 35F9.1 for the PIN wait), a placeholder app icon in `DLChat/Assets.xcassets`, `DEVELOPMENT_TEAM = KTV2G3Z883`, and `Config/ExportOptions-TestFlight.plist`.
 - Release archive 0.1 (1) built and signed with KTV2G3Z883; bundle has the icon, manifest and usage strings. Not uploaded.
 - Deliberately not set: `ITSAppUsesNonExemptEncryption`. Its value is the owner's export-compliance answer (blocker 1).
+- Registered bundle ID com.harrisonfischberg.dlchat via the ASC API (id H2WG93K4PD). The API refuses to create apps (403, `apps` does not allow CREATE), so the owner created the app record (ASC app 6831788539) on the website.
+- Uploaded 0.1 (1) from `build/DLChat-0.1-1.xcarchive` with `xcodebuild -exportArchive` + `Config/ExportOptions-TestFlight.plist` + ASC key flags. Upload succeeded; processing at Apple. Next build number: 2.
