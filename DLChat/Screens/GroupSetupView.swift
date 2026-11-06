@@ -26,7 +26,7 @@ struct GroupSetupView: View {
                         Text(joining ? "Join a group" : "New group").font(.dl(.largeTitle, .bold)).foregroundStyle(Color.dlText)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
+                        Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                     }
                     if prepared == nil {

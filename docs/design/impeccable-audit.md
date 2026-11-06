@@ -124,4 +124,12 @@ The owner approved fixing the three code-level P2 findings.
 
 Evidence: 104 unit and 16 UI tests passed before the Back change; after it the app built and was checked by screenshot only. The contact sheet `docs/design/screenshots/audit-fixes-acces.png` shows the read-out, Send and Practice at accessibility-extra-extra-large. Reduce Motion was not switched on in the simulator, so the crossfade was checked by reading the code only.
 
-Light mode: the owner decided dark only in v1 (2026-11-06); `PRODUCT.md` now matches `DESIGN.md`. Still open: the three P3 items.
+Light mode: the owner decided dark only in v1 (2026-11-06); `PRODUCT.md` now matches `DESIGN.md`. The owner then approved the three P3 items (2026-11-06):
+
+| Finding | Fix |
+|---|---|
+| Close and Done look different | Every custom-header Close now uses the house font `.dl(.headline)`, the same as the custom-header Done in Settings, Safety and Practice. Sheets with a system navigation bar (Groups, History) keep the system Done. Settings was not moved to a toolbar: it already matched the custom-header pattern |
+| QR screen has no title | Header now reads "QR code", styled like "Play as sound" |
+| "Missed one: add ?" wraps and is cryptic | Visible label "Missed one", VoiceOver label "Missed a word" (Receive and Practice, plus the Practice instruction). "Missed a word" still wrapped once buttons gained horizontal padding |
+
+Evidence: 104 unit and 16 UI tests passed before the final label shortening; after it the app built and was checked by screenshot. Contact sheet `docs/design/screenshots/audit-polish.png` (QR, Receive, Play as sound at the default size). All audit findings are now closed.

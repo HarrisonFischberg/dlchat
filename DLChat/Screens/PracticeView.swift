@@ -131,7 +131,7 @@ struct PracticeView: View {
         VStack(spacing: DLSpace.sm) {
             Text("2. Type what you heard").font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Type each word. If you missed one, tap \"Missed one: add ?\" and DLChat will fill it in.")
+            Text("Type each word. If you missed one, tap \"Missed one\" and DLChat will fill it in.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             ScrollView {
                 VStack(alignment: .leading, spacing: DLSpace.sm) {
@@ -175,7 +175,7 @@ struct PracticeView: View {
                 .dlField(focused: focused)
                 .accessibilityIdentifier("practice-field")
             ButtonPair {
-                Button("Missed one: add ?") { model.addMissing() }.buttonStyle(.dlSecondary)
+                Button("Missed one") { model.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
                     .accessibilityIdentifier("practice-missed")
             } second: {
                 Button("Undo") { model.undo() }.buttonStyle(.dlSecondary).disabled(model.entered.isEmpty)

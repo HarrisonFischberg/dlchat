@@ -19,7 +19,7 @@ struct NearbyView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     SafetyButton { safety = true }
-                    Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
+                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("nearby-close")
                 }

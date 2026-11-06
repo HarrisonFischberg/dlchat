@@ -15,9 +15,11 @@ struct QRShowView: View {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: DLSpace.lg) {
                 HStack {
+                    Text("QR code").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     SafetyButton { safety = true }
-                    Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
+                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("qr-close")
                 }
@@ -105,7 +107,7 @@ struct QRScanView: View {
                     Text(title).font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Close", action: done).font(.headline).foregroundStyle(Color.dlText)
+                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("scan-close")
                 }

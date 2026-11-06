@@ -19,7 +19,7 @@ struct TonePlayView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     SafetyButton { safety = true }
-                    Button("Close") { player.stop(); done() }.font(.headline).foregroundStyle(Color.dlText)
+                    Button("Close") { player.stop(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("tones-close")
                 }
@@ -76,7 +76,7 @@ struct ToneListenView: View {
                     Text("Listen for sound").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Close") { listener.stop(); done() }.font(.headline).foregroundStyle(Color.dlText)
+                    Button("Close") { listener.stop(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("listen-close")
                 }

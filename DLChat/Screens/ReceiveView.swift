@@ -54,7 +54,7 @@ struct ReceiveView: View {
                     }
                 }
                 ButtonPair {
-                    Button("Missed one: add ?") { decode.addMissing() }.buttonStyle(.dlSecondary)
+                    Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
                 } second: {
                     Button("Undo") { decode.undo() }.buttonStyle(.dlSecondary).disabled(decode.entered.isEmpty)
                 }
