@@ -349,3 +349,9 @@
 - 104 unit + 16 UI tests passed (before the Back tweak); AXXL screenshots `docs/design/screenshots/audit-fixes-acces.png`. Open: light-mode decision, three P3 items.
 - Owner decision: dark only in v1. PRODUCT.md updated to match DESIGN.md; light theme is a later decision.
 - P3 polish: house-font Close on all custom headers, "QR code" title, "Missed one" label (VoiceOver "Missed a word"). Tests passed; screenshot `docs/design/screenshots/audit-polish.png`. All audit findings closed.
+
+## 2026-11-06 — TestFlight prep (Opus)
+
+- Added `DLChat/PrivacyInfo.xcprivacy` (no tracking, no collected data; UserDefaults CA92.1, system boot time 35F9.1 for the PIN wait), a placeholder app icon in `DLChat/Assets.xcassets`, `DEVELOPMENT_TEAM = KTV2G3Z883`, and `Config/ExportOptions-TestFlight.plist`.
+- Release archive 0.1 (1) built and signed with KTV2G3Z883; bundle has the icon, manifest and usage strings. Not uploaded.
+- Deliberately not set: `ITSAppUsesNonExemptEncryption`. Its value is the owner's export-compliance answer (blocker 1).
