@@ -337,3 +337,8 @@
 - After fixes: `xcodebuild test` 104 unit, 16 UI, 0 failures, TEST SUCCEEDED. `swift test` not re-run (DLCore unchanged since the run above).
 - Gate A MET. Gate B NOT READY. Final `/impeccable audit` not run. Not verified: see `docs/audit-opus.md`. Nothing pushed.
 
+## 2026-11-06 — Final Impeccable audit (Opus)
+
+- `/impeccable audit` (Impeccable 4.6.0, native iOS checks): 15/20 Good; P0 0, P1 0, P2 4 (read-out ignores Reduce Motion, read-out header and button padding at AXXL, light-mode mismatch between PRODUCT.md and DESIGN.md), P3 3. Report `docs/design/impeccable-audit.md`; contact sheets `docs/design/screenshots/final-audit-*.png`.
+- Evidence: source scan plus 16 simulator screenshots (8 screens at default and AXXL). Not captured: lock, Practice, History, group detail, Safety, cameras, Increase Contrast, Reduce Motion. No code changed.
+
