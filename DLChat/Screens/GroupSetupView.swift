@@ -5,6 +5,8 @@ import SwiftUI
 /// until the person taps Save, so backing out leaves no trace.
 struct GroupSetupView: View {
     let model: GroupModel
+    /// Set when an invite link opened this screen: Join, with the phrase filled in and already checked.
+    let invite: GroupInvite?
     let done: () -> Void
 
     @State private var joining = false
@@ -17,6 +19,22 @@ struct GroupSetupView: View {
     @State private var problem: String?
     @FocusState private var focused: Bool
     @FocusState private var phraseFocused: Bool
+
+    /// An invite arrives already checked (`checked`), so the screen opens on its result. Checking after it
+    /// appeared lost the result when SwiftUI rebuilt the sheet during the link hand-off.
+    init(model: GroupModel, invite: GroupInvite? = nil, checked: Result<PreparedGroup, JoinProblem>? = nil, done: @escaping () -> Void) {
+        self.model = model
+        self.invite = invite
+        self.done = done
+        _joining = State(initialValue: invite != nil)
+        _typed = State(initialValue: invite?.phrase ?? "")
+        _name = State(initialValue: invite?.name ?? "")
+        switch checked {
+        case .success(let ok): _prepared = State(initialValue: ok)
+        case .failure(let found): _problem = State(initialValue: found.message)
+        case nil: break
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -53,8 +71,8 @@ struct GroupSetupView: View {
         .fullScreenCover(isPresented: $scanning) {
             QRScanView(title: "Scan the phrase", rejected: "That code is not a group phrase.",
                        onFound: { found in
-                           guard GroupSetupView.looksLikePhrase(found) else { return false }
-                           typed = found
+                           guard let phrase = GroupInvite.phrase(fromCode: found), GroupSetupView.looksLikePhrase(phrase) else { return false }
+                           typed = phrase
                            join()
                            return true
                        }) { scanning = false }
@@ -105,7 +123,9 @@ struct GroupSetupView: View {
 
     private func review(_ prepared: PreparedGroup) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(joining ? "Phrase accepted. Check the safety words below match the other phones." : "Share these \(prepared.phrase.indices.count) words in person, never over the radio.")
+            Text(joining ? (invite == nil ? "Phrase accepted. Check the safety words below match the other phones."
+                                          : "Ask the person who invited you to read their three safety words aloud. Join only if all three match.")
+                         : "Share these \(prepared.phrase.indices.count) words in person, never over the radio.")
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             if !joining {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 3), spacing: DLSpace.xs) {
@@ -120,15 +140,31 @@ struct GroupSetupView: View {
                     }
                 }
             }
-            if !joining { HoldToShowPhrase(phrase: prepared.phrase.text) }
+            if !joining { invitePanel(GroupInvite(phrase: prepared.phrase.text, name: name)) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(prepared.safetyWords.joined(separator: " · ")).font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                 Text("Safety words. Everyone's phone should show these same three. If one differs, someone entered the phrase wrong.")
                     .font(.footnote).foregroundStyle(Color.dlSoft)
             }
             .accessibilityElement(children: .combine)
-            Button("Save group") { save(prepared) }.buttonStyle(.dlPrimary)
+            Button(joining ? "Join group" : "Save group") { save(prepared) }.buttonStyle(.dlPrimary)
             Button("Start over") { self.prepared = nil; problem = nil }.buttonStyle(.dlSecondary)
+        }
+    }
+
+    /// The invite as a QR code (scannable by the iPhone Camera or DLChat's Join) and, behind a warning, as a message.
+    private func invitePanel(_ invite: GroupInvite) -> some View {
+        VStack(alignment: .leading, spacing: DLSpace.sm) {
+            QRCodeBox(text: invite.url.absoluteString, label: "QR code holding the group invite")
+                .accessibilityIdentifier("phrase-qr")
+            Text("Others scan this with the iPhone Camera, or in DLChat under Join.")
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+            Text("Sending the invite by message keeps the phrase in Messages and iCloud backups. Anyone who later gets into either phone or iCloud account can read every group message. In person is safer.")
+                .font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
+            ShareLink(item: invite.url, message: Text("Join my DLChat group: tap the link on an iPhone with DLChat installed, then check the three safety words with me by voice.")) {
+                Text("Send invite by message")
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("share-invite")
         }
     }
 

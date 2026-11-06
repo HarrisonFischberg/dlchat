@@ -56,8 +56,12 @@ all data files are pinned in tests.
   Secret strength: 96, 146, 196 bits.
 - Why 15: over 128 bits, and the phrase is entered once per phone, in person.
   20 is offered but adds nothing practical. 10 is still far beyond brute force.
-- Never sent over radio. Shared in person by reading it, writing it, or a QR shown
-  only while held down.
+- Never sent over radio. Shared in person by reading it, writing it, or a QR code.
+  Owner decision 2026-11-06: Create always shows the invite QR code (`dlchat://join?…#phrase`,
+  readable by the iPhone Camera), and offers "Send invite by message" behind a warning that
+  Messages and iCloud keep the phrase. The joiner sees the safety words and is told to compare
+  them by voice; they prove the phrase arrived intact, not who sent it. Group details still
+  show the QR only while held.
 
 ### Keys
 

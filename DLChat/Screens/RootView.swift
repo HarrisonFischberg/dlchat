@@ -16,6 +16,8 @@ struct RootView: View {
     @State private var playingTones = false
     @State private var showingNearby = Launch().screen == .nearby
     @State private var creating = false
+    @State private var invite: GroupInvite?
+    @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
     @State private var picking = false
     @State private var radioNotice = false
     @State private var radioContinue: (() -> Void)?
@@ -73,6 +75,33 @@ struct RootView: View {
         radioContinue = action
         radioAccepted = false
         radioNotice = true
+    }
+
+    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
+    @discardableResult private func closeAll() -> Bool {
+        let open = reading || showingQR || playingTones || showingNearby || safety || settings || radioNotice || picking || creating
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            reading = false; showingQR = false; playingTones = false; showingNearby = false
+            safety = false; settings = false; radioNotice = false; picking = false; creating = false
+        }
+        return open
+    }
+
+    /// An invite link opens Join on the checked phrase and its safety words. Whatever was open closes first.
+    private func open(_ found: GroupInvite) {
+        let wasOpen = closeAll()
+        Task {
+            let started = ContinuousClock.now
+            let checked = await groups.prepareJoin(found.phrase)
+            // shortcut: fixed wait for the dismissal (and its onDismiss, which clears `invite`) to finish before
+            // presenting; SwiftUI drops a sheet presented mid-dismiss. Upgrade if dismissals ever animate longer.
+            if wasOpen { try? await Task.sleep(until: started + .milliseconds(600)) }
+            invite = found
+            inviteCheck = checked
+            creating = true
+        }
     }
 
     private func pill(oneLine: Bool) -> some View {
@@ -136,7 +165,10 @@ struct RootView: View {
                 .interactiveDismissDisabled()
         }
         .sheet(isPresented: $picking) { GroupListView(groups: groups) { picking = false } }
-        .sheet(isPresented: $creating) { GroupSetupView(model: groups) { creating = false } }
+        .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
+            GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
+        }
+        .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); nearby.refresh() }
@@ -146,14 +178,7 @@ struct RootView: View {
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
-        .onChange(of: groups.wipes) { _, _ in
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) {
-                reading = false; showingQR = false; playingTones = false; showingNearby = false
-                safety = false; settings = false; radioNotice = false; picking = false; creating = false
-            }
-        }
+        .onChange(of: groups.wipes) { _, _ in closeAll() }
         .task {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset() }
@@ -174,7 +199,8 @@ struct RootView: View {
             case .groups: picking = true
             case .practice, .radio, .settings: settings = true
             case .notice: afterRadioNotice(showTones)
-            default: break
+            // First run, or no group yet: start on New group, unless an invite link is already opening Join.
+            default: if groups.groups.isEmpty && invite == nil { creating = true }
             }
         }
     }

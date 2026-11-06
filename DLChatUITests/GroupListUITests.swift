@@ -55,4 +55,25 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Create or join a group first (top left)."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Show the words"].isEnabled)
     }
+
+    /// An invite link opens Join with the phrase checked, shows the safety words, and joins on one tap.
+    /// New group is already open, as on first run, so the link has to replace it.
+    func testInviteLinkOpensJoinAndJoins() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Make the phrase"].waitForExistence(timeout: 20))
+        app.open(URL(string: "dlchat://join?name=Porch#badge-foam-chunk-kingdom-spoil-wages-denim-taxi-vixen-flag")!)
+
+        XCTAssertTrue(app.staticTexts["Ask the person who invited you to read their three safety words aloud. Join only if all three match."].waitForExistence(timeout: 15))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "invite-join"; shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["Join group"].tap()
+        // A joined group is added to the list; the active group stays as it was.
+        let pill = app.buttons["Group Demo group. Open group details"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        pill.tap()
+        XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
+    }
 }

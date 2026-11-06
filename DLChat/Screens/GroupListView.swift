@@ -166,7 +166,7 @@ struct GroupDetailView: View {
                             .padding(DLSpace.md).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.dlPanel, in: RoundedRectangle.panel())
                         }
-                        HoldToShowPhrase(phrase: phrase)
+                        HoldToShowPhrase(phrase: GroupInvite(phrase: phrase, name: group.name).url.absoluteString)
                     } else {
                         Text("This group's phrase is missing from the Keychain. Remove it and join again.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
