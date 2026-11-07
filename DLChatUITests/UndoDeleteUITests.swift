@@ -1,6 +1,6 @@
 import XCTest
 
-/// exp_undo_delete: deleting in History shows Undo; Undo restores, otherwise it is erased after a few seconds.
+/// Deleting in History shows Undo; Undo restores, otherwise it is erased after a few seconds.
 final class UndoDeleteUITests: XCTestCase {
     private let message = "need water at north gate"
     override func setUp() { continueAfterFailure = false }
@@ -44,7 +44,7 @@ final class UndoDeleteUITests: XCTestCase {
     }
 
     func testUndoRestoresAndTimeoutErases() throws {
-        let app = openHistory(["-evolve_all", "YES"])
+        let app = openHistory([])
         fullSwipe(app)
         let undo = app.buttons["undo-delete"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
@@ -61,14 +61,6 @@ final class UndoDeleteUITests: XCTestCase {
         app.buttons["Done"].tap()
         app.buttons["history-button"].tap()
         XCTAssertTrue(app.staticTexts["Nothing received yet. Messages you read on the Receive tab appear here."].waitForExistence(timeout: 10))
-    }
-
-    func testFlagOffDeletesAtOnce() throws {
-        let app = openHistory([])
-        fullSwipe(app)
-        XCTAssertFalse(app.buttons["undo-delete"].waitForExistence(timeout: 2))
-        XCTAssertFalse(app.collectionViews.staticTexts[message].exists)
-        shot(app, "undo-delete-off")
     }
 
     /// A full trailing swipe across the message row (the delete action fires without a second tap).

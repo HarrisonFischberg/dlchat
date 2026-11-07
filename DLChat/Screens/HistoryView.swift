@@ -9,7 +9,7 @@ struct HistoryView: View {
     @State private var query = ""
     @State private var newRoom = ""
     @FocusState private var roomFocused: Bool
-    /// exp_undo_delete: a deleted message waits here, hidden, until its Undo toast ends.
+    /// A deleted message waits here, hidden, until its Undo toast ends.
     @State private var pending: StoredMessage?
     @State private var pendingTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
@@ -132,11 +132,6 @@ struct HistoryView: View {
 
     private func delete(_ m: StoredMessage) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guard Experiments.isOn(.undoDelete) else {
-            groups.deleteMessage(m)
-            reload()
-            return
-        }
         commitPending()
         withAnimation(.easeOut(duration: 0.2)) {
             pending = m

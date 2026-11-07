@@ -8,11 +8,9 @@ struct Experiment: Hashable, Identifiable {
     let title: String
     var id: String { key }
 
-    // Evolve cycle 001.
-    static let undoDelete = Experiment(key: "exp_undo_delete", title: "Undo a deleted message")
 
     /// One entry per iteration of the current Evolve cycle.
-    static let all: [Experiment] = [undoDelete]
+    static let all: [Experiment] = []
 }
 
 enum Experiments {
