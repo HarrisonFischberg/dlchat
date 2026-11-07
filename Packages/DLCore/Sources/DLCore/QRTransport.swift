@@ -27,6 +27,9 @@ public enum QRTransport {
         let bytes = [UInt8](data)
         let bits = (bytes.count * 8 / WordList.bitsPerWord) * WordList.bitsPerWord
         guard bits > 0, (bits + 7) / 8 == bytes.count, bits >= tagBits + Frame.headerBits else { return nil }
+        // Spare bits in the last byte must be zero, so no two texts carry the same frame.
+        let spare = bytes.count * 8 - bits
+        guard spare == 0 || bytes[bytes.count - 1] & UInt8((1 << spare) - 1) == 0 else { return nil }
         return Frame(bits: Bits(bytes: bytes, count: bits))
     }
 }

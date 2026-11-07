@@ -53,6 +53,23 @@ final class PictureInviteTests: XCTestCase {
         XCTAssertEqual(try PictureInvite.unlock(payload, password: password).phrase, phrase)
     }
 
+    /// Reed-Solomon repairs 32 bad bytes. After Messages-style recompression the stars alone must read
+    /// with at most half that, so faint stars never eat the margin a damaged patch needs.
+    func testStarsReadWithMarginAfterRecompression() throws {
+        for words in [10, 20] {
+            let image = try PictureInvite.render(phrase: try Phrase.generate(words: words), name: "Porch", password: password)
+            let clean = try XCTUnwrap(PictureInvite.read(image))
+            let expected = ReedSolomon.encode(clean, parity: PictureInvite.parity)
+            XCTAssertEqual(PictureInvite.rawCodeword(image), expected, "a fresh picture reads without repair")
+            for (quality, scale) in [(0.3, 0.5), (0.2, 0.5), (0.5, 0.75)] {
+                let seen = try XCTUnwrap(PictureInvite.rawCodeword(try recompress(image, quality: quality, scale: scale)))
+                let bad = zip(seen, expected).filter { $0 != $1 }.count
+                print("margin: \(words) words, quality \(quality), scale \(scale): \(bad) bad bytes")
+                XCTAssertLessThanOrEqual(bad, quality < 0.3 ? 24 : 16, "quality \(quality), scale \(scale)")
+            }
+        }
+    }
+
     func testOtherPicturesAreNotInvites() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 1200, height: 1500, bitsPerComponent: 8, bytesPerRow: 4800,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

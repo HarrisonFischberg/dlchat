@@ -8,11 +8,10 @@ import ImageIO
 /// hash of its phrase) whose stars carry the phrase and group name, encrypted with password words the
 /// sender reads out by voice. A copy left in Messages or iCloud is useless without them.
 ///
-/// Stars: the upper sky (1200 x 1500 image, top 40%) is a 25 px grid, each point nudged by a fixed
-/// jitter so it reads as a starfield. A bright star is a 1, empty sky a 0; 1,056 points hold the payload
-/// plus 64 Reed-Solomon bytes, so recompression, blur or a scribbled patch still decode. Dim decoy stars
-/// sit between grid points and more stars continue down to the ridges, so nothing marks where the data
-/// ends. The reader rescales any copy back to 1200 x 1500, so a resized image works; a crop does not.
+/// Stars: the upper sky (1200 x 1500 image, top 40%) holds 1,056 fixed spots scattered like real
+/// stars, clumped in places. A star is a 1; empty sky or a faint speck is a 0. They carry the payload
+/// plus 64 Reed-Solomon bytes, so recompression, blur or a scribbled patch still decode. Star sizes and
+/// brightness vary, and more stars continue down to the ridges, so nothing marks where the data ends. The reader rescales any copy back to 1200 x 1500, so a resized image works; a crop does not.
 public enum PictureInvite {
     public static let width = 1200
     public static let height = 1500
@@ -59,6 +58,13 @@ public enum PictureInvite {
     /// The sealed payload from a picture, repaired if needed, or nil when the picture is not an invite,
     /// was cropped, or is too damaged.
     public static func read(_ image: CGImage) -> [UInt8]? {
+        guard let codeword = rawCodeword(image),
+              let payload = ReedSolomon.decode(codeword, parity: parity), payload.first == version else { return nil }
+        return payload
+    }
+
+    /// The codeword as seen in the stars, before any repair. Tests use it to measure the margin.
+    static func rawCodeword(_ image: CGImage) -> [UInt8]? {
         let ratio = Double(image.width) / Double(image.height)
         guard abs(ratio - Double(width) / Double(height)) < 0.02 else { return nil }
         let context = makeContext(flipped: false)
@@ -94,11 +100,9 @@ public enum PictureInvite {
         }
         guard high - low > 25 else { return nil }
         let bits = contrast.map { $0 > threshold }
-        let codeword = stride(from: 0, to: bits.count, by: 8).map { start in
+        return stride(from: 0, to: bits.count, by: 8).map { start in
             (0..<8).reduce(UInt8(0)) { $0 << 1 | (bits[start + $1] ? 1 : 0) }
         }
-        guard let payload = ReedSolomon.decode(codeword, parity: parity), payload.first == version else { return nil }
-        return payload
     }
 
     /// The phrase and group name inside a payload from `read`. Slow, like `render`.
@@ -180,24 +184,55 @@ public enum PictureInvite {
 
     // MARK: Stars
 
-    static let cell = 25.0
-    static let columns = 48
-    static let dataTop = 14.0
-    static let dataRows = 23
-    static let fillerRows = 18  // more of the same down behind the ridges, so no edge shows
-    static let jitter = 6.0
-    static var dataBottom: Double { dataTop + Double(dataRows) * cell + 12 }
+    static let dataTop = 10.0
+    static let dataBottom = 612.0
+    static let skyBottom = 1000.0  // filler stars continue down behind the ridges, so no edge shows
 
-    /// Grid points in reading order, rows from the top. The jitter is fixed, so reader and painter agree.
+    /// Star spots, data first, in reading order. Scattered like real stars (tighter in a few fixed
+    /// clumps, never closer than 15 px), the same on every device: plain arithmetic, no libm calls.
+    /// Data spots are read in bands of 24 px, left to right, so a damaged patch spoils few bytes.
     static let starPoints: [CGPoint] = {
-        var rng = SplitMix(seed: 0x57A2_F1E1_D000_0002)
+        var rng = SplitMix(seed: 0x57A2_F1E1_D000_0003)
+        let clumps = (0..<9).map { _ in (x: rng.range(0, 1200), y: rng.range(0, skyBottom), s: rng.range(120, 320)) }
+        func spacing(_ x: Double, _ y: Double) -> Double {
+            var w = 0.0
+            for c in clumps {
+                let dx = x - c.x, dy = y - c.y
+                w += 1 / (1 + (dx * dx + dy * dy) / (c.s * c.s))
+            }
+            return 25 - 10 * min(w, 1)
+        }
+        let bucket = 13.0, columns = Int(Double(width) / bucket) + 3
+        var buckets: [Int: [Int]] = [:]
         var points: [CGPoint] = []
-        for row in 0..<(dataRows + fillerRows) { for column in 0..<columns {
-            points.append(CGPoint(x: (Double(column) + 0.5) * cell + rng.range(-jitter, jitter),
-                                  y: dataTop + (Double(row) + 0.5) * cell + rng.range(-jitter, jitter)))
-        } }
-        precondition(columns * dataRows >= codewordBytes * 8, "sky too small")
-        return points
+        func place(top: Double, bottom: Double, count: Int?, attempts: Int) {
+            var placed = 0
+            for _ in 0..<attempts {
+                if let count, placed == count { return }
+                let x = rng.range(6, Double(width) - 6), y = rng.range(top, bottom), d = spacing(x, y)
+                let bx = Int(x / bucket), by = Int(y / bucket)
+                var clear = true
+                search: for gy in (by - 2)...(by + 2) { for gx in (bx - 2)...(bx + 2) {
+                    for i in buckets[gy * columns + gx] ?? [] {
+                        let dx = points[i].x - x, dy = points[i].y - y
+                        if dx * dx + dy * dy < d * d { clear = false; break search }
+                    }
+                } }
+                guard clear else { continue }
+                buckets[by * columns + bx, default: []].append(points.count)
+                points.append(CGPoint(x: x, y: y))
+                placed += 1
+            }
+            precondition(count == nil || placed == count, "sky too small")
+        }
+        let needed = codewordBytes * 8
+        place(top: dataTop, bottom: dataBottom - 12, count: needed, attempts: 2_000_000)
+        let data = points.sorted { a, b in
+            let ra = Int(a.y / 24), rb = Int(b.y / 24)
+            return ra != rb ? ra < rb : a.x < b.x
+        }
+        place(top: dataBottom - 12, bottom: skyBottom, count: nil, attempts: 40_000)
+        return data + points.dropFirst(needed)
     }()
 
     private static func paintStars(in context: CGContext, data: [Bool], seed: UInt64) {
@@ -206,22 +241,22 @@ public enum PictureInvite {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let tints = [Scene.RGB(0xFFFFFF), Scene.RGB(0xFFF1D6), Scene.RGB(0xDCE8FF), Scene.RGB(0xFFE3C4)]
         for (n, point) in starPoints.enumerated() {
-            let radius = looks.range(2.0, 2.9)
+            // Every spot draws the same numbers whatever its bit, so the data never shifts the looks.
             let tint = tints[Int(looks.next() % UInt64(tints.count))]
+            let bright = looks.unit() < 0.07
+            let radius = bright ? looks.range(2.6, 3.4) : looks.range(1.3, 2.2)
+            let alpha = looks.range(0.7, 1.0)
             let filler = looks.next() & 1 == 1
-            // Decoy: a faint speck at the gap between grid points, well clear of where the reader looks.
-            let decoy = looks.unit() < 0.4
-            let speck = CGPoint(x: point.x + cell / 2 + looks.range(-2, 2), y: point.y + cell / 2 + looks.range(-2, 2))
-            let speckSize = looks.range(0.9, 1.9), speckAlpha = looks.range(0.18, 0.5)
+            // A 0 is empty sky or a speck far too faint to read as a 1, so there is no on/off pattern.
+            let speck = looks.unit() < 0.6, speckRadius = looks.range(0.5, 0.9), speckAlpha = looks.range(0.1, 0.3)
             if n < data.count ? data[n] : filler {
-                let glow = CGGradient(colorsSpace: space, colors: [tint.color(0.45), tint.color(0)] as CFArray, locations: [0, 1])!
-                context.drawRadialGradient(glow, startCenter: point, startRadius: radius * 0.6, endCenter: point, endRadius: radius * 3, options: [])
-                context.setFillColor(tint.color())
+                let glow = CGGradient(colorsSpace: space, colors: [tint.color(bright ? 0.5 : 0.3), tint.color(0)] as CFArray, locations: [0, 1])!
+                context.drawRadialGradient(glow, startCenter: point, startRadius: radius * 0.6, endCenter: point, endRadius: radius * (bright ? 3.5 : 2.5), options: [])
+                context.setFillColor(tint.color(alpha))
                 context.fillEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
-            }
-            if decoy {
+            } else if speck {
                 context.setFillColor(tint.color(speckAlpha))
-                context.fillEllipse(in: CGRect(x: speck.x - speckSize / 2, y: speck.y - speckSize / 2, width: speckSize, height: speckSize))
+                context.fillEllipse(in: CGRect(x: point.x - speckRadius, y: point.y - speckRadius, width: speckRadius * 2, height: speckRadius * 2))
             }
         }
     }
