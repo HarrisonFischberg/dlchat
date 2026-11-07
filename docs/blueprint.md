@@ -62,14 +62,20 @@ all data files are pinned in tests.
   Messages and iCloud keep the phrase. The joiner sees the safety words and is told to compare
   them by voice; they prove the phrase arrived intact, not who sent it. Group details still
   show the QR only while held.
-- 2026-11-07: picture invite (`PictureInvite`, `Scene` in DLCore). A painted landscape unique
-  to the group (seeded from SHA-256 of "DLChat/v1/scene" + phrase) inside a 5-tile mosaic
-  frame carrying 111 bytes (version, 16-byte salt, ChaChaPoly nonce + sealed phrase and name +
-  tag) plus 64 Reed-Solomon bytes. Key: PBKDF2-SHA256 of a 4-word password from the radio list
-  (40 bits), 600,000 rounds. The password is read aloud, never sent with the picture. Survives
-  JPEG at quality 0.3 scaled to half size and a damaged corner (tests); a crop is refused.
-  Honest limit: 40 bits slowed by PBKDF2 resists casual guessing, not a well-funded attacker
-  who has the picture; against that attacker, share the phrase in person.
+- 2026-11-07: picture invite (`PictureInvite`, `Scene` in DLCore). A painted night landscape
+  unique to the group (seeded from SHA-256 of "DLChat/v1/scene" + phrase). Version 2 (same day,
+  owner asked to hide the data in the picture): the stars carry it. The top 40% of the sky is a
+  25 px grid with a fixed jitter; a bright star is 1, empty sky 0; decoy specks, Milky Way dust
+  and more stars down behind the ridges hide the grid. 68 bytes (version, 8-byte salt,
+  ChaChaPoly sealed text: word count, 20 x 10-bit word numbers, name up to 16 bytes, tag; the
+  nonce comes from the password key, so it is not stored) plus 64 Reed-Solomon bytes = 1,056
+  stars. Key: PBKDF2-SHA256 (600,000 rounds) of a 4-, 5- or 6-word password from the radio list
+  (40, 50 or 60 bits) that the sender picks; the count is not stored and the unlock screen never
+  says it, though anyone reading the code knows the choices are 4 to 6, so hiding it adds
+  under 2 bits. The password is read aloud, never sent with the picture. Survives JPEG at
+  quality 0.3 scaled to half size and a 200 x 100 px patch over the stars (tests); a crop is
+  refused. Honest limit: 40 to 60 bits slowed by PBKDF2 resists casual guessing, not a
+  well-funded attacker who has the picture; against that attacker, share the phrase in person.
 
 ### Keys
 

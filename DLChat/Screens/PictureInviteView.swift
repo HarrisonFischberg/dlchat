@@ -1,13 +1,14 @@
 import DLCore
 import SwiftUI
 
-/// Makes a picture invite: the group's painted scene in a mosaic frame that holds the phrase, locked
-/// with four words the person reads to their friend by voice. The picture can travel any way.
+/// Makes a picture invite: the group's painted night scene, whose stars hold the phrase, locked with
+/// password words the person reads to their friend by voice. The picture can travel any way.
 struct PictureInviteView: View {
     let phrase: Phrase
     let name: String
     let done: () -> Void
 
+    @State private var wordCount = 4
     @State private var password = PictureInvite.makePassword()
     @State private var image: CGImage?
     @State private var file: URL?
@@ -25,7 +26,7 @@ struct PictureInviteView: View {
                             .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                     }
                     if let image {
-                        Image(image, scale: 1, label: Text("A painted landscape in a patterned frame. The frame holds the locked group phrase."))
+                        Image(image, scale: 1, label: Text("A painted night landscape. Its stars hold the locked group phrase."))
                             .resizable().aspectRatio(contentMode: .fit)
                             .clipShape(RoundedRectangle.panel(DLRadius.chip))
                             .accessibilityIdentifier("picture-invite")
@@ -38,6 +39,12 @@ struct PictureInviteView: View {
                     }
                     Text("Password: read it to your friend by phone or in person")
                         .font(.dl(.headline)).foregroundStyle(Color.dlText)
+                    Picker("Password length", selection: $wordCount) {
+                        ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("password-length")
+                    .onChange(of: wordCount) { password = PictureInvite.makePassword(words: wordCount) }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 2), spacing: DLSpace.xs) {
                         ForEach(Array(password.enumerated()), id: \.offset) { _, word in
                             Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
@@ -48,7 +55,7 @@ struct PictureInviteView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Password: \(password.joined(separator: " "))")
                     .accessibilityIdentifier("picture-password")
-                    Text("Send the picture any way you like. Never put the four words in the same message: without them the picture opens nothing, even if Messages or iCloud keeps a copy. Your friend opens it in DLChat under Join, Open a picture invite.")
+                    Text("Send the picture any way you like. More words is harder to guess. Never put the words in the same message: without them the picture opens nothing, even if Messages or iCloud keeps a copy. The picture does not say how many words there are. Your friend opens it in DLChat under Join, Open a picture invite.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     if let file {
                         ShareLink(item: file) { Text("Share the picture") }
@@ -58,7 +65,9 @@ struct PictureInviteView: View {
                 .padding(DLSpace.lg)
             }
         }
-        .task {
+        .task(id: password) {
+            image = nil
+            if let file { try? FileManager.default.removeItem(at: file); self.file = nil }
             let phrase = phrase, name = name, password = password.joined(separator: " ")
             guard let made = try? await Task.detached(operation: { try PictureInvite.render(phrase: phrase, name: name, password: password) }).value
             else { return }

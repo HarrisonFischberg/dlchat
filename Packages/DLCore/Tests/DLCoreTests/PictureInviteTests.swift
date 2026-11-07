@@ -42,13 +42,13 @@ final class PictureInviteTests: XCTestCase {
             let payload = try XCTUnwrap(PictureInvite.read(copy), "quality \(quality), scale \(scale)")
             XCTAssertEqual(try PictureInvite.unlock(payload, password: password).phrase, phrase)
         }
-        // Scribble over a corner of the frame: Reed-Solomon repairs it.
+        // Scribble over a patch of the starfield (top right): Reed-Solomon repairs it.
         let w = image.width, h = image.height
         let context = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-        context.fill(CGRect(x: w - 150, y: 0, width: 150, height: 75))  // bottom-right, CG origin is bottom-left
+        context.fill(CGRect(x: w - 200, y: h - 100, width: 200, height: 100))  // top-right, CG origin is bottom-left
         let payload = try XCTUnwrap(PictureInvite.read(try XCTUnwrap(context.makeImage())))
         XCTAssertEqual(try PictureInvite.unlock(payload, password: password).phrase, phrase)
     }
@@ -68,7 +68,8 @@ final class PictureInviteTests: XCTestCase {
         let a = try Phrase.generate(words: 15), b = try Phrase.generate(words: 15)
         XCTAssertEqual(PictureInvite.sceneSeed(a), PictureInvite.sceneSeed(a))
         XCTAssertNotEqual(PictureInvite.sceneSeed(a), PictureInvite.sceneSeed(b))
-        func centre(_ image: CGImage) -> Data { PictureInvite.pngData(image.cropping(to: CGRect(x: 300, y: 300, width: 600, height: 900))!) }
+        // Below the starfield: the stars change with every invite, the landscape only with the group.
+        func centre(_ image: CGImage) -> Data { PictureInvite.pngData(image.cropping(to: CGRect(x: 0, y: 640, width: 1200, height: 860))!) }
         let first = try PictureInvite.render(phrase: a, name: "", password: password)
         let again = try PictureInvite.render(phrase: a, name: "", password: "other words here now")
         XCTAssertEqual(centre(first), centre(again), "the painting depends only on the group")
@@ -82,10 +83,28 @@ final class PictureInviteTests: XCTestCase {
         }
     }
 
-    func testPasswordIsFourListWords() {
-        let words = PictureInvite.makePassword()
-        XCTAssertEqual(words.count, 4)
-        XCTAssertTrue(words.allSatisfy(WordList.words.contains))
-        XCTAssertNotEqual(words, PictureInvite.makePassword())
+    func testPasswordIsListWordsOfTheChosenLength() throws {
+        for count in PictureInvite.passwordWordCounts {
+            let words = PictureInvite.makePassword(words: count)
+            XCTAssertEqual(words.count, count)
+            XCTAssertTrue(words.allSatisfy(WordList.words.contains))
+        }
+        XCTAssertNotEqual(PictureInvite.makePassword(), PictureInvite.makePassword())
+        // A six-word picture opens with its six words, not with the first four.
+        let phrase = try Phrase.generate(words: 10)
+        let six = "maple river stone owl badge foam"
+        let payload = try XCTUnwrap(PictureInvite.read(try PictureInvite.render(phrase: phrase, name: "Porch", password: six)))
+        XCTAssertEqual(try PictureInvite.unlock(payload, password: six).name, "Porch")
+        XCTAssertThrowsError(try PictureInvite.unlock(payload, password: password))
+    }
+
+    func testPayloadIsSmallAndNamesAreCapped() throws {
+        XCTAssertEqual(PictureInvite.payloadSize, 68)
+        XCTAssertEqual(PictureInvite.codewordBytes * 8, 1056)
+        let phrase = try Phrase.generate(words: 20)
+        let payload = try XCTUnwrap(PictureInvite.read(try PictureInvite.render(phrase: phrase, name: "Grandma's lake house crew", password: password)))
+        let opened = try PictureInvite.unlock(payload, password: password)
+        XCTAssertEqual(opened.phrase, phrase)
+        XCTAssertEqual(opened.name, "Grandma's lake h")
     }
 }

@@ -1,13 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// Paints a landscape from a seed: sky for one of four times of day, sun or moon, stars or clouds,
-/// ridges that fade into haze with distance, sometimes a lake with reflections, pines on the near
-/// ridge, and fine grain. Same seed, same picture. Coordinates have a top-left origin.
+/// Paints a night landscape from a seed: one of three night skies, a faint Milky Way, the stars the
+/// caller paints, a low moon, ridges that fade into haze with distance, sometimes a lake with
+/// reflections, pines on the near ridge, and fine grain. Same seed, same picture. Top-left origin.
+/// Nothing but sky and stars is drawn above `clearAbove`, so the caller's stars stay readable.
 enum Scene {
     private struct Palette {
         var skyTop, skyMid, horizon, light, far, near: RGB
-        var night: Bool
     }
 
     struct RGB {
@@ -19,24 +19,23 @@ enum Scene {
     }
 
     private static let palettes: [Palette] = [
-        // dawn, day, dusk, night
-        Palette(skyTop: RGB(0x2B3A67), skyMid: RGB(0xD9826B), horizon: RGB(0xF4D19B), light: RGB(0xFFEBC2), far: RGB(0x9C88C4), near: RGB(0x2A2745), night: false),
-        Palette(skyTop: RGB(0x2F6FC4), skyMid: RGB(0x79AEE6), horizon: RGB(0xDDEBF8), light: RGB(0xFFF7DD), far: RGB(0x98B4D2), near: RGB(0x24402F), night: false),
-        Palette(skyTop: RGB(0x1C1A4A), skyMid: RGB(0x8C3A6C), horizon: RGB(0xF2913D), light: RGB(0xFFC47E), far: RGB(0x6E4F8E), near: RGB(0x1B142C), night: false),
-        Palette(skyTop: RGB(0x040917), skyMid: RGB(0x122449), horizon: RGB(0x2F4C7D), light: RGB(0xF4F1E2), far: RGB(0x2C3D61), near: RGB(0x0A0F1E), night: true),
+        // deep night, last light of dusk, first light of dawn: dark above, any glow low on the horizon
+        Palette(skyTop: RGB(0x040917), skyMid: RGB(0x0E1D3D), horizon: RGB(0x2F4C7D), light: RGB(0xF4F1E2), far: RGB(0x2C3D61), near: RGB(0x0A0F1E)),
+        Palette(skyTop: RGB(0x07061A), skyMid: RGB(0x1F1640), horizon: RGB(0xB0584A), light: RGB(0xFFE2B8), far: RGB(0x4A3560), near: RGB(0x120C20)),
+        Palette(skyTop: RGB(0x030B18), skyMid: RGB(0x0F2640), horizon: RGB(0x5E8C9A), light: RGB(0xEAF4F0), far: RGB(0x2A4A5A), near: RGB(0x081419)),
     ]
 
-    static func paint(in context: CGContext, rect r: CGRect, seed: UInt64) {
+    static func paint(in context: CGContext, rect r: CGRect, seed: UInt64, clearAbove: CGFloat, stars: (CGContext) -> Void) {
         var rng = SplitMix(seed: seed)
         var p = palettes[Int(rng.next() % UInt64(palettes.count))]
         // Nudge every colour a little so two dusks are not the same dusk.
-        let shift = RGB(r: rng.range(-0.05, 0.05), g: rng.range(-0.05, 0.05), b: rng.range(-0.05, 0.05))
+        let shift = RGB(r: rng.range(-0.03, 0.03), g: rng.range(-0.03, 0.03), b: rng.range(-0.03, 0.03))
         for keyPath in [\Palette.skyTop, \.skyMid, \.horizon, \.far, \.near] {
             let c = p[keyPath: keyPath]
             p[keyPath: keyPath] = RGB(r: min(max(c.r + shift.r, 0), 1), g: min(max(c.g + shift.g, 0), 1), b: min(max(c.b + shift.b, 0), 1))
         }
         let hasLake = rng.unit() < 0.55
-        let horizonY = r.minY + r.height * rng.range(0.42, 0.52)
+        let horizonY = r.minY + r.height * rng.range(0.50, 0.58)
         let lakeTop = r.minY + r.height * rng.range(0.66, 0.74)
 
         context.saveGState()
@@ -44,40 +43,38 @@ enum Scene {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
         // Sky.
-        let sky = CGGradient(colorsSpace: space, colors: [p.skyTop.color(), p.skyMid.color(), p.horizon.color()] as CFArray, locations: [0, 0.6, 1])!
-        context.drawLinearGradient(sky, start: CGPoint(x: r.midX, y: r.minY), end: CGPoint(x: r.midX, y: horizonY + r.height * 0.08), options: [.drawsAfterEndLocation])
+        let skyEnd = horizonY + r.height * 0.06
+        let darkUntil = (clearAbove - r.minY) / (skyEnd - r.minY)
+        let sky = CGGradient(colorsSpace: space, colors: [p.skyTop.color(), p.skyMid.color(), p.horizon.color()] as CFArray, locations: [0, darkUntil, 1])!
+        context.drawLinearGradient(sky, start: CGPoint(x: r.midX, y: r.minY), end: CGPoint(x: r.midX, y: skyEnd), options: [.drawsAfterEndLocation])
 
-        // Stars.
-        if p.night {
-            for _ in 0..<260 {
-                let x = r.minX + rng.unit() * r.width, y = r.minY + rng.unit() * (horizonY - r.minY) * 0.95
-                let size = rng.range(0.8, 2.6)
-                context.setFillColor(RGB(0xFFFFFF).color(rng.range(0.25, 0.95)))
-                context.fillEllipse(in: CGRect(x: x, y: y, width: size, height: size))
-            }
+        // Milky Way: a faint band of soft haze across the sky at a slant.
+        let bandY0 = r.minY + rng.range(0.05, 0.35) * clearAbove, bandY1 = r.minY + rng.range(0.4, 0.9) * clearAbove
+        for _ in 0..<60 {
+            let t = rng.unit()
+            let x = r.minX + t * r.width, y = bandY0 + (bandY1 - bandY0) * t + rng.range(-1, 1) * r.height * 0.04
+            let w = r.width * rng.range(0.08, 0.2), h = w * rng.range(0.3, 0.6)
+            context.setFillColor(p.light.mix(p.skyMid, 0.3).color(rng.range(0.015, 0.035)))
+            context.fillEllipse(in: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h))
+        }
+        // Star dust thick along the band and thin elsewhere, so the sky clumps like a real one.
+        for _ in 0..<2200 {
+            let t = rng.unit(), spread = (rng.unit() + rng.unit() + rng.unit() - 1.5) * r.height * 0.07
+            let x = r.minX + t * r.width, y = bandY0 + (bandY1 - bandY0) * t + spread * (rng.unit() < 0.25 ? 4 : 1)
+            let size = rng.range(0.6, 1.3)
+            context.setFillColor(RGB(0xFFFFFF).color(rng.range(0.12, 0.4)))
+            context.fillEllipse(in: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size))
         }
 
-        // Sun or moon, with a soft glow.
-        let sun = CGPoint(x: r.minX + r.width * rng.range(0.2, 0.8), y: r.minY + (horizonY - r.minY) * rng.range(0.25, 0.8))
-        let radius = r.width * rng.range(0.035, 0.07)
-        let glow = CGGradient(colorsSpace: space, colors: [p.light.color(0.55), p.light.color(0)] as CFArray, locations: [0, 1])!
-        context.drawRadialGradient(glow, startCenter: sun, startRadius: radius * 0.8, endCenter: sun, endRadius: radius * 6, options: [])
+        stars(context)
+
+        // Moon, low: rising behind the ridges, its glow kept out of the starfield.
+        let radius = r.width * rng.range(0.035, 0.06)
+        let sun = CGPoint(x: r.minX + r.width * rng.range(0.15, 0.85), y: clearAbove + radius * 3 + rng.range(0, max(0, horizonY - clearAbove - radius * 3)))
+        let glow = CGGradient(colorsSpace: space, colors: [p.light.color(0.45), p.light.color(0)] as CFArray, locations: [0, 1])!
+        context.drawRadialGradient(glow, startCenter: sun, startRadius: radius * 0.8, endCenter: sun, endRadius: radius * 3, options: [])
         context.setFillColor(p.light.color())
         context.fillEllipse(in: CGRect(x: sun.x - radius, y: sun.y - radius, width: radius * 2, height: radius * 2))
-
-        // Clouds: overlapping soft puffs.
-        if !p.night || rng.unit() < 0.3 {
-            for _ in 0..<Int(rng.range(3, 7)) {
-                let cx = r.minX + rng.unit() * r.width, cy = r.minY + (horizonY - r.minY) * rng.range(0.1, 0.75)
-                let tint = p.horizon.mix(RGB(0xFFFFFF), 0.5)
-                for _ in 0..<Int(rng.range(7, 13)) {
-                    let w = r.width * rng.range(0.06, 0.16), h = w * rng.range(0.35, 0.6)
-                    let x = cx + rng.range(-1, 1) * r.width * 0.09, y = cy + rng.range(-1, 1) * h * 0.5
-                    context.setFillColor(tint.color(rng.range(0.05, 0.13)))
-                    context.fillEllipse(in: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h))
-                }
-            }
-        }
 
         // Ridges, far to near, each fading into haze at its foot.
         let layers = Int(rng.range(4, 6))
@@ -87,7 +84,12 @@ enum Scene {
             let t = Double(i) / Double(layers - 1)
             let base = horizonY + (groundY - horizonY) * (0.15 + 0.6 * t)
             let amplitude = r.height * (0.20 - 0.11 * t) * rng.range(0.7, 1.2)
-            let ridge = ridgeLine(from: r.minX, to: r.maxX, base: base, amplitude: amplitude, roughness: 0.52 + 0.08 * t, rng: &rng)
+            var ridge = ridgeLine(from: r.minX, to: r.maxX, base: base, amplitude: amplitude, roughness: 0.52 + 0.08 * t, rng: &rng)
+            // Squeeze tall peaks down under the starfield rather than flattening them.
+            let limit = clearAbove + r.height * 0.02, peak = ridge.map(\.y).min() ?? CGFloat(base)
+            if peak < limit, base > limit {
+                ridge = ridge.map { CGPoint(x: $0.x, y: base - (base - $0.y) * (base - limit) / (base - peak)) }
+            }
             let path = CGMutablePath()
             path.addLines(between: ridge)
             path.addLine(to: CGPoint(x: r.maxX, y: r.maxY))

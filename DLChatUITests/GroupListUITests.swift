@@ -97,5 +97,10 @@ final class GroupListUITests: XCTestCase {
         let password = app.descendants(matching: .any)["picture-password"].firstMatch
         XCTAssertTrue(password.exists)
         XCTAssertEqual(password.label.split(separator: " ").count, 5, "\"Password:\" and four words")
+        // Six words: a new password and a new picture.
+        app.segmentedControls["password-length"].buttons["6 words"].tap()
+        expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
+        waitForExpectations(timeout: 20)
+        XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 20))
     }
 }

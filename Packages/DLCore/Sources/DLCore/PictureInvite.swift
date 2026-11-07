@@ -4,18 +4,20 @@ import CryptoKit
 import Foundation
 import ImageIO
 
-/// A group invite as a picture: a painted landscape (unique to the group, drawn from a one-way hash of
-/// its phrase) inside a mosaic frame that carries the phrase and group name, encrypted with a 4-word
-/// password the sender reads out by voice. A copy left in Messages or iCloud is useless without it.
+/// A group invite as a picture: a painted night landscape (unique to the group, drawn from a one-way
+/// hash of its phrase) whose stars carry the phrase and group name, encrypted with password words the
+/// sender reads out by voice. A copy left in Messages or iCloud is useless without them.
 ///
-/// Frame: 1200 x 1500 px, 15 px tiles, 5 tiles thick. The first 40 tiles alternate light and dark so the
-/// reader can tell them apart after compression; then 1,400 tiles hold the payload plus 64 Reed-Solomon
-/// bytes, so blur, recompression or a damaged corner still decode. The reader rescales any copy back to
-/// 1200 x 1500, so a resized image works; a cropped one (a screenshot) does not.
+/// Stars: the upper sky (1200 x 1500 image, top 40%) is a 25 px grid, each point nudged by a fixed
+/// jitter so it reads as a starfield. A bright star is a 1, empty sky a 0; 1,056 points hold the payload
+/// plus 64 Reed-Solomon bytes, so recompression, blur or a scribbled patch still decode. Dim decoy stars
+/// sit between grid points and more stars continue down to the ridges, so nothing marks where the data
+/// ends. The reader rescales any copy back to 1200 x 1500, so a resized image works; a crop does not.
 public enum PictureInvite {
     public static let width = 1200
     public static let height = 1500
-    public static let passwordWordCount = 4
+    /// The sender picks how many words; nothing in the picture or on the unlock screen says which.
+    public static let passwordWordCounts = 4...6
 
     public enum UnlockError: Error, Equatable {
         case wrongPassword
@@ -24,12 +26,13 @@ public enum PictureInvite {
 
     // MARK: Password
 
-    /// Four random words from the radio word list (40 bits), to be read to the friend by voice.
-    public static func makePassword() -> [String] {
-        var bytes = [UInt8](repeating: 0, count: passwordWordCount * 2)
+    /// Random words from the radio word list (10 bits each), to be read to the friend by voice.
+    public static func makePassword(words count: Int = 4) -> [String] {
+        precondition(passwordWordCounts.contains(count), "unsupported password length")
+        var bytes = [UInt8](repeating: 0, count: count * 2)
         precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess, "no randomness")
         // 1024 divides 65536, so taking the low 10 bits has no bias.
-        return (0..<passwordWordCount).map { i in
+        return (0..<count).map { i in
             WordList.word(at: (Int(bytes[2 * i]) << 8 | Int(bytes[2 * i + 1])) % WordList.count)
         }
     }
@@ -44,11 +47,12 @@ public enum PictureInvite {
     /// The invite picture. Slow (about half a second): the password is stretched like the phrase is.
     public static func render(phrase: Phrase, name: String, password: String) throws -> CGImage {
         let payload = try seal(phrase: phrase, name: name, password: password)
-        let tiles = ReedSolomon.encode(payload, parity: parity).flatMap { (byte: UInt8) -> [Bool] in (0..<8).map { (byte >> UInt8(7 - $0)) & 1 == 1 } }
+        let bits = ReedSolomon.encode(payload, parity: parity).flatMap { (byte: UInt8) -> [Bool] in (0..<8).map { (byte >> UInt8(7 - $0)) & 1 == 1 } }
+        let seed = sceneSeed(phrase)
         let context = makeContext()
-        Scene.paint(in: context, rect: CGRect(x: frameWidth, y: frameWidth, width: width - 2 * frameWidth, height: height - 2 * frameWidth),
-                    seed: sceneSeed(phrase))
-        paintFrame(in: context, data: tiles)
+        Scene.paint(in: context, rect: CGRect(x: 0, y: 0, width: width, height: height), seed: seed, clearAbove: CGFloat(dataBottom)) {
+            paintStars(in: $0, data: bits, seed: seed)
+        }
         return context.makeImage()!
     }
 
@@ -61,23 +65,35 @@ public enum PictureInvite {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        let cells = tileCells
-        func luminance(_ cell: (x: Int, y: Int)) -> Double {
-            var sum = 0.0
-            // Centre 7 x 7 pixels of the tile; edges blur most under JPEG.
-            for dy in 4..<11 { for dx in 4..<11 {
-                let px = cell.x * tile + dx, py = cell.y * tile + dy
-                let i = (py * width + px) * 4
-                sum += 0.299 * Double(data[i]) + 0.587 * Double(data[i + 1]) + 0.114 * Double(data[i + 2])
-            } }
-            return sum / 49
+        func luma(_ x: Int, _ y: Int) -> Double {
+            let i = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
+            return 0.299 * Double(data[i]) + 0.587 * Double(data[i + 1]) + 0.114 * Double(data[i + 2])
         }
-        let calibration = cells.prefix(calibrationTiles).map(luminance)
-        let light = stride(from: 0, to: calibrationTiles, by: 2).map { calibration[$0] }.reduce(0, +) / Double(calibrationTiles / 2)
-        let dark = stride(from: 1, to: calibrationTiles, by: 2).map { calibration[$0] }.reduce(0, +) / Double(calibrationTiles / 2)
-        guard light - dark > 40 else { return nil }
-        let threshold = (light + dark) / 2
-        let bits = cells.dropFirst(calibrationTiles).prefix(codewordBytes * 8).map { luminance($0) > threshold }
+        // Each point: its 3 x 3 core against the median of a ring around it, so the sky's gradient,
+        // moon glow and a neighbour's star do not count.
+        let ring = (0..<12).map { k -> (Int, Int) in
+            let a = Double(k) * .pi / 6
+            return (Int((cos(a) * 10).rounded()), Int((sin(a) * 10).rounded()))
+        }
+        let contrast = starPoints.prefix(codewordBytes * 8).map { point -> Double in
+            let x = Int(point.x.rounded()), y = Int(point.y.rounded())
+            var core = 0.0
+            for dy in -1...1 { for dx in -1...1 { core += luma(x + dx, y + dy) } }
+            let around = ring.map { luma(x + $0.0, y + $0.1) }.sorted()
+            return core / 9 - (around[5] + around[6]) / 2
+        }
+        // Two-means split: roughly half the points are stars.
+        var threshold = contrast.reduce(0, +) / Double(contrast.count)
+        var low = 0.0, high = 0.0
+        for _ in 0..<8 {
+            let on = contrast.filter { $0 > threshold }, off = contrast.filter { $0 <= threshold }
+            guard !on.isEmpty, !off.isEmpty else { return nil }
+            high = on.reduce(0, +) / Double(on.count)
+            low = off.reduce(0, +) / Double(off.count)
+            threshold = (high + low) / 2
+        }
+        guard high - low > 25 else { return nil }
+        let bits = contrast.map { $0 > threshold }
         let codeword = stride(from: 0, to: bits.count, by: 8).map { start in
             (0..<8).reduce(UInt8(0)) { $0 << 1 | (bits[start + $1] ? 1 : 0) }
         }
@@ -88,17 +104,20 @@ public enum PictureInvite {
     /// The phrase and group name inside a payload from `read`. Slow, like `render`.
     public static func unlock(_ payload: [UInt8], password: String) throws -> (phrase: Phrase, name: String) {
         guard payload.count == payloadSize, payload[0] == version else { throw UnlockError.damaged }
-        let header = Array(payload[0..<17])
-        let key = stretch(password: normalizePassword(password), salt: Array(payload[1..<17]))
-        guard let box = try? ChaChaPoly.SealedBox(combined: payload[17...]),
+        let header = Array(payload[0..<headerSize])
+        let (key, nonce) = stretch(password: normalizePassword(password), salt: Array(payload[1..<headerSize]))
+        guard let box = try? ChaChaPoly.SealedBox(nonce: nonce, ciphertext: payload[headerSize..<(headerSize + plainSize)], tag: payload[(headerSize + plainSize)...]),
               let plain = try? Array(ChaChaPoly.open(box, using: key, authenticating: header))
         else { throw UnlockError.wrongPassword }
         let count = Int(plain[0])
         guard Phrase.lengths.contains(count) else { throw UnlockError.damaged }
-        let indices = (0..<count).map { Int(plain[1 + 2 * $0]) << 8 | Int(plain[2 + 2 * $0]) }
-        guard indices.allSatisfy({ $0 < WordList.count }),
-              let phrase = try? Phrase.parse(indices.map(WordList.word(at:)).joined(separator: " "))
-        else { throw UnlockError.damaged }
+        let indices = (0..<count).map { n in
+            (0..<10).reduce(0) { value, b in
+                let bit = n * 10 + b
+                return value << 1 | Int(plain[1 + bit / 8] >> UInt8(7 - bit % 8) & 1)
+            }
+        }
+        guard let phrase = try? Phrase.parse(indices.map(WordList.word(at:)).joined(separator: " ")) else { throw UnlockError.damaged }
         let nameLength = min(Int(plain[nameOffset]), maxNameBytes)
         let name = String(decoding: plain[(nameOffset + 1)..<(nameOffset + 1 + nameLength)], as: UTF8.self)
         return (phrase, name)
@@ -115,62 +134,97 @@ public enum PictureInvite {
 
     // MARK: Payload
 
-    static let version: UInt8 = 1
+    static let version: UInt8 = 2
     static let kdfRounds: UInt32 = 600_000
-    static let maxNameBytes = 24
-    static let nameOffset = 41  // after the word count and up to 20 two-byte word numbers
+    static let saltSize = 8
+    static let headerSize = 1 + saltSize  // version, salt
+    public static let maxNameBytes = 16
+    static let nameOffset = 26  // after the word count and 20 ten-bit word numbers (25 bytes)
     static let plainSize = nameOffset + 1 + maxNameBytes  // fixed, so the length says nothing
-    static let payloadSize = 1 + 16 + 12 + plainSize + 16  // version, salt, nonce, sealed text, tag
+    static let payloadSize = headerSize + plainSize + 16  // header, sealed text, tag
     static let parity = 64
     static let codewordBytes = payloadSize + parity
 
     static func seal(phrase: Phrase, name: String, password: String) throws -> [UInt8] {
         var plain = [UInt8](repeating: 0, count: plainSize)
         plain[0] = UInt8(phrase.indices.count)
-        for (i, index) in phrase.indices.enumerated() {
-            plain[1 + 2 * i] = UInt8(index >> 8)
-            plain[2 + 2 * i] = UInt8(index & 0xFF)
+        for (n, index) in phrase.indices.enumerated() {
+            for b in 0..<10 where index >> (9 - b) & 1 == 1 {
+                let bit = n * 10 + b
+                plain[1 + bit / 8] |= 1 << UInt8(7 - bit % 8)
+            }
         }
         var trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         while trimmed.utf8.count > maxNameBytes { trimmed.removeLast() }
         plain[nameOffset] = UInt8(trimmed.utf8.count)
         plain.replaceSubrange((nameOffset + 1)..<(nameOffset + 1 + trimmed.utf8.count), with: trimmed.utf8)
-        var salt = [UInt8](repeating: 0, count: 16)
+        var salt = [UInt8](repeating: 0, count: saltSize)
         precondition(SecRandomCopyBytes(kSecRandomDefault, salt.count, &salt) == errSecSuccess, "no randomness")
         let header = [version] + salt
-        let key = stretch(password: normalizePassword(password), salt: salt)
-        let box = try ChaChaPoly.seal(plain, using: key, authenticating: header)
-        return header + Array(box.combined)
+        let (key, nonce) = stretch(password: normalizePassword(password), salt: salt)
+        let box = try ChaChaPoly.seal(plain, using: key, nonce: nonce, authenticating: header)
+        return header + Array(box.ciphertext) + Array(box.tag)
     }
 
-    static func stretch(password: String, salt: [UInt8]) -> SymmetricKey {
+    /// Key and nonce from the password. The salt is fresh for every picture, so the pair never repeats
+    /// and the nonce need not be stored.
+    static func stretch(password: String, salt: [UInt8]) -> (SymmetricKey, ChaChaPoly.Nonce) {
         let bytes = Array(password.utf8)
-        var out = [UInt8](repeating: 0, count: 32)
+        var out = [UInt8](repeating: 0, count: 44)
         let status = CCKeyDerivationPBKDF(
             CCPBKDFAlgorithm(kCCPBKDF2), bytes.map { Int8(bitPattern: $0) }, bytes.count, salt, salt.count,
             CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), kdfRounds, &out, out.count)
         precondition(status == kCCSuccess, "PBKDF2 failed")
-        return SymmetricKey(data: out)
+        return (SymmetricKey(data: out[0..<32]), try! ChaChaPoly.Nonce(data: out[32..<44]))
     }
 
-    // MARK: Frame
+    // MARK: Stars
 
-    static let tile = 15
-    static let frameTiles = 5
-    static let frameWidth = tile * frameTiles
-    static let calibrationTiles = 40
+    static let cell = 25.0
+    static let columns = 48
+    static let dataTop = 14.0
+    static let dataRows = 23
+    static let fillerRows = 18  // more of the same down behind the ridges, so no edge shows
+    static let jitter = 6.0
+    static var dataBottom: Double { dataTop + Double(dataRows) * cell + 12 }
 
-    /// Frame tiles in reading order: top-left to bottom-right, rows of the image from the top.
-    static let tileCells: [(x: Int, y: Int)] = {
-        let columns = width / tile, rows = height / tile
-        var cells: [(x: Int, y: Int)] = []
-        for y in 0..<rows { for x in 0..<columns
-            where x < frameTiles || x >= columns - frameTiles || y < frameTiles || y >= rows - frameTiles {
-            cells.append((x, y))
+    /// Grid points in reading order, rows from the top. The jitter is fixed, so reader and painter agree.
+    static let starPoints: [CGPoint] = {
+        var rng = SplitMix(seed: 0x57A2_F1E1_D000_0002)
+        var points: [CGPoint] = []
+        for row in 0..<(dataRows + fillerRows) { for column in 0..<columns {
+            points.append(CGPoint(x: (Double(column) + 0.5) * cell + rng.range(-jitter, jitter),
+                                  y: dataTop + (Double(row) + 0.5) * cell + rng.range(-jitter, jitter)))
         } }
-        precondition(cells.count >= calibrationTiles + codewordBytes * 8, "frame too small")
-        return cells
+        precondition(columns * dataRows >= codewordBytes * 8, "sky too small")
+        return points
     }()
+
+    private static func paintStars(in context: CGContext, data: [Bool], seed: UInt64) {
+        // Looks come from the group, never from the data, so the rest of the painting stays the group's.
+        var looks = SplitMix(seed: seed ^ 0x5747_5253)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let tints = [Scene.RGB(0xFFFFFF), Scene.RGB(0xFFF1D6), Scene.RGB(0xDCE8FF), Scene.RGB(0xFFE3C4)]
+        for (n, point) in starPoints.enumerated() {
+            let radius = looks.range(2.0, 2.9)
+            let tint = tints[Int(looks.next() % UInt64(tints.count))]
+            let filler = looks.next() & 1 == 1
+            // Decoy: a faint speck at the gap between grid points, well clear of where the reader looks.
+            let decoy = looks.unit() < 0.4
+            let speck = CGPoint(x: point.x + cell / 2 + looks.range(-2, 2), y: point.y + cell / 2 + looks.range(-2, 2))
+            let speckSize = looks.range(0.9, 1.9), speckAlpha = looks.range(0.18, 0.5)
+            if n < data.count ? data[n] : filler {
+                let glow = CGGradient(colorsSpace: space, colors: [tint.color(0.45), tint.color(0)] as CFArray, locations: [0, 1])!
+                context.drawRadialGradient(glow, startCenter: point, startRadius: radius * 0.6, endCenter: point, endRadius: radius * 3, options: [])
+                context.setFillColor(tint.color())
+                context.fillEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+            }
+            if decoy {
+                context.setFillColor(tint.color(speckAlpha))
+                context.fillEllipse(in: CGRect(x: speck.x - speckSize / 2, y: speck.y - speckSize / 2, width: speckSize, height: speckSize))
+            }
+        }
+    }
 
     /// Bitmap row 0 is the image's top row. `flipped` gives drawing code a top-left origin to match;
     /// reading draws the image unflipped so it lands the right way up.
@@ -183,33 +237,6 @@ public enum PictureInvite {
             context.scaleBy(x: 1, y: -1)
         }
         return context
-    }
-
-    private static func paintFrame(in context: CGContext, data: [Bool]) {
-        let inner = CGRect(x: frameWidth, y: frameWidth, width: width - 2 * frameWidth, height: height - 2 * frameWidth)
-        context.saveGState()
-        context.addRect(CGRect(x: 0, y: 0, width: width, height: height))
-        context.addRect(inner)
-        context.setFillColor(CGColor(red: 0.07, green: 0.09, blue: 0.11, alpha: 1))
-        context.fillPath(using: .evenOdd)
-        let light = CGColor(red: 0.93, green: 0.89, blue: 0.80, alpha: 1)
-        let dark = CGColor(red: 0.18, green: 0.21, blue: 0.26, alpha: 1)
-        var filler = SplitMix(seed: 0x51C7)
-        for (n, cell) in tileCells.enumerated() {
-            let on: Bool
-            if n < calibrationTiles { on = n % 2 == 0 }
-            else if n - calibrationTiles < data.count { on = data[n - calibrationTiles] }
-            else { on = filler.next() & 1 == 1 }  // spare tiles: pattern only, keeps the frame even
-            let box = CGRect(x: cell.x * tile, y: cell.y * tile, width: tile, height: tile).insetBy(dx: 1.5, dy: 1.5)
-            context.setFillColor(on ? light : dark)
-            context.addPath(CGPath(roundedRect: box, cornerWidth: 3, cornerHeight: 3, transform: nil))
-            context.fillPath()
-        }
-        // A thin gold line between the mosaic and the painting.
-        context.setStrokeColor(CGColor(red: 0.85, green: 0.70, blue: 0.40, alpha: 1))
-        context.setLineWidth(3)
-        context.stroke(inner.insetBy(dx: -1.5, dy: -1.5))
-        context.restoreGState()
     }
 
     static func sceneSeed(_ phrase: Phrase) -> UInt64 {

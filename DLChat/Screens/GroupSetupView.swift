@@ -139,9 +139,9 @@ struct GroupSetupView: View {
     /// After a picture invite is picked: only the password, so it cannot end up below the fold.
     private var pictureUnlock: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Picture invite found. Type the four words your friend told you.")
+            Text("Picture invite found. Type the password words your friend told you.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText)
-            TextField("Four words", text: $picturePassword)
+            TextField("Password words", text: $picturePassword)
                 .focused($passwordFocused)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
                 .submitLabel(.go).onSubmit(unlockPicture)
@@ -149,7 +149,7 @@ struct GroupSetupView: View {
                 .accessibilityIdentifier("picture-password-field")
             Button(working ? "Unlocking…" : "Unlock the picture", action: unlockPicture)
                 .buttonStyle(.dlPrimary)
-                .disabled(working || PictureInvite.normalizePassword(picturePassword).split(separator: " ").count != PictureInvite.passwordWordCount)
+                .disabled(working || PictureInvite.normalizePassword(picturePassword).isEmpty)
             Button("Use a different way") { lockedPicture = nil; picturePassword = ""; problem = nil }
                 .buttonStyle(.dlSecondary)
         }
@@ -202,7 +202,7 @@ struct GroupSetupView: View {
             .buttonStyle(.dlSecondary).accessibilityIdentifier("share-invite")
             Button("Make a picture invite") { makingPicture = true }
                 .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
-            Text("Safer by message: a painted picture of your group, locked with four words you say out loud.")
+            Text("Safer by message: a painted picture of your group, locked with words you say out loud.")
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
         }
     }
@@ -250,7 +250,8 @@ struct GroupSetupView: View {
     }
 
     private func unlockPicture() {
-        guard let payload = lockedPicture, PictureInvite.normalizePassword(picturePassword).split(separator: " ").count == PictureInvite.passwordWordCount else { return }
+        // Any entry can be tried, so the screen never hints how many words the password has.
+        guard let payload = lockedPicture, !PictureInvite.normalizePassword(picturePassword).isEmpty else { return }
         passwordFocused = false
         let password = picturePassword
         working = true; problem = nil
@@ -264,7 +265,7 @@ struct GroupSetupView: View {
                 lockedPicture = nil; picturePassword = ""
                 join()
             case .failure(PictureInvite.UnlockError.wrongPassword):
-                problem = "Those four words do not open this picture. Check them with your friend."
+                problem = "Those words do not open this picture. Check them with your friend."
             case .failure:
                 problem = "This picture is damaged. Ask your friend to send it again."
             }
