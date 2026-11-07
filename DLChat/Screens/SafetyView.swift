@@ -106,7 +106,7 @@ struct SafetyButton: View {
     }
 }
 
-/// exp_lock_now: locks the app at once when a PIN is set.
+/// Locks the app at once when a PIN is set.
 struct LockNowButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast

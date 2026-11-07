@@ -135,14 +135,14 @@ struct RootView: View {
                     HStack {
                         pill(oneLine: true)
                         Spacer()
-                        if Experiments.isOn(.lockNow) && lock.hasPIN { LockNowButton { lock.lock() } }
+                        if lock.hasPIN { LockNowButton { lock.lock() } }
                         SettingsButton { settings = true }
                         SafetyButton { safety = true }
                     }
                     VStack(alignment: .leading, spacing: DLSpace.xs) {
                         HStack {
                             Spacer()
-                            if Experiments.isOn(.lockNow) && lock.hasPIN { LockNowButton { lock.lock() } }
+                            if lock.hasPIN { LockNowButton { lock.lock() } }
                             SettingsButton { settings = true }; SafetyButton { safety = true }
                         }
                         pill(oneLine: false)

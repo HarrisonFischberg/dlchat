@@ -1,6 +1,6 @@
 import XCTest
 
-/// exp_lock_now: with a PIN set, the lock button locks the app at once; the PIN opens it again.
+/// With a PIN set, the lock button locks the app at once; the PIN opens it again.
 final class LockNowUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -24,7 +24,7 @@ final class LockNowUITests: XCTestCase {
     }
 
     func testLockNowLocksAndPINUnlocks() throws {
-        let app = launch(["-evolve_all", "YES"])
+        let app = launch([])
         XCTAssertFalse(app.buttons["lock-now"].exists, "hidden until a PIN is set")
         setPIN(app)
         let lockNow = app.buttons["lock-now"]
@@ -36,14 +36,6 @@ final class LockNowUITests: XCTestCase {
         for digit in "246810" { app.buttons[String(digit)].tap() }
         unlock.tap()
         XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
-    }
-
-    func testNoLockButtonWithFlagOff() throws {
-        let app = launch([])
-        setPIN(app)
-        XCTAssertTrue(app.buttons["settings-button"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["lock-now"].exists)
-        shot(app, "lock-now-off")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
