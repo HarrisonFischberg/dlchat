@@ -135,15 +135,19 @@ struct ReceiveView: View {
     @ViewBuilder private func messageCard(_ message: ReadMessage, groupName: String?) -> some View {
         Text(message.text).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
             .accessibilityIdentifier("decoded-text")
-        Button("Copy text") { Hygiene.copyPlaintext(message.text) }
-            .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+        let once = message.readOnce && Experiments.isOn(.readOnce)
+        if !once {
+            Button("Copy text") { Hygiene.copyPlaintext(message.text) }
+                .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+        }
         if Experiments.isOn(.gotItReply), let reply, let target = decode.replyTarget(for: message) {
             if hasDraft?(target.groupID) ?? false {
                 Text("To reply \"got it\", send or clear your draft in Send first.")
                     .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                     .accessibilityIdentifier("reply-draft-note")
             } else {
-                Button("Reply: got it") { reply(DecodeModel.gotItText(for: message.text), target.groupID, target.room) }
+                // A read-once message is not quoted: the reply is saved as a draft.
+                Button("Reply: got it") { reply(DecodeModel.gotItText(for: once ? "" : message.text), target.groupID, target.room) }
                     .buttonStyle(.dlPrimary).accessibilityIdentifier("reply-got-it")
                     .accessibilityHint("Puts a short reply in Send, so the sender knows it arrived")
             }

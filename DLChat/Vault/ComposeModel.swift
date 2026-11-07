@@ -146,6 +146,7 @@ final class ComposeModel {
         tone = []
         room = ""
         duress = false
+        readOnce = false  // after a wipe or duress PIN the app must look untouched
         problem = nil
     }
 
