@@ -8,3 +8,10 @@
 - Owner: "Approve all five". approve: got-it-reply, backup-check, read-once, lock-now, undo-delete.
 - Each flag removed in its own commit; behavior is now the default; merged into feat/dlchat-foundation (the owner's integration branch). Not pushed.
 - Online mode (ONLINE_MODE.md) still waits on the owner's four decisions.
+
+## 2026-11-07, online mode decisions (owner, via question boxes)
+- secp256k1 library: "Yes, add it (Recommended)".
+- Default: "Ask once, then on (Recommended)".
+- Relays: "Three big public relays (Recommended)" (Damus, nos.lol, Primal; exact list shown before shipping).
+- iCloud push: "Yes, offer iCloud push (Recommended)".
+- Owner also asked for a chat screen ("where you can chat on the app"), Signal/Session style.
