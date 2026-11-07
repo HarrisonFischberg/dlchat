@@ -179,7 +179,9 @@ final class DecodeModel {
     /// Shows a read message and records it. Showing the same message again (undo, retype) is not a repeat.
     private func show(_ message: ReadMessage) {
         let result: RecordResult
-        if let last = lastShown, last.message == message {
+        if message.readOnce && Experiments.isOn(.readOnce) {
+            result = .new  // read once: shown, never recorded
+        } else if let last = lastShown, last.message == message {
             result = last.result
         } else if keySets.indices.contains(message.keysIndex) {
             result = groups.record(message, from: keySets[message.keysIndex])

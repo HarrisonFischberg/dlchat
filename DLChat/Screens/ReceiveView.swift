@@ -153,6 +153,11 @@ struct ReceiveView: View {
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                 .accessibilityIdentifier("already-received")
         }
+        if message.readOnce && Experiments.isOn(.readOnce) {
+            Label("Read once: the sender asked that this not be kept. It is not in History.", systemImage: "eye.slash")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                .accessibilityIdentifier("read-once-note")
+        }
         if message.duress {
             Label("The sender marked this as sent under pressure. Treat it with care.", systemImage: "exclamationmark.triangle")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)

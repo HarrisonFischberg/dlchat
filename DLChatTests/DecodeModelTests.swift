@@ -37,6 +37,26 @@ final class DecodeModelTests: XCTestCase {
         throw XCTSkip("no message")
     }
 
+    /// exp_read_once: a read-once message opens but is never recorded; with the flag off it is recorded as before.
+    func testReadOnceIsShownNotKept() throws {
+        defer { Experiments.reset() }
+        for on in [true, false] {
+            Experiments.set(.readOnce, on)
+            let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-once-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+            cleanup.append { try? vault.wipe() }
+            _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+            let groups = GroupModel(vault: vault)
+            let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+            decode.refreshKeys()
+            compose.readOnce = true
+            for word in sentWords(compose, "meet at the bridge") { decode.typed = word; XCTAssertTrue(decode.submit()) }
+            guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
+            XCTAssertEqual(message.readOnce, on, "flag off sends no read-once bit")
+            XCTAssertEqual(groups.messages().isEmpty, on, "kept only when not read once")
+        }
+    }
+
     func testSendThenDecodeWordByWord() throws {
         let (decode, compose) = try makeModels()
         for word in sentWords(compose, "need water at north gate") {
