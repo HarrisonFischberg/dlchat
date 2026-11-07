@@ -1,4 +1,4 @@
-# Check my written copy of the phrase            Flag: exp_backup_check   Status: READY (pending final test run)
+# Check my written copy of the phrase            Flag: exp_backup_check   Status: READY
 
 **What changes for the user:** in group details, "Check my written copy" lets you type the phrase from your paper; DLChat says it matches, or which word numbers differ, without ever showing the phrase.
 **Why (evidence):**

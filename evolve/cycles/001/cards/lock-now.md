@@ -1,4 +1,4 @@
-# Lock now            Flag: exp_lock_now   Status: READY (pending final test run)
+# Lock now            Flag: exp_lock_now   Status: READY
 
 **What changes for the user:** when an app PIN is set, a lock button in the top bar locks DLChat at once, instead of waiting for the app to go to the background.
 **Why (evidence):**

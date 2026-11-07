@@ -1,4 +1,4 @@
-# Undo a deleted message            Flag: exp_undo_delete   Status: READY (pending final test run)
+# Undo a deleted message            Flag: exp_undo_delete   Status: READY
 
 **What changes for the user:** deleting a message in History hides it with an "Undo" toast for about 6 seconds; it is erased only when the toast ends.
 **Why (evidence):** UX baseline table-stakes gap (~/.claude/skills/new-app/references/ux-baseline.md: "Destructive actions use undo (toast with Undo, ~5-8s) instead of instant delete"); History deletes instantly today (DLChat/Screens/HistoryView.swift delete(_:)).

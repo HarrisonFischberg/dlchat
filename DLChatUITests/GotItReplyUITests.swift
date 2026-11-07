@@ -45,8 +45,10 @@ final class GotItReplyUITests: XCTestCase {
         app.buttons["Send"].tap()
         let draft = app.textFields["compose-field"]
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        draft.tap()
-        draft.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (draft.value as? String ?? "").count + 2))
+        // Tap at the end of the text so every delete removes a character.
+        draft.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        draft.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (draft.value as? String ?? "").count + 10))
+        XCTAssertEqual(draft.value as? String ?? "", "Type your message", "draft cleared (placeholder shows)")
         // Put the keyboard away so the Send / Receive switch shows again.
         for _ in 0..<3 where !app.buttons["Receive"].exists { app.scrollViews.firstMatch.swipeDown() }
         app.buttons["Receive"].tap()

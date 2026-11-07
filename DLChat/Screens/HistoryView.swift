@@ -85,6 +85,7 @@ struct HistoryView: View {
         .padding(.horizontal, DLSpace.md)
         .background(Color.dlPanel, in: RoundedRectangle.panel())
         .padding(DLSpace.md)
+        .padding(.bottom, 56)  // clear of the search field at the bottom of the sheet
         .transition(.opacity)
     }
 

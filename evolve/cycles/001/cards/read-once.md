@@ -1,4 +1,4 @@
-# Read once messages            Flag: exp_read_once   Status: READY (pending final test run)
+# Read once messages            Flag: exp_read_once   Status: READY
 
 **What changes for the user:** a "Read once" switch on Send. The receiver sees the message with "Read once: not kept", and it never enters their History or export.
 **Why (evidence):**

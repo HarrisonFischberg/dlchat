@@ -1,4 +1,4 @@
-# Reply "got it" in one tap            Flag: exp_got_it_reply   Status: READY (pending final test run)
+# Reply "got it" in one tap            Flag: exp_got_it_reply   Status: READY
 
 **What changes for the user:** after a message opens on Receive, a "Reply: got it" button puts a short acknowledgement ("Got it: <first words of their message>") in the Send box for the same group, ready to send by words, tones, QR or Nearby. The sender finally learns it arrived.
 **Why (evidence):**
