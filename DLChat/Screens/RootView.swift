@@ -268,7 +268,7 @@ private struct SendView: View {
                 Toggle("Read once", isOn: Bindable(compose).readOnce)
                     .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo)
                     .frame(minHeight: DLSize.control)
-                    .accessibilityHint("Receivers see it once; it is not kept in their history")
+                    .accessibilityHint("Receivers on this version see it once and do not keep it in History. Older versions keep it.")
                     .accessibilityIdentifier("read-once")
             }
             if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
