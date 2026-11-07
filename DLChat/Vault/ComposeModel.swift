@@ -19,6 +19,9 @@ final class ComposeModel {
     /// Hidden option: seal the next message with the duress flag so the receiver is warned.
     /// Shows no mark in the words, and is cleared when the read-out closes.
     var duress = false
+    /// exp_read_once: ask receivers to show the message and not keep it (flag bit 1).
+    var readOnce = false
+    private var flags: UInt8 { (duress ? 1 : 0) | (readOnce && Experiments.isOn(.readOnce) ? 2 : 0) }
     private(set) var count = 0
     private(set) var words: [String] = []
     /// The text inside the message QR code, made when the person asks to show it.
@@ -75,7 +78,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return false }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            words = try Composer.compose(text: text, keys: keys, flags: duress ? 1 : 0)
+            words = try Composer.compose(text: text, keys: keys, flags: flags)
             problem = nil
             return true
         } catch {
@@ -91,7 +94,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return false }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            qr = try Composer.composeQR(text: text, keys: keys, flags: duress ? 1 : 0)
+            qr = try Composer.composeQR(text: text, keys: keys, flags: flags)
             problem = nil
             return true
         } catch {
@@ -107,7 +110,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return false }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            tone = try Composer.composeTone(text: text, keys: keys, flags: duress ? 1 : 0)
+            tone = try Composer.composeTone(text: text, keys: keys, flags: flags)
             problem = nil
             return true
         } catch {
@@ -122,7 +125,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return nil }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
-            let frame = try Composer.composeNearby(text: text, keys: keys, flags: duress ? 1 : 0)
+            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags)
             problem = nil
             return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
         } catch {

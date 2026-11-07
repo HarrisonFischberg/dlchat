@@ -26,6 +26,15 @@ final class ReceiverTests: XCTestCase {
         XCTAssertNil(Receiver.read(words: heard, trying: [other]))
     }
 
+    func testReadOnceFlagIsBitOneAndIndependentOfDuress() throws {
+        let once = try XCTUnwrap(Receiver.read(words: try words(flags: 2), trying: [keys]))
+        XCTAssertTrue(once.readOnce)
+        XCTAssertFalse(once.duress)
+        let both = try XCTUnwrap(Receiver.read(words: try words(flags: 3), trying: [keys]))
+        XCTAssertTrue(both.readOnce && both.duress)
+        XCTAssertEqual(Receiver.read(words: try words(flags: 0), trying: [keys])?.readOnce, false)
+    }
+
     func testDuressFlagIsReported() throws {
         XCTAssertEqual(Receiver.read(words: try words(flags: 1), trying: [keys])?.duress, true)
     }

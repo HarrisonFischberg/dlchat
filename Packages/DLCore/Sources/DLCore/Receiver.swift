@@ -14,6 +14,8 @@ public struct ReadMessage: Equatable {
 
     /// Bit 0 of the flags: the sender marked the message as sent under pressure (blueprint section 7).
     public var duress: Bool { flags & 1 != 0 }
+    /// Bit 1 of the flags: the sender asked that the message be shown and not kept.
+    public var readOnce: Bool { flags & 2 != 0 }
 }
 
 /// How a send time compares with this phone's clock.
