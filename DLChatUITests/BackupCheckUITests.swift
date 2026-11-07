@@ -1,6 +1,6 @@
 import XCTest
 
-/// exp_backup_check: group details can check a written copy without showing the phrase.
+/// Group details can check a written copy without showing the phrase.
 final class BackupCheckUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -17,7 +17,7 @@ final class BackupCheckUITests: XCTestCase {
     }
 
     func testCheckSaysWhatIsWrongWithoutShowingThePhrase() throws {
-        let app = openDetails(["-evolve_all", "YES"])
+        let app = openDetails([])
         let open = app.buttons["open-backup-check"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         shot(app, "backup-check-on")
@@ -31,12 +31,6 @@ final class BackupCheckUITests: XCTestCase {
         XCTAssertTrue(result.label.contains("Your copy has 2 words"), result.label)
         XCTAssertFalse(app.staticTexts["group-phrase"].exists)
         shot(app, "backup-check-result")
-    }
-
-    func testNoCheckWithFlagOff() throws {
-        let app = openDetails([])
-        XCTAssertFalse(app.buttons["open-backup-check"].exists)
-        shot(app, "backup-check-off")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

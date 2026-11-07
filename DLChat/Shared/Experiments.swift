@@ -9,13 +9,12 @@ struct Experiment: Hashable, Identifiable {
     var id: String { key }
 
     // Evolve cycle 001.
-    static let backupCheck = Experiment(key: "exp_backup_check", title: "Check my written copy")
     static let readOnce = Experiment(key: "exp_read_once", title: "Read once messages")
     static let lockNow = Experiment(key: "exp_lock_now", title: "Lock now button")
     static let undoDelete = Experiment(key: "exp_undo_delete", title: "Undo a deleted message")
 
     /// One entry per iteration of the current Evolve cycle.
-    static let all: [Experiment] = [backupCheck, readOnce, lockNow, undoDelete]
+    static let all: [Experiment] = [readOnce, lockNow, undoDelete]
 }
 
 enum Experiments {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// exp_backup_check: compares a copy of the phrase typed from paper with the group's phrase, saying
+/// Compares a copy of the phrase typed from paper with the group's phrase, saying
 /// only whether it matches or which word numbers differ. The phrase itself is never shown.
 enum BackupCheck {
     enum Result: Equatable {
