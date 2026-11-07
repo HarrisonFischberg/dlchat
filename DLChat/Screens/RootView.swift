@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var decode: DecodeModel
     @State private var lock: AppLock
     @State private var nearby: NearbyModel
+    @State private var online: OnlineModel
     @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
@@ -36,10 +37,13 @@ struct RootView: View {
         _compose = State(initialValue: composeModel)
         let nearbyModel = NearbyModel(groups: model, decode: decodeModel)
         _nearby = State(initialValue: nearbyModel)
+        let onlineModel = OnlineModel(groups: model)
+        _online = State(initialValue: onlineModel)
         _lock = State(initialValue: AppLock(vault: model.vault) {
             composeModel.discard()
             decodeModel.clear()
             nearbyModel.wipe()
+            onlineModel.wipe()
             let wiped = model.wipeEverything()
             Hygiene.clearAfterWipe()
             return wiped
@@ -52,6 +56,7 @@ struct RootView: View {
         compose.discard()
         decode.clear()
         nearby.wipe()
+        online.wipe()
         let wiped = groups.wipeEverything()
         Hygiene.clearAfterWipe()
         if wiped { lock.removePINs() }
@@ -150,10 +155,10 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
-                if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
+                if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive", "Chat"]).padding(DLSpace.md) }
             }
         }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
@@ -195,15 +200,16 @@ struct RootView: View {
             PrivacyCoverWindow.set(visible: phase != .active)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); nearby.refresh() }
             nearby.setActive(phase == .active)
+            online.setActive(phase == .active)
             if phase == .background { lock.lock() }
         }
-        .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys() }
+        .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
         .onChange(of: groups.wipes) { _, _ in closeAll() }
         .task {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset() }
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe() }
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()
@@ -211,6 +217,7 @@ struct RootView: View {
             groups.purgeExpired()
             nearby.refresh()
             nearby.setActive(scenePhase == .active)
+            online.setActive(scenePhase == .active)
             switch start {
             case .decode: mode = 1
             case .readout: showWords()

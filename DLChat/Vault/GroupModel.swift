@@ -19,6 +19,8 @@ final class GroupModel {
     private(set) var wipeFailed = false
     /// Counts finished wipes, so screens left open behind the lock can close.
     private(set) var wipes = 0
+    /// Bumped when a chat message is stored, so the chat screen reloads.
+    var chatVersion = 0
     private(set) var activeID: UUID?
 
     /// The group Send, History and rooms follow: the chosen one, else the first in the list.
@@ -146,6 +148,7 @@ final class GroupModel {
 
     func record(_ message: ReadMessage, from keySet: KeySet) -> RecordResult {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
+        defer { chatVersion += 1 }
         return (try? book.record(message, group: group, room: keySet.room)) ?? .new
     }
 
@@ -153,9 +156,21 @@ final class GroupModel {
 
     func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
 
-    func messages() -> [StoredMessage] { (try? book.messages()) ?? [] }
+    /// Received messages only (History and export); sent ones live in the chat.
+    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing } }
 
     func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
+
+    /// Sent and received for one group, oldest first.
+    func chatMessages(groupID: UUID) -> [StoredMessage] {
+        ((try? book.messages(groupID: groupID)) ?? []).sorted { $0.recordedAt < $1.recordedAt }
+    }
+
+    func recordSent(_ message: ReadMessage, from keySet: KeySet, via: String, relays: Int?) {
+        guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return }
+        try? book.recordSent(message, group: group, room: keySet.room, via: via, relays: relays)
+        chatVersion += 1
+    }
 
     /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.
     func purgeExpired() { _ = try? book.purgeExpired() }

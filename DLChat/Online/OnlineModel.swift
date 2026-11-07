@@ -1,0 +1,144 @@
+import DLCore
+import Foundation
+import Observation
+
+/// Online chat over Nostr relays: asks once, then stays on until turned off in Settings. Sends the
+/// same sealed frame Nearby sends; receives into the same message store; queues while offline.
+@MainActor
+@Observable
+final class OnlineModel {
+    /// The three relays proposed to the owner (2026-11-07); anyone can change the list in Settings.
+    static let defaultRelays = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"]
+
+    /// nil until the person has been asked.
+    private(set) var enabled: Bool?
+    private(set) var relays: [String]
+    private(set) var connected = 0
+    /// Read-once messages: shown in the chat while the app runs, never stored.
+    private(set) var transient: [StoredMessage] = []
+
+    @ObservationIgnored private let groups: GroupModel
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let pool: RelayPool
+    @ObservationIgnored private var active = false
+    @ObservationIgnored private var seen: Set<String> = []
+
+    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync"
+
+    init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil) {
+        self.groups = groups
+        self.defaults = defaults
+        let pool = pool ?? RelayPool()
+        self.pool = pool
+        enabled = defaults.object(forKey: Self.enabledKey) as? Bool
+        relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
+        pool.onEvent = { [weak self] in self?.receive($0) }
+        pool.onConnected = { [weak self] count in
+            self?.connected = count
+            if count > 0 { Task { await self?.flushQueue() } }
+        }
+    }
+
+    var isOn: Bool { enabled == true }
+
+    // MARK: Settings
+
+    func setEnabled(_ on: Bool) {
+        enabled = on
+        defaults.set(on, forKey: Self.enabledKey)
+        refresh()
+    }
+
+    func setRelays(_ list: [String]) {
+        let clean = list.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { URL(string: $0).map { ["ws", "wss"].contains($0.scheme ?? "") } ?? false }
+        relays = Array(NSOrderedSet(array: clean)) as? [String] ?? clean
+        defaults.set(relays, forKey: Self.relaysKey)
+        refresh()
+    }
+
+    /// Foreground or not: sockets only run while the app is active.
+    func setActive(_ value: Bool) {
+        active = value
+        refresh()
+    }
+
+    /// Groups changed: watch their mailboxes.
+    func refresh() {
+        guard isOn, active, !groups.groups.isEmpty else { pool.disconnect(); return }
+        pool.connect(relays.compactMap(URL.init(string:)))
+        let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
+        let mailboxes = masters.flatMap { Online.mailboxes(for: $0, now: Date()) }
+        let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
+        // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
+        pool.subscribe(Online.filter(mailboxes: mailboxes, since: last.addingTimeInterval(-3 * 86_400)))
+    }
+
+    // MARK: Send
+
+    /// Sends a Nearby wire message for `keySet`'s group online. Returns how many relays took it
+    /// (0 means it is queued and goes out when a relay is reachable).
+    @discardableResult
+    func send(wire: Data, keySet: KeySet) async -> Int {
+        guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
+        if message.readOnce {
+            transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
+                                           timesHeard: 1, outgoing: true, via: "online"))
+        } else {
+            groups.recordSent(message, from: keySet, via: isOn ? "online" : "queued", relays: nil)
+        }
+        guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else { return 0 }
+        seen.insert(event.id)
+        let accepted = await pool.publish(event)
+        if !message.readOnce { groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : "queued", relays: accepted) }
+        return accepted
+    }
+
+    /// Re-sends messages that were waiting for a connection, newly sealed.
+    func flushQueue() async {
+        let keySets = groups.keySets()
+        for group in groups.groups {
+            for stored in groups.chatMessages(groupID: group.id) where stored.isOutgoing && stored.via == "queued" {
+                guard let keySet = keySets.first(where: { $0.groupID == group.id && $0.room == stored.room }),
+                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0),
+                      let event = try? Online.event(wire: NearbyWire.wire(frame: frame, ttl: 0), keys: keySet.keys) else { continue }
+                seen.insert(event.id)
+                let accepted = await pool.publish(event)
+                guard accepted > 0, let message = Receiver.readNearby(wire: NearbyWire.wire(frame: frame, ttl: 0), trying: [keySet.keys]) else { continue }
+                // A new seal means a new identity: drop the queued copy and keep the sent one.
+                groups.deleteMessage(stored)
+                groups.recordSent(message, from: keySet, via: "online", relays: accepted)
+            }
+        }
+    }
+
+    // MARK: Receive
+
+    private func receive(_ event: Online.Event) {
+        guard seen.insert(event.id).inserted else { return }
+        let keySets = groups.keySets()
+        let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
+        guard let opened = Online.wire(from: event, trying: masters),
+              let message = Receiver.readNearby(wire: opened.wire, trying: keySets.map(\.keys)) else { return }
+        defaults.set(Date(), forKey: Self.syncKey)
+        let keySet = keySets[message.keysIndex]
+        if message.readOnce {
+            transient.append(StoredMessage(id: event.id, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
+        } else {
+            groups.record(message, from: keySet)
+        }
+    }
+
+    /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
+    func wipe() {
+        pool.disconnect()
+        [Self.enabledKey, Self.relaysKey, Self.syncKey].forEach(defaults.removeObject(forKey:))
+        enabled = nil
+        relays = Self.defaultRelays
+        transient = []
+        seen = []
+        connected = 0
+    }
+}

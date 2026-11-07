@@ -156,6 +156,26 @@ final class GroupBook {
         return .new
     }
 
+    /// Keeps a message this phone sent, for the chat. Its id is the same identity a received copy
+    /// would get, so our own message echoed back by a relay is recognised, not shown twice.
+    func recordSent(_ message: ReadMessage, group: ChatGroup, room: String, via: String, relays: Int?, now: Date = Date()) throws {
+        var file = try loadStore()
+        file.purge(now: now)
+        guard file.retention != .off else { return }
+        let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
+        if let i = file.messages.firstIndex(where: { $0.id == id }) {
+            file.messages[i].outgoing = true
+            file.messages[i].via = via
+            file.messages[i].relays = relays
+        } else {
+            file.messages.append(StoredMessage(
+                id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
+                recordedAt: now, repairedWord: nil, duress: message.duress, timesHeard: 1,
+                outgoing: true, via: via, relays: relays))
+        }
+        try saveStore(file)
+    }
+
     /// Newest first. A nil room means every room of the group.
     func messages(groupID: UUID? = nil, room: String? = nil) throws -> [StoredMessage] {
         try loadStore().messages

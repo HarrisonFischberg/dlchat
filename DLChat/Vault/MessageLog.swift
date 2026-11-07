@@ -44,6 +44,14 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var repairedWord: String?
     var duress: Bool
     var timesHeard: Int
+    /// Chat: set on messages this phone sent (nil on everything stored before chat existed).
+    var outgoing: Bool? = nil
+    /// How a sent message left: "online", "nearby", "queued" (waiting for a connection).
+    var via: String? = nil
+    /// How many relays accepted it, when it went online.
+    var relays: Int? = nil
+
+    var isOutgoing: Bool { outgoing == true }
 
     static func identity(of message: ReadMessage, groupID: UUID, room: String) -> String {
         var data = Data(groupID.uuidString.utf8)
