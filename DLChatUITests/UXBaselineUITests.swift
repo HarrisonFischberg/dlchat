@@ -28,6 +28,18 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "need water at north gate now")
     }
 
+    /// A word outside the dictionary is named under the count, so a cheaper word can be picked.
+    func testSpelledOutWordsAreNamedWhileTyping() throws {
+        let app = launch()
+        XCTAssertFalse(app.staticTexts["spelled-hint"].exists, "the demo draft uses only dictionary words")
+        let field = app.descendants(matching: .any)["compose-field"].firstMatch
+        field.tap()
+        app.typeText(" zorbly")
+        let hint = app.staticTexts["spelled-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        XCTAssertTrue(hint.label.contains("zorbly"))
+    }
+
     /// Same for the 140 pt phrase box on Join group, the first thing a new tester types into.
     func testTappingTheEmptyPartOfThePhraseBoxStartsTyping() throws {
         let app = launch(["-screen", "create"])

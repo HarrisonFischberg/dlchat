@@ -1,3 +1,4 @@
+import DLCore
 import SwiftUI
 import UIKit
 
@@ -247,6 +248,14 @@ private struct SendView: View {
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
             .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
+            // Words outside the dictionary are spelled letter by letter and cost several spoken words each.
+            let spelled = TextCodec.spelledWords(in: compose.text)
+            if !spelled.isEmpty {
+                Text("Spelled out letter by letter, a few words each: \(spelled.prefix(4).joined(separator: ", "))\(spelled.count > 4 ? "…" : ""). A more common word is shorter.")
+                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("spelled-hint")
+            }
             if let group = compose.group, !group.rooms.isEmpty {
                 Picker("Room", selection: Bindable(compose).room) {
                     Text("Main").tag("")

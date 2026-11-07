@@ -12,6 +12,9 @@ public enum TextCodecError: Error, Equatable {
 /// integers, and ties break on token order, so every phone builds the same code.
 /// A dictionary word is one token. Any other letter run is SPELL, its letters,
 /// STOP. A digit run is NUM, its digits, STOP. The message ends with END.
+/// An apostrophe between letters (' or ’) keeps a contraction together as one
+/// run ("i'm"); if that contraction is not a dictionary word it is split at the
+/// apostrophe and each part is coded as above.
 public enum TextCodec {
     static let endToken = 0
     static let spellToken = 1
@@ -36,9 +39,17 @@ public enum TextCodec {
     }()
 
     /// Canonical form that round trips: lowercase, split on anything that is not
-    /// a letter or digit, and split where letters meet digits. Words joined by one space.
+    /// a letter or digit (except a dictionary contraction's apostrophe), and split
+    /// where letters meet digits. Words joined by one space.
     public static func normalize(_ text: String) -> String {
         runs(in: text).map(\.text).joined(separator: " ")
+    }
+
+    /// Words that are not in the dictionary and so are spelled letter by letter, each
+    /// costing several spoken words. Shown while typing so a cheaper word can be picked.
+    public static func spelledWords(in text: String) -> [String] {
+        var seen = Set<String>()
+        return runs(in: text).filter { !$0.isDigits && wordTokens[$0.text] == nil && seen.insert($0.text).inserted }.map(\.text)
     }
 
     public static func encode(_ text: String) throws -> Bits {
@@ -104,12 +115,23 @@ public enum TextCodec {
         var current = ""
         var digits = false
         func flush() {
-            if !current.isEmpty { result.append(Run(text: current, isDigits: digits)) }
+            if current.hasSuffix("'") { current.removeLast() }
+            if current.contains("'") && wordTokens[current] == nil {
+                // Not a known contraction: code its parts separately, as before contractions existed.
+                result += current.split(separator: "'").map { Run(text: String($0), isDigits: false) }
+            } else if !current.isEmpty {
+                result.append(Run(text: current, isDigits: digits))
+            }
             current = ""
         }
         for scalar in text.lowercased().unicodeScalars {
             let isLetter = scalar.value >= 97 && scalar.value <= 122
             let isDigit = scalar.value >= 48 && scalar.value <= 57
+            let isApostrophe = scalar == "'" || scalar == "\u{2019}"
+            if isApostrophe && !current.isEmpty && !digits && !current.hasSuffix("'") {
+                current.append("'")
+                continue
+            }
             guard isLetter || isDigit else { flush(); continue }
             if !current.isEmpty && digits != isDigit { flush() }
             digits = isDigit
@@ -134,11 +156,17 @@ public enum TextCodec {
         case spellToken: return 20_000
         case numToken: return 5_000
         case stopToken: return 20_000
-        case letterBase..<digitBase: return 3_000
+        // Spelled letters by English letter frequency (per 10,000), so common letters get shorter codes.
+        case letterBase..<digitBase: return letterFrequency[token - letterBase] * 78 / 10
         case digitBase..<wordBase: return 4_000
         default: return 1_000_000 / (token - wordBase + 2)
         }
     }
+
+    private static let letterFrequency = [
+        817, 149, 278, 425, 1270, 223, 202, 609, 697, 15, 77, 403, 241,
+        675, 751, 193, 10, 599, 633, 906, 276, 98, 236, 15, 197, 7,
+    ]  // a...z
 
     private static let tokenCount = wordBase + dictionary.count
 

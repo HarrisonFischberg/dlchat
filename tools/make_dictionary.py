@@ -11,10 +11,27 @@ import re
 import sys
 from pathlib import Path
 
-WORDS = """
+# Everyday texting words and contractions, ranked high so casual messages stay short
+# (added 2026-11-07 after a 34-word "going to get food" message). Apostrophe-free
+# spellings people actually type ("dont", "thats") are listed alongside.
+CHAT = """
+hey hi hello yeah yep nope nah thanks thank please sorry sure maybe really actually probably
+i'm i'll i've i'd you're you'll you've we're we'll we've they're they'll it's that's
+don't can't won't didn't isn't aren't wasn't doesn't haven't couldn't wouldn't shouldn't
+let's there's what's where's who's here's how's y'all
+im ill dont cant didnt isnt thats whats youre ive
+gonna wanna gotta kinda lol omg idk btw
+anything something nothing everything anybody anywhere somewhere everywhere
+got take make made went come coming leaving left stay home house place store town car truck
+call text talk tell ask think thought feel love miss hope wait stop start try put let use find
+look bring buy give keep walk drive meet hang together interested about around over into
+"""
+
+WORDS = ("""
 the i you to a and it is that in we of for on not have at be do they are can there this with but my me
 what so he she will no all get was out up go if now one just your how here when need want know see
 come back him her his them then who why where help yes ok okay like good time right say going been
+""" + CHAT + """
 had has did would could should must from by or as an our us their more some any too very again still
 again today tonight tomorrow yesterday morning evening night noon afternoon day week hour minute
 second now soon later before after until while since always never again once two three four five
@@ -95,12 +112,12 @@ post perimeter lookout sentry radio net frequency password phrase countersign si
 whistle horn bell light flare flash
 gallon gallons liter liters pound pounds ounce ounces bag sack case cases pack packs load
 loads piece pieces pair pairs dozen half quarter double single both
-""".split()
+""").split()
 
 seen = set()
 out = []
 for word in WORDS:
-    if not re.fullmatch(r"[a-z]+", word):
+    if not re.fullmatch(r"[a-z]+('[a-z]+)?", word):
         sys.exit(f"bad dictionary word: {word!r}")
     if word not in seen:
         seen.add(word)

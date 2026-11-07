@@ -5,7 +5,7 @@ import XCTest
 final class CodecTests: XCTestCase {
     /// SHA-256 of Resources/dictionary.txt. Changing it splits every group, so
     /// this only changes together with a protocol version bump.
-    private static let pinnedDictionarySHA256 = "71b7d33c3e89e1da8934e5d640916d90eb7e8514f2de38a39ac58de7de36f612"
+    private static let pinnedDictionarySHA256 = "6d6d83882539b1dfd493b09de4a30b0734eb602267a6568137e81d1250c60907"
 
     private let keys = Keys(master: SymmetricKey(data: Array(repeating: 7, count: 32)))
 
@@ -16,7 +16,7 @@ final class CodecTests: XCTestCase {
         XCTAssertGreaterThan(words.count, 500)
         XCTAssertEqual(Set(words).count, words.count)
         for word in words {
-            XCTAssertNotNil(word.range(of: "^[a-z]+$", options: .regularExpression), word)
+            XCTAssertNotNil(word.range(of: "^[a-z]+('[a-z]+)?$", options: .regularExpression), word)
         }
         for word in ["water", "bandage", "generator", "ammo", "rifle", "noon", "church"] {
             XCTAssertTrue(words.contains(word), word)
@@ -112,9 +112,33 @@ final class CodecTests: XCTestCase {
         ("yes", 11, 11), ("need water at north gate", 16, 15), ("meet at the church at noon", 18, 15),
         ("doctor needed at the smith house now bring bandages", 24, 25),
         ("generator is out of fuel can you spare five gallons", 30, 19),
-        ("all clear", nil, 12), ("fuel low at the farm", nil, 14), ("rifle shots near the bridge", nil, 15),
+        ("all clear", nil, 12), ("fuel low at the farm", nil, 15), ("rifle shots near the bridge", nil, 15),
         ("send medic to the school now", nil, 15), ("roger copy that moving out", nil, 15),
     ]
+
+    /// Everyday texts the owner tried on 2026-11-07, before and after the casual words: 34 -> 24 and 76 -> 38.
+    private static let casual: [(text: String, measured: Int)] = [
+        ("hey guys im going outside and gonna go get food. \n\ndo you need anything else?", 24),
+        ("hey guys, I’m gonna go outside and take a walk. I wanted to see if anybody was interested in going with me or maybe we could hang out together and get breakfast.", 38),
+    ]
+
+    func testCasualLengths() {
+        for sample in Self.casual {
+            XCTAssertEqual(Composer.wordCount(text: sample.text), sample.measured, sample.text)
+        }
+    }
+
+    func testContractionsStayWholeAndRoundTrip() throws {
+        // Straight and curly apostrophes give the same dictionary word.
+        XCTAssertEqual(TextCodec.normalize("I’m here, I'm HERE"), "i'm here i'm here")
+        XCTAssertEqual(try TextCodec.encode("i'm"), try TextCodec.encode("I’m"))
+        // A contraction that is not a dictionary word splits as it did before; stray apostrophes are separators.
+        for (text, expected) in [("y’know", "y know"), ("'quoted' dogs'", "quoted dogs"), ("it''s", "it s"), ("12'5", "12 5")] {
+            XCTAssertEqual(TextCodec.normalize(text), expected, text)
+            XCTAssertEqual(try TextCodec.decode(try TextCodec.encode(text)), expected, text)
+        }
+        XCTAssertEqual(TextCodec.spelledWords(in: "hey I’m gonna see zorbly and zorbly"), ["zorbly"])
+    }
 
     func testSampleLengths() throws {
         for sample in Self.samples {

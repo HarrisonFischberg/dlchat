@@ -130,6 +130,14 @@ frame  = tag || (P XOR stream)
   Plain UTF-8 would need 2 to 3 times as many words. Better dictionary weights should
   shorten these somewhat. Voice UI shows a live word count while typing.
 
+- 2026-11-07 (before any release, so no installed base to split): added ~120 everyday
+  texting words and contractions near the top of the dictionary (hey, gonna, anybody,
+  interested, i'm, don't…), kept a contraction's apostrophe so "I’m" is one word, and
+  weighted spelled letters by English letter frequency. Measured: "hey guys im going
+  outside and gonna go get food do you need anything else" 34 → 24 words; the 76-word
+  breakfast message → 38. Emergency samples unchanged except "fuel low at the farm"
+  14 → 15. Send shows which words will be spelled out. The 64-bit tag was not shortened.
+
 ### Error repair
 
 Misheard words are the main failure on voice. The tag can act as a checker, so repair
