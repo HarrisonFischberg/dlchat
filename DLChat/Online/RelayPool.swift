@@ -1,0 +1,167 @@
+import DLCore
+import Foundation
+
+/// Talks NIP-01 to several Nostr relays at once: publish to all, subscribe on all, reconnect with
+/// backoff. Knows nothing about groups or messages; events in, events out.
+@MainActor
+final class RelayPool {
+    /// Called for every event a relay sends for our subscription (duplicates across relays included).
+    var onEvent: ((Online.Event) -> Void)?
+    /// Called when the number of connected relays changes.
+    var onConnected: ((Int) -> Void)?
+
+    private var relays: [String: RelayConnection] = [:]
+    private var filter: [String: Any]?
+
+    var connectedCount: Int { relays.values.filter(\.isOpen).count }
+
+    func connect(_ urls: [URL]) {
+        let wanted = Set(urls.map(\.absoluteString))
+        for (url, relay) in relays where !wanted.contains(url) { relay.close(); relays[url] = nil }
+        for url in urls where relays[url.absoluteString] == nil {
+            let relay = RelayConnection(url: url)
+            relay.onEvent = { [weak self] in self?.onEvent?($0) }
+            relay.onOpenChange = { [weak self] in self.map { $0.onConnected?($0.connectedCount) } }
+            relay.filter = filter
+            relays[url.absoluteString] = relay
+            relay.open()
+        }
+    }
+
+    func disconnect() {
+        relays.values.forEach { $0.close() }
+        relays = [:]
+        onConnected?(0)
+    }
+
+    /// Replaces the one subscription on every relay.
+    func subscribe(_ filter: [String: Any]) {
+        self.filter = filter
+        relays.values.forEach { $0.filter = filter; $0.sendSubscription() }
+    }
+
+    /// Sends to every relay; returns how many said OK within `timeout`.
+    func publish(_ event: Online.Event, timeout: Duration = .seconds(6)) async -> Int {
+        let sends = relays.values.map { relay in Task { await relay.publish(event, timeout: timeout) } }
+        var accepted = 0
+        for send in sends where await send.value { accepted += 1 }
+        return accepted
+    }
+}
+
+/// One relay socket. Reconnects 2, 4, 8 ... 60 seconds after a drop until closed.
+@MainActor
+final class RelayConnection {
+    let url: URL
+    var filter: [String: Any]?
+    var onEvent: ((Online.Event) -> Void)?
+    var onOpenChange: (() -> Void)?
+    private(set) var isOpen = false { didSet { if isOpen != oldValue { onOpenChange?() } } }
+
+    private var task: URLSessionWebSocketTask?
+    private var closed = false
+    private var backoff: Double = 2
+    private var waiting: [String: CheckedContinuation<Bool, Never>] = [:]
+    static let subscriptionID = "dlchat"
+
+    init(url: URL) { self.url = url }
+
+    func open() {
+        closed = false
+        let task = URLSession.shared.webSocketTask(with: url)
+        task.maximumMessageSize = 256 * 1024
+        self.task = task
+        task.resume()
+        sendSubscription()  // URLSession queues sends until the handshake finishes
+        receive(on: task)
+        // A pong is the first proof the socket is really up.
+        task.sendPing { [weak self] error in
+            Task { @MainActor in
+                guard let self, self.task === task else { return }
+                if error == nil { self.isOpen = true; self.backoff = 2 } else { self.dropped() }
+            }
+        }
+    }
+
+    func close() {
+        closed = true
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        isOpen = false
+        waiting.values.forEach { $0.resume(returning: false) }
+        waiting = [:]
+    }
+
+    func sendSubscription() {
+        guard let filter, task != nil else { return }
+        send(["REQ", Self.subscriptionID, filter])
+    }
+
+    func publish(_ event: Online.Event, timeout: Duration) async -> Bool {
+        guard task != nil else { return false }
+        send(["EVENT", event.json])
+        let id = event.id
+        return await withCheckedContinuation { continuation in
+            waiting[id] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.finish(id, false)
+            }
+        }
+    }
+
+    private func finish(_ id: String, _ ok: Bool) {
+        waiting.removeValue(forKey: id)?.resume(returning: ok)
+    }
+
+    private func send(_ message: [Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: message),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task?.send(.string(text)) { _ in }
+    }
+
+    private func receive(on task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.task === task else { return }
+                switch result {
+                case .success(let message):
+                    self.isOpen = true
+                    if case .string(let text) = message { self.handle(text) }
+                    self.receive(on: task)
+                case .failure:
+                    self.dropped()
+                }
+            }
+        }
+    }
+
+    private func handle(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [Any],
+              let type = array.first as? String else { return }
+        switch type {
+        case "EVENT":
+            if array.count >= 3, let json = array[2] as? [String: Any], let event = Online.Event(json: json) { onEvent?(event) }
+        case "OK":
+            if array.count >= 3, let id = array[1] as? String { finish(id, array[2] as? Bool ?? false) }
+        default:
+            break  // EOSE, NOTICE, CLOSED: nothing to do
+        }
+    }
+
+    private func dropped() {
+        isOpen = false
+        task = nil
+        waiting.values.forEach { $0.resume(returning: false) }
+        waiting = [:]
+        guard !closed else { return }
+        let delay = backoff
+        backoff = min(backoff * 2, 60)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !self.closed, self.task == nil else { return }
+            self.open()
+        }
+    }
+}
