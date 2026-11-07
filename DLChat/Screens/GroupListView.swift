@@ -1,3 +1,4 @@
+import DLCore
 import SwiftUI
 import UIKit
 
@@ -148,6 +149,7 @@ struct GroupDetailView: View {
     @State private var confirming = false
     @State private var removeFailed = false
     @FocusState private var roomFocused: Bool
+    @State private var pictureFor: Phrase?
 
     var body: some View {
         if let group = groups.groups.first(where: { $0.id == groupID }) {
@@ -167,6 +169,13 @@ struct GroupDetailView: View {
                             .background(Color.dlPanel, in: RoundedRectangle.panel())
                         }
                         HoldToShowPhrase(phrase: GroupInvite(phrase: phrase, name: group.name).url.absoluteString)
+                        if let parsed = try? Phrase.parse(phrase) {
+                            Button("Make a picture invite") { pictureFor = parsed }
+                                .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
+                                .sheet(isPresented: Binding(get: { pictureFor != nil }, set: { if !$0 { pictureFor = nil } })) {
+                                    if let pictureFor { PictureInviteView(phrase: pictureFor, name: group.name) { self.pictureFor = nil } }
+                                }
+                        }
                     } else {
                         Text("This group's phrase is missing from the Keychain. Remove it and join again.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)

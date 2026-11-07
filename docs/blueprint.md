@@ -62,6 +62,14 @@ all data files are pinned in tests.
   Messages and iCloud keep the phrase. The joiner sees the safety words and is told to compare
   them by voice; they prove the phrase arrived intact, not who sent it. Group details still
   show the QR only while held.
+- 2026-11-07: picture invite (`PictureInvite`, `Scene` in DLCore). A painted landscape unique
+  to the group (seeded from SHA-256 of "DLChat/v1/scene" + phrase) inside a 5-tile mosaic
+  frame carrying 111 bytes (version, 16-byte salt, ChaChaPoly nonce + sealed phrase and name +
+  tag) plus 64 Reed-Solomon bytes. Key: PBKDF2-SHA256 of a 4-word password from the radio list
+  (40 bits), 600,000 rounds. The password is read aloud, never sent with the picture. Survives
+  JPEG at quality 0.3 scaled to half size and a damaged corner (tests); a crop is refused.
+  Honest limit: 40 bits slowed by PBKDF2 resists casual guessing, not a well-funded attacker
+  who has the picture; against that attacker, share the phrase in person.
 
 ### Keys
 

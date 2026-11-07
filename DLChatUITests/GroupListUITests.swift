@@ -76,4 +76,26 @@ final class GroupListUITests: XCTestCase {
         pill.tap()
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
+
+    /// Create can make a picture invite: the painted picture and a four-word password, ready to share.
+    func testCreateMakesAPictureInvite() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        let make = app.buttons["Make the phrase"]
+        XCTAssertTrue(make.waitForExistence(timeout: 20))
+        make.tap()
+        let picture = app.buttons["make-picture"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
+        picture.tap()
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "picture-invite"; shot.lifetime = .keepAlways
+        add(shot)
+        let password = app.descendants(matching: .any)["picture-password"].firstMatch
+        XCTAssertTrue(password.exists)
+        XCTAssertEqual(password.label.split(separator: " ").count, 5, "\"Password:\" and four words")
+    }
 }

@@ -1,4 +1,6 @@
 import DLCore
+import ImageIO
+import PhotosUI
 import SwiftUI
 
 /// Create a group (generate and show the phrase) or join one (type the phrase). Nothing is saved
@@ -19,6 +21,11 @@ struct GroupSetupView: View {
     @State private var problem: String?
     @FocusState private var focused: Bool
     @FocusState private var phraseFocused: Bool
+    @State private var makingPicture = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var lockedPicture: [UInt8]?
+    @State private var picturePassword = ""
+    @FocusState private var passwordFocused: Bool
 
     /// An invite arrives already checked (`checked`), so the screen opens on its result. Checking after it
     /// appeared lost the result when SwiftUI rebuilt the sheet during the link hand-off.
@@ -53,6 +60,8 @@ struct GroupSetupView: View {
                     }
                     if let prepared {
                         review(prepared)
+                    } else if joining && lockedPicture != nil {
+                        pictureUnlock
                     } else if joining {
                         joinForm
                     } else {
@@ -77,6 +86,10 @@ struct GroupSetupView: View {
                            return true
                        }) { scanning = false }
         }
+        .sheet(isPresented: $makingPicture) {
+            if let prepared { PictureInviteView(phrase: prepared.phrase, name: name) { makingPicture = false } }
+        }
+        .onChange(of: pickedPhoto) { _, item in if let item { openPicture(item) } }
         .presentationDetents([.large])
         .preferredColorScheme(.dark)
     }
@@ -118,7 +131,29 @@ struct GroupSetupView: View {
                 .buttonStyle(.dlPrimary).disabled(working || typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Scan the phrase QR code") { focused = false; phraseFocused = false; scanning = true }
                 .buttonStyle(.dlSecondary).disabled(working).accessibilityIdentifier("scan-phrase")
+            PhotosPicker(selection: $pickedPhoto, matching: .images) { Text("Open a picture invite") }
+                .buttonStyle(.dlSecondary).disabled(working).accessibilityIdentifier("open-picture")
         }
+    }
+
+    /// After a picture invite is picked: only the password, so it cannot end up below the fold.
+    private var pictureUnlock: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Picture invite found. Type the four words your friend told you.")
+                .font(.dl(.body)).foregroundStyle(Color.dlText)
+            TextField("Four words", text: $picturePassword)
+                .focused($passwordFocused)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
+                .submitLabel(.go).onSubmit(unlockPicture)
+                .dlField(focused: passwordFocused) { passwordFocused = true }
+                .accessibilityIdentifier("picture-password-field")
+            Button(working ? "Unlocking…" : "Unlock the picture", action: unlockPicture)
+                .buttonStyle(.dlPrimary)
+                .disabled(working || PictureInvite.normalizePassword(picturePassword).split(separator: " ").count != PictureInvite.passwordWordCount)
+            Button("Use a different way") { lockedPicture = nil; picturePassword = ""; problem = nil }
+                .buttonStyle(.dlSecondary)
+        }
+        .onAppear { passwordFocused = true }
     }
 
     private func review(_ prepared: PreparedGroup) -> some View {
@@ -165,6 +200,10 @@ struct GroupSetupView: View {
                 Text("Send invite by message")
             }
             .buttonStyle(.dlSecondary).accessibilityIdentifier("share-invite")
+            Button("Make a picture invite") { makingPicture = true }
+                .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
+            Text("Safer by message: a painted picture of your group, locked with four words you say out loud.")
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
         }
     }
 
@@ -190,6 +229,44 @@ struct GroupSetupView: View {
             switch await model.prepareJoin(typed) {
             case .success(let ok): prepared = ok
             case .failure(let found): problem = found.message
+            }
+        }
+    }
+
+    /// Reads the frame of a picked photo; the password is asked for next.
+    private func openPicture(_ item: PhotosPickerItem) {
+        problem = nil; lockedPicture = nil; picturePassword = ""
+        Task {
+            let data = try? await item.loadTransferable(type: Data.self)
+            pickedPhoto = nil
+            let payload = await Task.detached { () -> [UInt8]? in
+                guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+                return PictureInvite.read(image)
+            }.value
+            if let payload { lockedPicture = payload }
+            else { problem = "That picture is not a DLChat invite, or it was cropped. Save the original picture, not a screenshot, and try again." }
+        }
+    }
+
+    private func unlockPicture() {
+        guard let payload = lockedPicture, PictureInvite.normalizePassword(picturePassword).split(separator: " ").count == PictureInvite.passwordWordCount else { return }
+        passwordFocused = false
+        let password = picturePassword
+        working = true; problem = nil
+        Task {
+            let result = await Task.detached { Result { try PictureInvite.unlock(payload, password: password) } }.value
+            working = false
+            switch result {
+            case .success(let opened):
+                typed = opened.phrase.text
+                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = opened.name }
+                lockedPicture = nil; picturePassword = ""
+                join()
+            case .failure(PictureInvite.UnlockError.wrongPassword):
+                problem = "Those four words do not open this picture. Check them with your friend."
+            case .failure:
+                problem = "This picture is damaged. Ask your friend to send it again."
             }
         }
     }
