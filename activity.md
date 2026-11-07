@@ -374,3 +374,11 @@
 - Damage test moved onto the stars and enlarged (200 x 100 px); JPEG 0.3 at half size still decodes. DLCore 91, app 107 unit + 21 UI tests pass.
 - Follow-up: stars made subtler at owner's request. Fixed scattered layout (dart throwing, 15-25 px spacing, tighter in 9 fixed clumps, plain arithmetic so every device agrees), read in 24 px bands so a damaged patch spoils few bytes; star size and brightness vary (7% bright), zeros are empty sky or a faint speck. New margin test: at most 16 of 32 repairable bytes bad at JPEG 0.3 half size (measured 2), 24 at 0.2 (measured 7-10).
 - Fixed a flaky QRTransport test at the root: the reader now rejects QR text whose spare bits in the last byte are not zero (they were dropped, so a changed character could still open the same message).
+
+## 2026-11-07 — Evolve cycle 001 closed (owner approved all five)
+- Seeds signal.org, simplex.chat, getsession.org; research in evolve/research, report evolve/cycles/001/REPORT.md.
+- Shipped on feat/dlchat-foundation, flags removed: one-tap "got it" reply (never merges into a draft), check my written copy (never shows the phrase), read once (frame flag bit 1, never recorded, no Copy, cleared by wipe), lock now (with a PIN), undo for History deletes (8 s / 20 s with VoiceOver; finishes on leaving the app).
+- Experiments registry stays (empty) for later cycles: Settings > long-press version row on test builds.
+- Picture invite reader fix found by the full run: widest-gap threshold + darker-ring background; 0/120 fresh misreads (was ~1 in 5).
+- Online mode designed (evolve/ONLINE_MODE.md: Nostr default, iCloud second); waits on four owner decisions.
+- Tests on the merged branch: DLCore 93, app unit + 26 UI, all pass. Not pushed, not uploaded.
