@@ -105,3 +105,22 @@ struct SafetyButton: View {
         .accessibilityIdentifier("safety-button")
     }
 }
+
+/// exp_lock_now: locks the app at once when a PIN is set.
+struct LockNowButton: View {
+    let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: "lock.fill").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                .frame(width: DLSize.control, height: DLSize.control)
+                .background(Color.dlPanel, in: Circle())
+                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+        }
+        .accessibilityLabel("Lock now")
+        .accessibilityIdentifier("lock-now")
+    }
+}
