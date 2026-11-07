@@ -65,6 +65,12 @@ public enum PictureInvite {
 
     /// The codeword as seen in the stars, before any repair. Tests use it to measure the margin.
     static func rawCodeword(_ image: CGImage) -> [UInt8]? {
+        guard let contrast = contrasts(image) else { return nil }
+        return codeword(from: contrast)
+    }
+
+    /// Each data spot's brightness against the sky around it.
+    static func contrasts(_ image: CGImage) -> [Double]? {
         let ratio = Double(image.width) / Double(image.height)
         guard abs(ratio - Double(width) / Double(height)) < 0.02 else { return nil }
         let context = makeContext(flipped: false)
@@ -75,8 +81,8 @@ public enum PictureInvite {
             let i = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
             return 0.299 * Double(data[i]) + 0.587 * Double(data[i + 1]) + 0.114 * Double(data[i + 2])
         }
-        // Each point: its 3 x 3 core against the median of a ring around it, so the sky's gradient,
-        // moon glow and a neighbour's star do not count.
+        // Each point: its 3 x 3 core against the darker part of a ring around it, so the sky's gradient,
+        // moon glow and neighbouring stars do not count.
         let ring = (0..<12).map { k -> (Int, Int) in
             let a = Double(k) * .pi / 6
             return (Int((cos(a) * 10).rounded()), Int((sin(a) * 10).rounded()))
@@ -86,8 +92,13 @@ public enum PictureInvite {
             var core = 0.0
             for dy in -1...1 { for dx in -1...1 { core += luma(x + dx, y + dy) } }
             let around = ring.map { luma(x + $0.0, y + $0.1) }.sorted()
-            return core / 9 - (around[5] + around[6]) / 2
+            // Lower quartile, not median: in a tight clump bright neighbours fill half the ring.
+            return core / 9 - (around[2] + around[3]) / 2
         }
+        return contrast
+    }
+
+    static func codeword(from contrast: [Double]) -> [UInt8]? {
         // Two-means split: roughly half the points are stars.
         var threshold = contrast.reduce(0, +) / Double(contrast.count)
         var low = 0.0, high = 0.0
@@ -99,6 +110,13 @@ public enum PictureInvite {
             threshold = (high + low) / 2
         }
         guard high - low > 25 else { return nil }
+        // Bright stars pull the "on" average up, so the midpoint can sit above the faintest stars.
+        // Cut in the middle of the widest gap between the two averages instead.
+        let between = contrast.filter { $0 > low && $0 < high }.sorted()
+        if between.count > 1 {
+            let widest = zip(between, between.dropFirst()).max { $0.1 - $0.0 < $1.1 - $1.0 }!
+            threshold = (widest.0 + widest.1) / 2
+        }
         let bits = contrast.map { $0 > threshold }
         return stride(from: 0, to: bits.count, by: 8).map { start in
             (0..<8).reduce(UInt8(0)) { $0 << 1 | (bits[start + $1] ? 1 : 0) }

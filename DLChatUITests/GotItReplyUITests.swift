@@ -41,13 +41,14 @@ final class GotItReplyUITests: XCTestCase {
         // The seeded draft is still in Send: the reply waits rather than merge into it.
         XCTAssertTrue(app.staticTexts["reply-draft-note"].exists)
         XCTAssertFalse(app.buttons["reply-got-it"].exists)
+        for _ in 0..<3 where !app.buttons["Send"].exists { app.scrollViews.firstMatch.swipeDown() }
         app.buttons["Send"].tap()
         let draft = app.textFields["compose-field"]
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
         draft.tap()
         draft.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (draft.value as? String ?? "").count + 2))
         // Put the keyboard away so the Send / Receive switch shows again.
-        for _ in 0..<3 where !app.buttons["Receive"].exists { app.swipeDown() }
+        for _ in 0..<3 where !app.buttons["Receive"].exists { app.scrollViews.firstMatch.swipeDown() }
         app.buttons["Receive"].tap()
         let reply = app.buttons["reply-got-it"]
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
