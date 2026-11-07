@@ -19,9 +19,9 @@ final class ComposeModel {
     /// Hidden option: seal the next message with the duress flag so the receiver is warned.
     /// Shows no mark in the words, and is cleared when the read-out closes.
     var duress = false
-    /// exp_read_once: ask receivers to show the message and not keep it (flag bit 1).
+    /// Ask receivers to show the message and not keep it (flag bit 1).
     var readOnce = false
-    private var flags: UInt8 { (duress ? 1 : 0) | (readOnce && Experiments.isOn(.readOnce) ? 2 : 0) }
+    private var flags: UInt8 { (duress ? 1 : 0) | (readOnce ? 2 : 0) }
     private(set) var count = 0
     private(set) var words: [String] = []
     /// The text inside the message QR code, made when the person asks to show it.

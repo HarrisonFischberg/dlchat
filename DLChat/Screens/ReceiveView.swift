@@ -135,7 +135,7 @@ struct ReceiveView: View {
     @ViewBuilder private func messageCard(_ message: ReadMessage, groupName: String?) -> some View {
         Text(message.text).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
             .accessibilityIdentifier("decoded-text")
-        let once = message.readOnce && Experiments.isOn(.readOnce)
+        let once = message.readOnce
         if !once {
             Button("Copy text") { Hygiene.copyPlaintext(message.text) }
                 .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
@@ -164,7 +164,7 @@ struct ReceiveView: View {
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                 .accessibilityIdentifier("already-received")
         }
-        if message.readOnce && Experiments.isOn(.readOnce) {
+        if message.readOnce {
             Label("Read once: the sender asked that this not be kept. It is not in History.", systemImage: "eye.slash")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                 .accessibilityIdentifier("read-once-note")

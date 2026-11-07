@@ -1,6 +1,6 @@
 import XCTest
 
-/// exp_read_once: the Send screen offers "Read once" only with the flag on.
+/// The Send screen offers "Read once".
 final class ReadOnceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -13,18 +13,12 @@ final class ReadOnceUITests: XCTestCase {
     }
 
     func testReadOnceSwitchWithFlagOn() throws {
-        let app = launch(["-evolve_all", "YES"])
+        let app = launch([])
         let toggle = app.switches["read-once"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
         shot(app, "read-once-on")
-    }
-
-    func testNoSwitchWithFlagOff() throws {
-        let app = launch([])
-        XCTAssertFalse(app.switches["read-once"].exists)
-        shot(app, "read-once-off")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
