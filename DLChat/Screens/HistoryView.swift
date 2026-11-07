@@ -12,6 +12,7 @@ struct HistoryView: View {
     /// exp_undo_delete: a deleted message waits here, hidden, until its Undo toast ends.
     @State private var pending: StoredMessage?
     @State private var pendingTask: Task<Void, Never>?
+    @Environment(\.scenePhase) private var scenePhase
 
     private var shown: [StoredMessage] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -69,6 +70,8 @@ struct HistoryView: View {
         .onChange(of: groups.wipes) { _, _ in pendingTask?.cancel(); pending = nil; messages = [] }
         // Never leave a delete half-done: closing History finishes it at once.
         .onDisappear(perform: commitPending)
+        // Leaving the app (which also locks it) finishes the delete too, so a later kill cannot bring it back.
+        .onChange(of: scenePhase) { _, phase in if phase != .active { commitPending() } }
     }
 
     private func undoToast(_ m: StoredMessage) -> some View {
@@ -140,7 +143,9 @@ struct HistoryView: View {
         }
         UIAccessibility.post(notification: .announcement, argument: "Message deleted. Undo is available for a few seconds.")
         pendingTask = Task {
-            try? await Task.sleep(for: .seconds(6))
+            // Longer when VoiceOver or Switch Control has to travel to the Undo button.
+            let assisted = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+            try? await Task.sleep(for: .seconds(assisted ? 20 : 8))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { commitPending() }
         }
