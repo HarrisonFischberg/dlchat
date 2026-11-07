@@ -140,7 +140,7 @@ struct ReceiveView: View {
             Button("Copy text") { Hygiene.copyPlaintext(message.text) }
                 .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
         }
-        if Experiments.isOn(.gotItReply), let reply, let target = decode.replyTarget(for: message) {
+        if let reply, let target = decode.replyTarget(for: message) {
             if hasDraft?(target.groupID) ?? false {
                 Text("To reply \"got it\", send or clear your draft in Send first.")
                     .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)

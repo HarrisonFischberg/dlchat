@@ -1,6 +1,6 @@
 import XCTest
 
-/// exp_got_it_reply: after a message opens on Receive, one tap puts "Got it: ..." in Send.
+/// After a message opens on Receive, one tap puts "Got it: ..." in Send.
 final class GotItReplyUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -37,7 +37,7 @@ final class GotItReplyUITests: XCTestCase {
     }
 
     func testReplyGotItFillsSend() throws {
-        let app = openSeededMessage(["-evolve_all", "YES"])
+        let app = openSeededMessage([])
         // The seeded draft is still in Send: the reply waits rather than merge into it.
         XCTAssertTrue(app.staticTexts["reply-draft-note"].exists)
         XCTAssertFalse(app.buttons["reply-got-it"].exists)
@@ -60,12 +60,6 @@ final class GotItReplyUITests: XCTestCase {
         let compose = app.textFields["compose-field"]
         XCTAssertTrue(compose.waitForExistence(timeout: 10))
         XCTAssertEqual(compose.value as? String, "Got it: need water at...")
-    }
-
-    func testNoReplyButtonWithFlagOff() throws {
-        let app = openSeededMessage([])
-        XCTAssertFalse(app.buttons["reply-got-it"].exists)
-        shot(app, "got-it-reply-off")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
