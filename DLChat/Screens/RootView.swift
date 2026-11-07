@@ -79,14 +79,20 @@ struct RootView: View {
     }
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
-    /// "Reply: got it": switch to the message's group and room and put the reply in Send, ahead of
-    /// any draft so nothing typed is lost.
+    /// "Reply: got it": switch to the message's group and room and put the reply in Send. Only offered
+    /// when that group has no draft, so a draft is never merged into the reply or moved to another room.
     private func replyInSend(_ text: String, groupID: UUID, room: String) {
+        guard !hasDraft(groupID) else { return }
         if let group = groups.groups.first(where: { $0.id == groupID }) { groups.setActive(group) }
         compose.syncGroup()
         compose.room = room
-        compose.text = compose.text.isEmpty ? text : text + " " + compose.text
+        compose.text = text
         mode = 0
+    }
+
+    private func hasDraft(_ groupID: UUID) -> Bool {
+        let text = compose.group?.id == groupID ? compose.text : groups.draft(for: groupID)
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     @discardableResult private func closeAll() -> Bool {
@@ -144,7 +150,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend).id(groups.wipes) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
