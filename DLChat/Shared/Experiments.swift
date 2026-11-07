@@ -8,7 +8,6 @@ struct Experiment: Hashable, Identifiable {
     let title: String
     var id: String { key }
 
-
     /// One entry per iteration of the current Evolve cycle.
     static let all: [Experiment] = []
 }

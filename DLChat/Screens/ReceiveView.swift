@@ -8,7 +8,7 @@ struct ReceiveView: View {
     let nearby: NearbyModel
     let showNearby: () -> Void
     let radioGate: (@escaping () -> Void) -> Void
-    /// Puts a reply in the Send box for the given group and room (exp_got_it_reply).
+    /// Puts a reply in the Send box for the given group and room.
     var reply: ((String, UUID, String) -> Void)?
     var hasDraft: ((UUID) -> Bool)?
     @FocusState private var focused: Bool
