@@ -9,6 +9,9 @@ struct HistoryView: View {
     @State private var query = ""
     @State private var newRoom = ""
     @FocusState private var roomFocused: Bool
+    /// exp_undo_delete: a deleted message waits here, hidden, until its Undo toast ends.
+    @State private var pending: StoredMessage?
+    @State private var pendingTask: Task<Void, Never>?
 
     private var shown: [StoredMessage] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -60,9 +63,39 @@ struct HistoryView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
             .scrollDismissesKeyboard(.interactively)
         }
+        .overlay(alignment: .bottom) { if let pending { undoToast(pending) } }
         .preferredColorScheme(.dark)
         .task { groups.loadRetention(); reload() }
-        .onChange(of: groups.wipes) { _, _ in messages = [] }
+        .onChange(of: groups.wipes) { _, _ in pendingTask?.cancel(); pending = nil; messages = [] }
+        // Never leave a delete half-done: closing History finishes it at once.
+        .onDisappear(perform: commitPending)
+    }
+
+    private func undoToast(_ m: StoredMessage) -> some View {
+        HStack {
+            Text("Message deleted").font(.dl(.body)).foregroundStyle(Color.dlText)
+            Spacer()
+            Button("Undo") { undo() }.font(.dl(.headline)).foregroundStyle(Color.dlGo)
+                .frame(minWidth: DLSize.control, minHeight: DLSize.control)
+                .accessibilityIdentifier("undo-delete")
+        }
+        .padding(.horizontal, DLSpace.md)
+        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .padding(DLSpace.md)
+        .transition(.opacity)
+    }
+
+    private func undo() {
+        pendingTask?.cancel()
+        pending = nil
+        reload()
+        UIAccessibility.post(notification: .announcement, argument: "Message restored")
+    }
+
+    private func commitPending() {
+        pendingTask?.cancel()
+        if let m = pending { groups.deleteMessage(m) }
+        pending = nil
     }
 
     private func row(_ m: StoredMessage) -> some View {
@@ -94,9 +127,23 @@ struct HistoryView: View {
     }
 
     private func delete(_ m: StoredMessage) {
-        groups.deleteMessage(m)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        reload()
+        guard Experiments.isOn(.undoDelete) else {
+            groups.deleteMessage(m)
+            reload()
+            return
+        }
+        commitPending()
+        withAnimation(.easeOut(duration: 0.2)) {
+            pending = m
+            messages.removeAll { $0.id == m.id }
+        }
+        UIAccessibility.post(notification: .announcement, argument: "Message deleted. Undo is available for a few seconds.")
+        pendingTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { commitPending() }
+        }
     }
 
     private func detail(_ m: StoredMessage) -> String {
@@ -110,5 +157,5 @@ struct HistoryView: View {
         newRoom = ""
     }
 
-    private func reload() { messages = groups.activeGroupMessages() }
+    private func reload() { messages = groups.activeGroupMessages().filter { $0.id != pending?.id } }
 }
