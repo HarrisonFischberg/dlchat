@@ -150,6 +150,7 @@ struct GroupDetailView: View {
     @State private var removeFailed = false
     @FocusState private var roomFocused: Bool
     @State private var pictureFor: Phrase?
+    @State private var checking = false
 
     var body: some View {
         if let group = groups.groups.first(where: { $0.id == groupID }) {
@@ -169,6 +170,11 @@ struct GroupDetailView: View {
                             .background(Color.dlPanel, in: RoundedRectangle.panel())
                         }
                         HoldToShowPhrase(phrase: GroupInvite(phrase: phrase, name: group.name).url.absoluteString)
+                        if Experiments.isOn(.backupCheck) {
+                            Button("Check my written copy") { checking = true }
+                                .buttonStyle(.dlSecondary).accessibilityIdentifier("open-backup-check")
+                                .sheet(isPresented: $checking) { BackupCheckView(phrase: phrase) { checking = false } }
+                        }
                         if let parsed = try? Phrase.parse(phrase) {
                             Button("Make a picture invite") { pictureFor = parsed }
                                 .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
