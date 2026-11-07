@@ -1,4 +1,4 @@
-# Check my written copy of the phrase            Flag: exp_backup_check   Status: PLANNED
+# Check my written copy of the phrase            Flag: exp_backup_check   Status: READY (pending final test run)
 
 **What changes for the user:** in group details, "Check my written copy" lets you type the phrase from your paper; DLChat says it matches, or which word numbers differ, without ever showing the phrase.
 **Why (evidence):**
@@ -8,3 +8,7 @@
 **Where to see it:** Groups list, group details, flag on.
 **Risk / what it does not do:** checks one group at a time; does not store that a check happened (no persisted data).
 **Rollback:** delete branch evolve/001/backup-check.
+**Design:** secondary button in group details next to the other phrase tools; sheet matches Settings sheets. Result uses dlGo / dlWarn with an icon, never colour alone.
+**Accessibility:** result announced to VoiceOver (review fix), success/warning haptic, field 44pt+, autocorrect off.
+**Tests:** BackupCheckTests (match ignores case and spacing; reports word numbers, never words; word count), BackupCheckUITests on and off.
+**Screenshots:** backup-check-on / backup-check-result / backup-check-off.
