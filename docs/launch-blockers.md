@@ -2,7 +2,7 @@
 
 | # | Blocker | Type (missing fact / failed check / legal review / approval) | Owner | Needed for | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | App Store encryption export compliance (ERN / CCATS self-classification) answers for custom crypto UI | legal review | Owner | App Store submission | OPEN |
+| 1 | App Store encryption export compliance (ERN / CCATS self-classification) answers for custom crypto UI. For TestFlight the owner answered "None of the algorithms" (only iOS-provided crypto) on builds 1-3, and on 2026-11-07 asked for it to be automatic: `ITSAppUsesNonExemptEncryption = NO` in `Config/Info-extra.plist`. Whether the custom SIV composition counts as proprietary still needs a qualified answer before App Store release | legal review | Owner | App Store submission | OPEN (TestFlight answer set by owner) |
 | 2 | Real-radio audio-tone reliability (clipping, squelch, VOX) cannot be tested in Simulator | failed check (untestable here) | Owner with two phones and two radios | Audio transport claim | OPEN |
 | 3 | Multipeer/Bluetooth needs two physical iPhones | failed check (untestable here) | Owner | Bluetooth transport claim | OPEN |
 | 4 | Business/legal inputs below are UNKNOWN; free app, no accounts, no collection | missing fact | Owner | App Store listing, privacy policy | OPEN |
