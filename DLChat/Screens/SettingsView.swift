@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var showingRules = Launch().screen == .radio
     @State private var document: SettingsText.Document?
     @State private var exported = ""
+    @State private var experimenting = false
 
     var body: some View {
         ZStack {
@@ -60,6 +61,8 @@ struct SettingsView: View {
                         Button(doc.title) { document = doc }
                             .buttonStyle(.dlSecondary).accessibilityIdentifier("settings-doc-\(doc.id)")
                     }
+
+                    versionRow
                 }
                 .padding(DLSpace.md)
             }
@@ -70,6 +73,19 @@ struct SettingsView: View {
         .sheet(isPresented: $practicing) { PracticeView { practicing = false } }
         .sheet(isPresented: $showingRules) { RadioNoticeView { showingRules = false } }
         .sheet(item: $document) { DocumentView(document: $0) { document = nil } }
+        .sheet(isPresented: $experimenting) { ExperimentsView { experimenting = false } }
+    }
+
+    /// The version; on test builds a long press (or the VoiceOver action) opens Experiments.
+    private var versionRow: some View {
+        let info = Bundle.main.infoDictionary
+        let version = "Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        return Text(version).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+            .frame(maxWidth: .infinity, minHeight: DLSize.control, alignment: .leading)
+            .contentShape(Rectangle())
+            .onLongPressGesture { if Experiments.canOverride { experimenting = true } }
+            .accessibilityIdentifier("settings-version")
+            .modifier(ExperimentsAction(open: { experimenting = true }))
     }
 
     private func refreshExport() {
@@ -136,5 +152,17 @@ struct SettingsButton: View {
         }
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("settings-button")
+    }
+}
+
+/// Gives VoiceOver users the same way into Experiments, on test builds only.
+private struct ExperimentsAction: ViewModifier {
+    let open: () -> Void
+    func body(content: Content) -> some View {
+        if Experiments.canOverride {
+            content.accessibilityAction(named: "Open experiments", open)
+        } else {
+            content
+        }
     }
 }
