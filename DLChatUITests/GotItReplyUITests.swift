@@ -1,0 +1,61 @@
+import XCTest
+
+/// exp_got_it_reply: after a message opens on Receive, one tap puts "Got it: ..." in Send.
+final class GotItReplyUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    /// Reads the seeded draft's words off the read-out, then types them all on Receive.
+    private func openSeededMessage(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo"] + arguments
+        app.launch()
+        let show = app.buttons["Show the words"]
+        XCTAssertTrue(show.waitForExistence(timeout: 20))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: show)
+        waitForExpectations(timeout: 10)
+        show.tap()
+        var spoken: [String] = []
+        let words = app.otherElements["readout-words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        while true {
+            spoken += words.label.split(separator: " ").map(String.init)
+            let next = app.buttons["Next"]
+            if !next.exists { break }
+            next.tap()
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"),
+                                                    object: app.otherElements.matching(identifier: "readout-words"))
+            XCTAssertEqual(XCTWaiter().wait(for: [settled], timeout: 5), .completed)
+        }
+        app.buttons["Close"].tap()
+        app.buttons["Receive"].tap()
+        let field = app.textFields["word-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        for word in spoken { field.typeText(word + "\n") }
+        XCTAssertTrue(app.staticTexts["decoded-text"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    func testReplyGotItFillsSend() throws {
+        let app = openSeededMessage(["-evolve_all", "YES"])
+        let reply = app.buttons["reply-got-it"]
+        for _ in 0..<3 where !reply.isHittable { app.swipeUp() }
+        shot(app, "got-it-reply-on")
+        reply.tap()
+        let compose = app.textFields["compose-field"]
+        XCTAssertTrue(compose.waitForExistence(timeout: 10))
+        XCTAssertTrue((compose.value as? String ?? "").hasPrefix("Got it: need water at..."), "\(compose.value ?? "")")
+    }
+
+    func testNoReplyButtonWithFlagOff() throws {
+        let app = openSeededMessage([])
+        XCTAssertFalse(app.buttons["reply-got-it"].exists)
+        shot(app, "got-it-reply-off")
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name; attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

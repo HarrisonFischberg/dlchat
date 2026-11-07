@@ -121,3 +121,11 @@ final class DecodeModelTests: XCTestCase {
         XCTAssertTrue(decode.entered.isEmpty)
     }
 }
+
+final class GotItTextTests: XCTestCase {
+    func testQuotesAtMostThreeWords() {
+        XCTAssertEqual(DecodeModel.gotItText(for: "need water at north gate"), "Got it: need water at...")
+        XCTAssertEqual(DecodeModel.gotItText(for: "ok"), "Got it: ok")
+        XCTAssertEqual(DecodeModel.gotItText(for: "  "), "Got it.")
+    }
+}

@@ -8,6 +8,8 @@ struct ReceiveView: View {
     let nearby: NearbyModel
     let showNearby: () -> Void
     let radioGate: (@escaping () -> Void) -> Void
+    /// Puts a reply in the Send box for the given group and room (exp_got_it_reply).
+    var reply: ((String, UUID, String) -> Void)?
     @FocusState private var focused: Bool
     @State private var showingHistory = false
     @State private var scanning = Launch().screen == .scan
@@ -134,6 +136,11 @@ struct ReceiveView: View {
             .accessibilityIdentifier("decoded-text")
         Button("Copy text") { Hygiene.copyPlaintext(message.text) }
             .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+        if Experiments.isOn(.gotItReply), let reply, let target = decode.replyTarget(for: message) {
+            Button("Reply: got it") { reply(DecodeModel.gotItText(for: message.text), target.groupID, target.room) }
+                .buttonStyle(.dlPrimary).accessibilityIdentifier("reply-got-it")
+                .accessibilityHint("Puts a short reply in Send, so the sender knows it arrived")
+        }
         if let repair = message.repair {
             Label(repairNote(repair), systemImage: "wrench.and.screwdriver")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)

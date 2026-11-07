@@ -191,6 +191,18 @@ final class DecodeModel {
         outcome = .message(message, groupName: name(for: message))
     }
 
+    /// Where a reply to `message` goes: the group and room it was sealed under.
+    func replyTarget(for message: ReadMessage) -> (groupID: UUID, room: String)? {
+        keySets.indices.contains(message.keysIndex) ? (keySets[message.keysIndex].groupID, keySets[message.keysIndex].room) : nil
+    }
+
+    /// A short acknowledgement that quotes the start of the message, so the sender knows which one arrived.
+    nonisolated static func gotItText(for text: String) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return "Got it." }
+        return "Got it: " + words.prefix(3).joined(separator: " ") + (words.count > 3 ? "..." : "")
+    }
+
     /// The group name, only when there is more than one to tell apart.
     private func name(for message: ReadMessage) -> String? {
         guard groups.groups.count > 1, keySets.indices.contains(message.keysIndex) else { return nil }

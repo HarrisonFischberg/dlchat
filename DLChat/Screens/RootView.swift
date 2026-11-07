@@ -79,6 +79,16 @@ struct RootView: View {
     }
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
+    /// "Reply: got it": switch to the message's group and room and put the reply in Send, ahead of
+    /// any draft so nothing typed is lost.
+    private func replyInSend(_ text: String, groupID: UUID, room: String) {
+        if let group = groups.groups.first(where: { $0.id == groupID }) { groups.setActive(group) }
+        compose.syncGroup()
+        compose.room = room
+        compose.text = compose.text.isEmpty ? text : text + " " + compose.text
+        mode = 0
+    }
+
     @discardableResult private func closeAll() -> Bool {
         let open = reading || showingQR || playingTones || showingNearby || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
@@ -129,7 +139,7 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice).id(groups.wipes) }
+                if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend).id(groups.wipes) }
 
                 // Hidden while typing: with the keyboard up the field and suggestions need the room.
                 if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive"]).padding(DLSpace.md) }
