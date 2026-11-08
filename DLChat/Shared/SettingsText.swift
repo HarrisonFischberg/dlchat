@@ -12,7 +12,7 @@ enum SettingsText {
 
     static let notProtectedList = [
         "That you are sending something, when, and how long it is: the words, sound or code can be seen and heard by anyone nearby.",
-        "With online chat on: relays see your internet address and when you post, unless you turn on Tor in Settings. With Tor, your internet provider can still see that you use Tor.",
+        "With online chat on: relays see your internet address and when you post, if you turn Tor off in Settings (it is on by default). With Tor, your internet provider can still see that you use Tor.",
         "A phrase that is lost, photographed or shared. Anyone who has it can read every message in the group, past and future: there is no forward secrecy.",
         "A phone that is unlocked, or one where someone watches you read.",
         "The app PIN only guards the screen. It adds no encryption: your messages are sealed the same way with or without it.",

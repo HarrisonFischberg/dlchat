@@ -210,6 +210,8 @@ struct RootView: View {
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
+            // ...and can keep Tor off, so they never reach the Tor network either.
+            if ProcessInfo.processInfo.arguments.contains("-no-tor") { online.setTor(false) }
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()

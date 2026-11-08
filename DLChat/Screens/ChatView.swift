@@ -44,7 +44,7 @@ struct ChatView: View {
                 .accessibilityAddTraits(.isHeader)
             Text("When there is internet, DLChat can send your group's messages through public relays, like a normal chat app. Messages are sealed with your phrase first: relays see only that this phone posted something, when, and its rough size. Never the words, the group or the phrase.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText).fixedSize(horizontal: false, vertical: true)
-            Text("Relays can see your internet address. Words, tones, QR and Nearby keep working with no internet at all. You can turn this off any time in Settings.")
+            Text("Your internet address is hidden from relays by Tor, which is on unless you turn it off in Settings. Connecting through Tor can take a minute. Words, tones, QR and Nearby keep working with no internet at all.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             Button("Turn on online chat") { online.setEnabled(true) }
                 .buttonStyle(.dlPrimary).accessibilityIdentifier("online-on")

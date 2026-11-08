@@ -19,6 +19,7 @@ final class OnlineModelTests: XCTestCase {
         let suite = "dlchat.online.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         cleanup.append { defaults.removePersistentDomain(forName: suite) }
+        if torStart == nil { defaults.set(false, forKey: OnlineModel.torKey) }  // mock relay on localhost, no Tor
         let online = OnlineModel(groups: groups, defaults: defaults, torStart: torStart)
         online.setRelays([relay.absoluteString])
         let compose = ComposeModel(groups: groups)
@@ -142,10 +143,13 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertNil(TorStatus.text(p.online))
     }
 
-    func testWipeTurnsTorOff() throws {
+    func testTorIsOnByDefaultAndWipeRestoresTheDefault() throws {
         let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!) { _ in 1 }
-        p.online.setTor(true)
-        p.online.wipe()
+        XCTAssertTrue(p.online.torOn, "on by default")
+        p.online.setTor(false)
         XCTAssertFalse(p.online.torOn)
+        p.online.wipe()
+        XCTAssertTrue(p.online.torOn)
+        XCTAssertNil(p.online.enabled, "online itself is off again after a wipe")
     }
 }

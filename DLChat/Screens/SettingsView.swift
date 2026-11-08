@@ -35,7 +35,7 @@ struct SettingsView: View {
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-online")
-                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address (unless Tor is on). Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
+                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address (hidden while Tor is on). Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
                     if online.isOn {
                         Toggle("Hide my internet address (Tor)", isOn: Binding(get: { online.torOn }, set: { online.setTor($0) }))
                             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)

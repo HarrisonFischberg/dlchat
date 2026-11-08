@@ -399,3 +399,5 @@
 - Settings > Online chat > "Hide my internet address (Tor)", off by default. Fails closed: while Tor is on but not ready (or failed) no relay socket opens and messages queue. Chat and Settings show progress, failure and "Try again". Wipe turns Tor off and erases its cache.
 - Top tab slider for Send / Receive / Chat (Chat had no way back).
 - Tests: TorKit 4 + 1 real-network (macOS, IsTor true); app unit 121 + 2 gated real tests; real Tor from the Simulator through the app's own proxy config: IsTor true. Not done: real chat relays over Tor (needs owner OK), physical iPhone.
+- Tor on by default (owner, 2026-11-07); wipe restores the default. UI tests and mock-relay tests keep Tor off (-no-tor / defaults) so they never reach the Tor network, except the one Tor-switch UI test.
+- Real relays over Tor (owner approved): Primal accepts and delivers back; nos.lol times out on 4 of 4 Tor circuits but answers directly (likely blocks Tor). testDefaultRelaysOverTor fails on nos.lol, left failing rather than weakened. App unit + 29 UI pass.

@@ -22,7 +22,7 @@ final class OnlineModel {
     private(set) var cloudOn: Bool
     /// Read-once messages: shown in the chat while the app runs, never stored.
     private(set) var transient: [StoredMessage] = []
-    /// Relay traffic through Tor (owner decision 2026-11-07), off until turned on in Settings.
+    /// Relay traffic through Tor (owner decision 2026-11-07): on by default, can be turned off in Settings.
     private(set) var torOn: Bool
     /// Tor's bootstrap percentage while it connects; its proxy port once ready.
     private(set) var torProgress = 0
@@ -51,7 +51,7 @@ final class OnlineModel {
         self.torStart = torStart ?? { progress in
             try await Tor.shared.start(dataDirectory: OnlineModel.torDirectory, progress: progress)
         }
-        torOn = defaults.bool(forKey: Self.torKey)
+        torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
         let pool = pool ?? RelayPool()
         self.pool = pool
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
@@ -237,7 +237,7 @@ final class OnlineModel {
         let cloud = cloud
         if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
         cloudOn = false
-        torOn = false
+        torOn = true  // back to the default; online itself is off again until asked
         torPort = nil
         torFailed = false
         // Tor's cache holds which entry relay this phone uses; pause it and erase it (best effort).
