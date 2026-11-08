@@ -165,7 +165,6 @@ struct MeshMapView: View {
         .onDisappear { map.stop() }
         .sheet(item: $selected) { node in
             MeshNodeDetail(node: node, distance: map.distance(to: node), bearing: map.bearing(to: node), miles: miles) { selected = nil }
-                .presentationDetents([.medium, .large])
         }
     }
 
