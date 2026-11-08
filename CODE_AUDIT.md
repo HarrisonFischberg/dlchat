@@ -390,8 +390,8 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **Location:** `DLChat/Screens/ReceiveView.swift:22-63`
 - **What:** Six equal secondary buttons, with the word field (the main action) in the middle.
 - **Why:** Under stress, the person must hunt for where to type.
-- **Action:** Field and its helpers directly under the result and Listen/Scan; Nearby and History below. Tried and reverted. The word field clipped at the largest text sizes once it was on screen (real). The contrast failures seen at the same time later also hit the original layout, so they were most likely the intermittent audit in §8.6, not the reorder. Retry with a fix for the clipping.
-- **Severity:** Medium
+- **Action:** Field and its helpers directly under the result and Listen/Scan; Nearby and History below. The first attempt was reverted: the word field clipped at the largest text sizes once it was on screen. Done with a shorter placeholder ("Type a word"); the contrast failures at the time were §8.6.
+- **Severity:** Medium — Fixed
 
 ### 8.3 Chat status line
 - **Location:** `DLChat/Screens/ChatView.swift:60-83`
@@ -419,7 +419,8 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **What:** `performAccessibilityAudit` reports "Contrast failed" on dlGo-on-dlPanel buttons in some runs and not others, with identical code (4 failures in about 12 runs on 2026-11-07).
 - **Why:** A flaky gate either blocks good changes or gets ignored.
 - **Action:** Measure the real ratio of dlGo on dlPanel; if it clears 4.5:1, find out what the audit samples (animation still running after the tab switch is the likely cause) and wait for the UI to settle before auditing. Do not exempt contrast.
-- **Severity:** Medium
+- **Cause found:** dlGo on dlPanel is 8.33:1. `TabSlider` set the selection inside `withAnimation`, so the whole screen cross-faded for 0.25 s and an audit that started mid-fade saw the buttons at partial opacity. Now only the capsule animates and the screen swaps at once (`DLChat/Design/Components.swift`, TabSlider). Five audit runs in a row passed afterwards.
+- **Severity:** Medium — Fixed
 
 ## 9. Dead code / duplication / refactor
 

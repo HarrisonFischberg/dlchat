@@ -113,9 +113,9 @@ struct TabSlider: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(labels.indices, id: \.self) { i in
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { selection = i }
-                } label: {
+                // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
+                // (the .animation below); the content swaps at once, like a system tab bar.
+                Button { selection = i } label: {
                     Text(labels[i])
                         .font(.dl(.headline, .bold))
                         .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
@@ -132,6 +132,7 @@ struct TabSlider: View {
                 .accessibilityAddTraits(selection == i ? .isSelected : [])
             }
         }
+        .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
         .padding(4)
         .background(Color.dlPanel, in: Capsule())
         .overlay { if contrast == .increased { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }

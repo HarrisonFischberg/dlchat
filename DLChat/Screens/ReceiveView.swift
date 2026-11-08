@@ -20,22 +20,12 @@ struct ReceiveView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
                 result
-                if !focused {
-                    ButtonPair {
-                        Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
-                    } second: {
-                        Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
-                    }
-                    if nearby.arrived != nil {
-                        Button("Open the message that arrived nearby") { nearby.openArrived() }
-                            .buttonStyle(.dlPrimary).accessibilityIdentifier("open-nearby")
-                    }
-                    Button("Nearby phones") { showNearby() }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("receive-nearby")
-                    Button("Received messages and rooms") { showingHistory = true }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
+                if nearby.arrived != nil, !focused {
+                    Button("Open the message that arrived nearby") { nearby.openArrived() }
+                        .buttonStyle(.dlPrimary).accessibilityIdentifier("open-nearby")
                 }
-                TextField("A word you heard", text: Bindable(decode).typed)
+                // Short placeholder: a one-line field must not clip at the largest text sizes.
+                TextField("Type a word", text: Bindable(decode).typed)
                     .focused($focused).submitLabel(.next)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
@@ -74,6 +64,19 @@ struct ReceiveView: View {
                     .accessibilityElement(children: .contain)
                     Button("Start over") { decode.clear() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
+                }
+                // Typing heard words is the main job here; the other ways a message arrives sit below it.
+                if !focused {
+                    ButtonPair {
+                        Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
+                    } second: {
+                        Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
+                    }
+                    .padding(.top, DLSpace.sm)
+                    Button("Nearby phones") { showNearby() }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("receive-nearby")
+                    Button("Received messages and rooms") { showingHistory = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }
             }
             .padding(DLSpace.md)

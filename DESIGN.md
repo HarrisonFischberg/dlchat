@@ -168,7 +168,7 @@ Continuous rounded rectangles. Panels, buttons and fields use 22pt; word chips u
 - **Focus:** Signal Green 2pt edge. At rest: 1.5pt Haze Blue edge (Edge Rule).
 
 ### Navigation
-- A three-segment slider at the top (Send, Receive, Chat): the selected segment is a Console White capsule with Night Slate text that slides between segments, so green stays reserved for the primary action. The group pill (a capsule, 48pt, person-group icon, no lock) sits at top left and opens group setup as a sheet. No tab bar. Settings puts controls first and keeps the protected / not-protected explanation in a collapsed section.
+- A three-segment slider at the top (Send, Receive, Chat): the selected segment is a Console White capsule with Night Slate text that slides between segments, so green stays reserved for the primary action. The group pill (a capsule, 48pt, person-group icon, no lock) sits at top left and opens group setup as a sheet. No tab bar. Settings puts controls first and keeps the protected / not-protected explanation in a collapsed section. Only the capsule animates when switching; the screen below swaps at once. Receive puts the word field directly under the result; Listen, Scan QR, Nearby and History sit below the word controls and hide while typing.
 
 ### Hold-to-wipe
 A Panel Slate button with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture.
