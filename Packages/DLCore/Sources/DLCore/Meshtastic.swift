@@ -44,6 +44,12 @@ public enum Meshtastic {
         case nodeInfo(num: UInt32, longName: String, shortName: String, isLicensed: Bool)
         case configComplete(id: UInt32)
         case rebooted
+        /// Config.lora, raw (to send back with one field changed) and its region (0 = unset).
+        case loraConfig(raw: Data, region: UInt64)
+        /// Config.position, raw. `sharesLocation` is false only when GPS is off and no fixed position is set.
+        case positionConfig(raw: Data, sharesLocation: Bool)
+        /// A channel, raw. Only the primary (index 0) carries DLChat; `precision` 0 means it never shares a position.
+        case channel(raw: Data, index: UInt64, precision: UInt64)
         case other
     }
 
@@ -66,6 +72,21 @@ public enum Meshtastic {
                 return .nodeInfo(num: UInt32(truncatingIfNeeded: n.varint(1) ?? 0),
                                  longName: user.string(2) ?? "", shortName: user.string(3) ?? "",
                                  isLicensed: (user.varint(6) ?? 0) != 0)
+            case (5, .bytes(let config)):
+                guard let c = Reader.fields(config) else { return nil }
+                if let lora = c.lastBytes(6), let l = Reader.fields(lora) {
+                    return .loraConfig(raw: lora, region: l.lastVarint(7) ?? 0)
+                }
+                if let position = c.lastBytes(2), let pf = Reader.fields(position) {
+                    let gpsOn = (pf.lastVarint(13) ?? 0) == GPSMode.enabled
+                    let fixed = (pf.lastVarint(3) ?? 0) != 0
+                    return .positionConfig(raw: position, sharesLocation: gpsOn || fixed)
+                }
+                return .other
+            case (10, .bytes(let channel)):
+                guard let ch = Reader.fields(channel) else { return nil }
+                let module = ch.lastBytes(2).flatMap(Reader.fields)?.lastBytes(7).flatMap(Reader.fields)
+                return .channel(raw: channel, index: ch.lastVarint(1) ?? 0, precision: module?.lastVarint(1) ?? 0)
             case (7, .varint(let id)):
                 return .configComplete(id: UInt32(truncatingIfNeeded: id))
             case (8, .varint):
@@ -77,11 +98,108 @@ public enum Meshtastic {
         return .other
     }
 
+    // MARK: Radio settings (AdminMessage)
+
+    /// Config.PositionConfig.GpsMode.
+    public enum GPSMode { public static let disabled: UInt64 = 0, enabled: UInt64 = 1, notPresent: UInt64 = 2 }
+
+    /// LoRa regions (Config.LoRaConfig.RegionCode) DLChat can pick from the phone's country. Others are
+    /// left to the Meshtastic app: a wrong region is illegal to transmit on, so DLChat never guesses.
+    public static func region(forCountry country: String) -> (code: UInt64, name: String)? {
+        let eu: Set<String> = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+                               "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB", "CH", "NO", "IS"]
+        switch country.uppercased() {
+        case "US", "CA": return (1, "United States and Canada (915 MHz)")
+        case "AU", "NZ": return (6, "Australia and New Zealand (915 MHz)")
+        case "JP": return (5, "Japan (920 MHz)")
+        case "KR": return (7, "Korea (920 MHz)")
+        case "TW": return (8, "Taiwan (920 MHz)")
+        case "IN": return (10, "India (865 MHz)")
+        case let c where eu.contains(c): return (3, "Europe (868 MHz)")
+        default: return nil
+        }
+    }
+
+    /// AdminMessage { set_config: Config { lora } }: the radio's own LoRa settings with only the region changed.
+    public static func setRegion(_ region: UInt64, currentLoRa raw: Data) -> Data {
+        var lora = Writer(keeping: raw, without: [7])
+        lora.varint(field: 7, region)
+        var config = Writer(); config.bytes(field: 6, lora.data)
+        var admin = Writer(); admin.bytes(field: 34, config.data)
+        return admin.data
+    }
+
+    /// AdminMessage { set_config: Config { position } }: GPS off, no fixed position, no smart broadcasts.
+    /// The zeros are written out on purpose so they replace whatever the radio had.
+    public static func locationOff(currentPosition raw: Data) -> Data {
+        var position = Writer(keeping: raw, without: [2, 3, 13])
+        position.varint(field: 2, 0)
+        position.varint(field: 3, 0)
+        position.varint(field: 13, GPSMode.disabled)
+        var config = Writer(); config.bytes(field: 2, position.data)
+        var admin = Writer(); admin.bytes(field: 34, config.data)
+        return admin.data
+    }
+
+    /// AdminMessage { set_channel }: the channel unchanged except module_settings.position_precision = 0,
+    /// which stops the radio sharing any position on it. Keeps the channel's key, name and role.
+    public static func channelWithoutPosition(currentChannel raw: Data) -> Data? {
+        guard let ch = Reader.fields(raw), let settingsRaw = ch.lastBytes(2), let st = Reader.fields(settingsRaw) else { return nil }
+        let module = st.lastBytes(7)
+        var moduleOut = Writer(keeping: module ?? Data(), without: [1])
+        moduleOut.varint(field: 1, 0)
+        var settings = Writer(keeping: settingsRaw, without: [7])
+        settings.bytes(field: 7, moduleOut.data)
+        var channel = Writer(keeping: raw, without: [2])
+        channel.bytes(field: 2, settings.data)
+        var admin = Writer(); admin.bytes(field: 33, channel.data)
+        return admin.data
+    }
+
+    /// AdminMessage begin_edit_settings / commit_edit_settings: changes in between are saved together,
+    /// with at most one restart.
+    public static let beginEdit: Data = { var w = Writer(); w.varint(field: 64, 1); return w.data }()
+    public static let commitEdit: Data = { var w = Writer(); w.varint(field: 65, 1); return w.data }()
+
+    /// ToRadio { packet: MeshPacket { to: node, decoded: Data { portnum: ADMIN_APP, payload }, id } }:
+    /// a settings change for the radio this phone is connected to.
+    public static func adminPacket(_ admin: Data, to node: UInt32, id: UInt32) -> Data {
+        var inner = Writer()
+        inner.varint(field: 1, adminPort)
+        inner.bytes(field: 2, admin)
+        var packet = Writer()
+        packet.fixed32(field: 2, node)
+        packet.bytes(field: 4, inner.data)
+        packet.fixed32(field: 6, id)
+        var toRadio = Writer()
+        toRadio.bytes(field: 1, packet.data)
+        return toRadio.data
+    }
+
+    static let adminPort: UInt64 = 6
+
     // MARK: Protobuf
 
     public struct Writer {
         public private(set) var data = Data()
         public init() {}
+
+        /// Starts from an existing message, dropping the given fields so they can be written fresh.
+        /// Unknown fields pass through untouched, so settings DLChat does not know survive.
+        public init(keeping raw: Data, without dropped: Set<Int>) {
+            for f in Reader.fields(raw) ?? [] where !dropped.contains(f.number) { field(f) }
+        }
+
+        public mutating func field(_ f: Field) {
+            switch f.value {
+            case .varint(let v): varint(field: f.number, v)
+            case .fixed32(let v): fixed32(field: f.number, v)
+            case .bytes(let v): bytes(field: f.number, v)
+            case .fixed64(let v):
+                raw(UInt64(f.number << 3 | 1))
+                withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) }
+            }
+        }
 
         public mutating func varint(field: Int, _ value: UInt64) {
             raw(UInt64(field << 3 | 0)); raw(value)
@@ -155,4 +273,7 @@ extension Array where Element == Meshtastic.Field {
     public func fixed32(_ n: Int) -> UInt32? { for f in self where f.number == n { if case .fixed32(let v) = f.value { return v } }; return nil }
     public func bytes(_ n: Int) -> Data? { for f in self where f.number == n { if case .bytes(let v) = f.value { return v } }; return nil }
     public func string(_ n: Int) -> String? { bytes(n).map { String(decoding: $0, as: UTF8.self) } }
+    /// Protobuf keeps the last value when a field repeats; settings are read that way.
+    public func lastVarint(_ n: Int) -> UInt64? { for f in reversed() where f.number == n { if case .varint(let v) = f.value { return v } }; return nil }
+    public func lastBytes(_ n: Int) -> Data? { for f in reversed() where f.number == n { if case .bytes(let v) = f.value { return v } }; return nil }
 }

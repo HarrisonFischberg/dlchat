@@ -39,6 +39,7 @@ final class ScreenshotTour: XCTestCase {
         app = open("decode"); shot(app, "receive")
         app = open("scan"); shot(app, "receive-scan")
         app = open("listen"); shot(app, "receive-listen")
+        app = open("meshmap"); shot(app, "mesh-map")
 
         // Chat: the ask-once card, then a sent message.
         app = open("chat"); shot(app, "chat-ask")

@@ -11,6 +11,7 @@ struct ChatView: View {
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingMap = false
 
     private var group: ChatGroup? { groups.activeGroup }
 
@@ -89,10 +90,14 @@ struct ChatView: View {
     private var radioStatus: some View {
         HStack(spacing: DLSpace.xs) {
             Circle().fill(mesh.isReady ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8).dlGlow(mesh.isReady, radius: 6).accessibilityHidden(true)
-            Text((mesh.problem ?? MeshStatus.text(mesh)).uppercased()).dlCaps(.caption).accessibilityLabel(mesh.problem ?? MeshStatus.text(mesh))
+            let radioText = "Radio · " + (mesh.problem ?? MeshStatus.text(mesh))
+            Text(radioText.uppercased()).dlCaps(.caption).accessibilityLabel(radioText)
                 .foregroundStyle(mesh.problem != nil || mesh.licensed ? Color.dlWarn : Color.dlSoft)
             Spacer()
+            Button("Map") { showingMap = true }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                .frame(minWidth: DLSize.control, minHeight: DLSize.control).accessibilityIdentifier("chat-meshmap")
         }
+        .sheet(isPresented: $showingMap) { MeshMapView(mesh: mesh, online: online) { showingMap = false } }
         .padding(.horizontal, DLSpace.md).padding(.top, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("radio-status")
@@ -104,15 +109,16 @@ struct ChatView: View {
     }
 
     private var statusText: String {
-        guard online.isOn else { return "Online chat is off" }
+        // Says which route this is (relays) and whether Tor carries it, so it reads apart from the radio line.
+        guard online.isOn else { return "Relays · Online chat is off" }
         if online.torOn, online.torPort == nil {
-            return online.torFailed ? "Tor could not connect. Nothing is sent." : "Connecting to Tor · \(online.torProgress)%"
+            return online.torFailed ? "Relays · Tor could not connect. Nothing is sent online." : "Relays · connecting to Tor \(online.torProgress)%"
         }
-        let over = online.torOn ? " · Tor" : ""
+        let route = online.torOn ? "via Tor" : "no Tor"
         switch online.connected {
-        case 0: return "No relay yet · messages wait"
-        case 1: return "Online · 1 relay" + over
-        default: return "Online · \(online.connected) relays" + over
+        case 0: return "Relays · none reached yet · messages wait"
+        case 1: return "Relays · 1 reached \(route)"
+        default: return "Relays · \(online.connected) reached \(route)"
         }
     }
 
@@ -174,10 +180,21 @@ struct ChatView: View {
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
-            case "online": if let n = m.relays { parts.append(n == 1 ? "on 1 relay" : "on \(n) relays") } else { parts.append("sending") }
             case "nearby": parts.append("sent nearby")
-            case "radio": parts.append("sent by radio")
-            default: break
+            case let via?:
+                // Name every route that took it: the radio, and relays with or without Tor.
+                let routes = via.split(separator: "+").compactMap { route -> String? in
+                    let relays = m.relays.map { $0 == 1 ? "1 relay" : "\($0) relays" }
+                    switch route {
+                    case "radio": return "by radio"
+                    case "online-tor": return relays.map { "\($0) via Tor" } ?? "sending"
+                    case "online-direct": return relays.map { "\($0), no Tor" } ?? "sending"
+                    case "online": return relays.map { "on \($0)" } ?? "sending"
+                    default: return nil
+                    }
+                }
+                if !routes.isEmpty { parts.append("sent " + routes.joined(separator: " + ")) }
+            case nil: break
             }
         }
         if online.transient.contains(where: { $0.id == m.id }) { parts.append("not saved on either phone") }

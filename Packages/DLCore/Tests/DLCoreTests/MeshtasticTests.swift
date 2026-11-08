@@ -75,4 +75,71 @@ final class MeshtasticTests: XCTestCase {
         guard case .packet(_, 256, let payload)? = Meshtastic.parse(from.data) else { return XCTFail() }
         XCTAssertEqual(Receiver.readNearby(wire: payload, trying: [keys])?.text, "need water at north gate")
     }
+
+    // MARK: Radio settings
+
+    private func fromRadioConfig(_ field: Int, _ sub: Data) -> Data {
+        var config = Meshtastic.Writer(); config.bytes(field: field, sub)
+        var from = Meshtastic.Writer(); from.bytes(field: 5, config.data)
+        return from.data
+    }
+
+    /// The admin payload inside a ToRadio packet built by `adminPacket`.
+    private func admin(_ toRadio: Data) throws -> [Meshtastic.Field] {
+        let packet = try XCTUnwrap(Meshtastic.Reader.fields(toRadio)?.bytes(1).flatMap(Meshtastic.Reader.fields))
+        XCTAssertEqual(packet.fixed32(2), 0xA1, "addressed to the radio itself")
+        let data = try XCTUnwrap(packet.bytes(4).flatMap(Meshtastic.Reader.fields))
+        XCTAssertEqual(data.varint(1), 6, "ADMIN_APP port")
+        return try XCTUnwrap(data.bytes(2).flatMap(Meshtastic.Reader.fields))
+    }
+
+    func testReadsRegionAndKeepsOtherLoRaSettingsWhenSettingIt() throws {
+        // A new radio: use_preset, tx_enabled, hop_limit 3, region unset, plus a field DLChat does not know.
+        var lora = Meshtastic.Writer()
+        lora.varint(field: 1, 1); lora.varint(field: 8, 3); lora.varint(field: 9, 1); lora.varint(field: 999, 42)
+        guard case .loraConfig(let raw, let region) = Meshtastic.parse(fromRadioConfig(6, lora.data)) else { return XCTFail() }
+        XCTAssertEqual(region, 0)
+        let fields = try admin(Meshtastic.adminPacket(Meshtastic.setRegion(1, currentLoRa: raw), to: 0xA1, id: 7))
+        let sent = try XCTUnwrap(fields.bytes(34).flatMap(Meshtastic.Reader.fields)?.bytes(6).flatMap(Meshtastic.Reader.fields))
+        XCTAssertEqual(sent.lastVarint(7), 1, "region US")
+        XCTAssertEqual(sent.lastVarint(9), 1, "still allowed to transmit")
+        XCTAssertEqual(sent.lastVarint(8), 3)
+        XCTAssertEqual(sent.lastVarint(999), 42, "unknown settings pass through")
+    }
+
+    func testLocationOffWritesExplicitZeros() throws {
+        var position = Meshtastic.Writer()
+        position.varint(field: 1, 900); position.varint(field: 2, 1); position.varint(field: 13, Meshtastic.GPSMode.enabled)
+        guard case .positionConfig(let raw, let shares) = Meshtastic.parse(fromRadioConfig(2, position.data)) else { return XCTFail() }
+        XCTAssertTrue(shares)
+        let fields = try admin(Meshtastic.adminPacket(Meshtastic.locationOff(currentPosition: raw), to: 0xA1, id: 7))
+        let sentRaw = try XCTUnwrap(fields.bytes(34).flatMap(Meshtastic.Reader.fields)?.bytes(2))
+        let sent = try XCTUnwrap(Meshtastic.Reader.fields(sentRaw))
+        XCTAssertEqual(sent.lastVarint(13), Meshtastic.GPSMode.disabled)
+        XCTAssertEqual(sent.lastVarint(3), 0)
+        XCTAssertEqual(sent.lastVarint(2), 0)
+        XCTAssertEqual(sent.lastVarint(1), 900, "other position settings kept")
+        guard case .positionConfig(_, let after) = Meshtastic.parse(fromRadioConfig(2, sentRaw)) else { return XCTFail() }
+        XCTAssertFalse(after)
+    }
+
+    func testChannelLosesPositionButKeepsItsKey() throws {
+        var module = Meshtastic.Writer(); module.varint(field: 1, 13)
+        var settings = Meshtastic.Writer(); settings.bytes(field: 2, Data([1])); settings.bytes(field: 7, module.data)
+        var channel = Meshtastic.Writer(); channel.varint(field: 1, 0); channel.bytes(field: 2, settings.data); channel.varint(field: 3, 1)
+        var from = Meshtastic.Writer(); from.bytes(field: 10, channel.data)
+        guard case .channel(let raw, 0, 13) = Meshtastic.parse(from.data) else { return XCTFail() }
+        let fields = try admin(Meshtastic.adminPacket(try XCTUnwrap(Meshtastic.channelWithoutPosition(currentChannel: raw)), to: 0xA1, id: 7))
+        let sent = try XCTUnwrap(fields.bytes(33).flatMap(Meshtastic.Reader.fields))
+        XCTAssertEqual(sent.lastVarint(3), 1, "role kept")
+        let st = try XCTUnwrap(sent.lastBytes(2).flatMap(Meshtastic.Reader.fields))
+        XCTAssertEqual(st.lastBytes(2), Data([1]), "channel key kept")
+        XCTAssertEqual(st.lastBytes(7).flatMap(Meshtastic.Reader.fields)?.lastVarint(1), 0)
+    }
+
+    func testRegionComesOnlyFromKnownCountries() {
+        XCTAssertEqual(Meshtastic.region(forCountry: "US")?.code, 1)
+        XCTAssertEqual(Meshtastic.region(forCountry: "de")?.code, 3)
+        XCTAssertNil(Meshtastic.region(forCountry: "BR"), "unknown: left to the person, never guessed")
+    }
 }

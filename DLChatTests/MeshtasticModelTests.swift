@@ -11,6 +11,13 @@ final class FakeRadio: RadioLink {
     var onFrame: ((Data) -> Void)?
     let node: UInt32
     var licensed = false
+    /// nil: sends no LoRa settings (older tests). 0: a new radio with no region.
+    var region: UInt64?
+    var gpsOn = false
+    var precision: UInt64 = 0
+    /// A radio that takes admin packets but changes nothing.
+    var ignoresAdmin = false
+    private(set) var adminCount = 0
     var air: [FakeRadio] = []
     private(set) var written: [Data] = []
     private(set) var scanning = false
@@ -30,7 +37,34 @@ final class FakeRadio: RadioLink {
             var user = Meshtastic.Writer(); user.bytes(field: 2, Data("Porch radio".utf8)); user.varint(field: 6, licensed ? 1 : 0)
             var info = Meshtastic.Writer(); info.varint(field: 1, UInt64(node)); info.bytes(field: 2, user.data)
             var g = Meshtastic.Writer(); g.bytes(field: 4, info.data); onFrame?(g.data)
+            func config(_ field: Int, _ sub: Meshtastic.Writer) {
+                var c = Meshtastic.Writer(); c.bytes(field: field, sub.data)
+                var f = Meshtastic.Writer(); f.bytes(field: 5, c.data); onFrame?(f.data)
+            }
+            if let region {
+                var lora = Meshtastic.Writer(); lora.varint(field: 1, 1); lora.varint(field: 7, region); lora.varint(field: 9, 1)
+                config(6, lora)
+            }
+            var position = Meshtastic.Writer(); position.varint(field: 1, 900); position.varint(field: 13, gpsOn ? 1 : 0)
+            config(2, position)
+            var module = Meshtastic.Writer(); module.varint(field: 1, precision)
+            var settings = Meshtastic.Writer(); settings.bytes(field: 2, Data([1])); settings.bytes(field: 7, module.data)
+            var channel = Meshtastic.Writer(); channel.varint(field: 1, 0); channel.bytes(field: 2, settings.data); channel.varint(field: 3, 1)
+            var ch = Meshtastic.Writer(); ch.bytes(field: 10, channel.data); onFrame?(ch.data)
             var done = Meshtastic.Writer(); done.varint(field: 7, id); onFrame?(done.data)
+        } else if let packet = fields.bytes(1), let admin = adminPayload(packet) {
+            adminCount += 1
+            guard !ignoresAdmin else { return }
+            if let config = admin.bytes(34).flatMap(Meshtastic.Reader.fields) {
+                if let lora = config.bytes(6).flatMap(Meshtastic.Reader.fields), let r = lora.lastVarint(7) { region = r }
+                if let pos = config.bytes(2).flatMap(Meshtastic.Reader.fields) {
+                    gpsOn = pos.lastVarint(13) == 1 || (pos.lastVarint(3) ?? 0) != 0
+                }
+            }
+            if let channel = admin.bytes(33).flatMap(Meshtastic.Reader.fields),
+               let module = channel.lastBytes(2).flatMap(Meshtastic.Reader.fields)?.lastBytes(7).flatMap(Meshtastic.Reader.fields) {
+                precision = module.lastVarint(1) ?? 0
+            }
         } else if let packet = fields.bytes(1) {
             var p = Meshtastic.Reader.fields(packet) ?? []
             p.insert(Meshtastic.Field(number: 1, value: .fixed32(node)), at: 0)  // the firmware fills in "from"
@@ -49,6 +83,15 @@ final class FakeRadio: RadioLink {
     }
 }
 
+extension FakeRadio {
+    /// The AdminMessage in a packet addressed to this radio, if it is one.
+    func adminPayload(_ packet: Data) -> [Meshtastic.Field]? {
+        guard let p = Meshtastic.Reader.fields(packet), p.fixed32(2) == node,
+              let data = p.bytes(4).flatMap(Meshtastic.Reader.fields), data.varint(1) == 6 else { return nil }
+        return data.bytes(2).flatMap(Meshtastic.Reader.fields)
+    }
+}
+
 @MainActor
 final class MeshtasticModelTests: XCTestCase {
     private var cleanup: [() -> Void] = []
@@ -62,7 +105,8 @@ final class MeshtasticModelTests: XCTestCase {
 
     private struct Phone { let groups: GroupModel; let online: OnlineModel; let mesh: MeshtasticModel; let radio: FakeRadio }
 
-    private func phone(_ phrase: Phrase, node: UInt32, licensed: Bool = false) throws -> Phone {
+    private func phone(_ phrase: Phrase, node: UInt32, licensed: Bool = false, country: String? = "US",
+                       setUp: (FakeRadio) -> Void = { _ in }) throws -> Phone {
         let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-mesh-\(UUID().uuidString)", directoryHint: .isDirectory)
         let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
         cleanup.append { try? vault.wipe() }
@@ -73,7 +117,8 @@ final class MeshtasticModelTests: XCTestCase {
         let online = OnlineModel(groups: groups, defaults: d)
         let radio = FakeRadio(node: node)
         radio.licensed = licensed
-        let mesh = MeshtasticModel(defaults: d) { radio }
+        setUp(radio)
+        let mesh = MeshtasticModel(defaults: d, country: { country }) { radio }
         mesh.onWire = { online.store(wire: $0) }
         return Phone(groups: groups, online: online, mesh: mesh, radio: radio)
     }
@@ -148,6 +193,81 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertTrue(p.mesh.send(w))
         _ = await p.online.send(wire: w, keySet: p.groups.keySets().first { $0.room == "" }!, sentBy: "radio")
         XCTAssertEqual(p.groups.chatMessages(groupID: p.groups.groups[0].id).first?.via, "radio", "not 'waiting for a connection'")
+    }
+
+    func testNewRadioWaitsForTheRegionThenGetsItAfterConfirming() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.region = 0 }
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertTrue(p.mesh.regionUnset)
+        XCTAssertFalse(p.mesh.isReady, "a radio with no region cannot transmit")
+        XCTAssertFalse(p.mesh.send(try wire("hello", p)))
+        XCTAssertEqual(p.radio.region, 0, "nothing changes until the person confirms")
+        XCTAssertEqual(p.mesh.suggestedRegion?.code, 1)
+        p.mesh.setSuggestedRegion()
+        XCTAssertEqual(p.radio.region, 1)
+        XCTAssertFalse(p.mesh.regionUnset)
+        XCTAssertTrue(p.mesh.isReady)
+    }
+
+    func testRegionIsNeverGuessedForAnUnknownCountryOrChanged() throws {
+        let unknown = try phone(try Phrase.generate(words: 10), node: 0xA1, country: "BR") { $0.region = 0 }
+        unknown.mesh.setOn(true); unknown.mesh.choose(unknown.mesh.radios[0])
+        XCTAssertNil(unknown.mesh.suggestedRegion)
+        unknown.mesh.setSuggestedRegion()
+        XCTAssertEqual(unknown.radio.region, 0)
+        // A radio that already has a region keeps it.
+        let set = try phone(try Phrase.generate(words: 10), node: 0xB2) { $0.region = 3 }
+        set.mesh.setOn(true); set.mesh.choose(set.mesh.radios[0])
+        XCTAssertFalse(set.mesh.regionUnset)
+        set.mesh.setSuggestedRegion()
+        XCTAssertEqual(set.radio.region, 3)
+    }
+
+    func testLocationSharingIsTurnedOffOnPairing() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.gpsOn = true; $0.precision = 13 }
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertFalse(p.radio.gpsOn)
+        XCTAssertEqual(p.radio.precision, 0)
+        XCTAssertEqual(p.mesh.locationNote, "Location sharing turned off on this radio.")
+        XCTAssertTrue(p.mesh.isReady)
+    }
+
+    func testRadioThatKeepsSharingIsReportedNotRetriedForever() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.gpsOn = true; $0.ignoresAdmin = true }
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertEqual(p.radio.adminCount, 3, "one batch: begin, position, commit")
+        XCTAssertTrue(p.mesh.locationNote?.contains("could not turn off") ?? false)
+    }
+
+    func testNoSettingsChangeForARadioAlreadyPrivate() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.region = 1 }
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertEqual(p.radio.adminCount, 0)
+        XCTAssertNil(p.mesh.locationNote)
+    }
+
+    func testCollectsOtherRadiosItHearsForTheMeshMap() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1)
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertTrue(p.mesh.nodes.isEmpty, "its own node is not listed")
+        // Another radio broadcasts where it is (POSITION_APP), then its names (NODEINFO_APP).
+        func heard(from: UInt32, port: Int, _ payload: Data) {
+            var data = Meshtastic.Writer(); data.varint(field: 1, UInt64(port)); data.bytes(field: 2, payload)
+            var packet = Meshtastic.Writer(); packet.fixed32(field: 1, from); packet.bytes(field: 4, data.data)
+            var out = Meshtastic.Writer(); out.bytes(field: 2, packet.data)
+            p.radio.onFrame?(out.data)
+        }
+        var position = Meshtastic.Writer()
+        position.fixed32(field: 1, UInt32(bitPattern: Int32(377_749_000))); position.fixed32(field: 2, UInt32(bitPattern: Int32(-1_224_194_000)))
+        heard(from: 0xC3, port: Meshtastic.positionPort, position.data)
+        var user = Meshtastic.Writer(); user.bytes(field: 2, Data("Hilltop".utf8))
+        heard(from: 0xC3, port: Meshtastic.nodeInfoPort, user.data)
+        let node = try XCTUnwrap(p.mesh.nodes[0xC3])
+        XCTAssertEqual(node.displayName, "Hilltop")
+        XCTAssertEqual(node.latitude!, 37.7749, accuracy: 1e-6)
+        XCTAssertNotNil(node.lastHeard)
+        p.mesh.wipe()
+        XCTAssertTrue(p.mesh.nodes.isEmpty, "wipe forgets them")
     }
 
     func testWipeForgetsTheRadio() throws {

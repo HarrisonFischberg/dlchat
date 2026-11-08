@@ -64,6 +64,16 @@ final class RelayPool {
         return URLSession(configuration: config)
     }
 
+    /// One GET of a public file (the Mesh Map's worldwide list), through Tor's proxy when a port is given.
+    /// Lives here because this file is the app's only network code (HygieneTests). Nil on any failure.
+    static func download(_ url: URL, socksPort: UInt16?, isolation: String, maxBytes: Int) async -> Data? {
+        let session = socksPort == nil ? URLSession(configuration: .ephemeral) : session(socksPort: socksPort, isolation: isolation)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200, data.count <= maxBytes else { return nil }
+        return data
+    }
+
     /// Replaces the one subscription on every relay.
     func subscribe(_ filter: [String: Any]) {
         self.filter = filter

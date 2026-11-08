@@ -231,7 +231,7 @@ struct RootView: View {
             case .tones: showTones()
             case .create: creating = true
             case .groups: picking = true
-            case .practice, .radio, .settings: settings = true
+            case .practice, .radio, .settings, .meshmap: settings = true
             case .notice: afterRadioNotice(showTones)
             case .chat: mode = 2
             case .safety: safety = true

@@ -259,12 +259,19 @@ final class OnlineModel {
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
         if !message.readOnce {
             if keep {
-                groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : (sentBy ?? "queued"), relays: accepted)
+                groups.recordSent(message, from: keySet, via: route(sentBy: sentBy, relays: accepted) ?? "queued", relays: accepted)
             } else {
-                showUnkept(message, keySet, via: accepted > 0 ? "online" : sentBy, relays: accepted > 0 ? accepted : nil)
+                showUnkept(message, keySet, via: route(sentBy: sentBy, relays: accepted), relays: accepted > 0 ? accepted : nil)
             }
         }
         return accepted
+    }
+
+    /// Every route that took a message, joined by "+": "radio", and "online-tor" or "online-direct" for
+    /// relays (whether Tor carried it). Chat shows each one. ("online" alone is an older or in-flight record.)
+    private func route(sentBy: String?, relays: Int) -> String? {
+        let parts = [sentBy, relays > 0 ? (torOn ? "online-tor" : "online-direct") : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "+")
     }
 
     /// Retention off: a sent message is shown for this session only. One that nothing took is stored
@@ -294,9 +301,9 @@ final class OnlineModel {
                 // A new seal means a new identity: drop the queued copy and keep the sent one.
                 groups.deleteMessage(stored)
                 if groups.retention == .off {
-                    showUnkept(message, keySet, via: "online", relays: accepted)
+                    showUnkept(message, keySet, via: route(sentBy: nil, relays: accepted), relays: accepted)
                 } else {
-                    groups.recordSent(message, from: keySet, via: "online", relays: accepted)
+                    groups.recordSent(message, from: keySet, via: route(sentBy: nil, relays: accepted) ?? "queued", relays: accepted)
                 }
             }
         }
