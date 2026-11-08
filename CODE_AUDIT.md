@@ -8,12 +8,12 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 2. **[Critical] Tor control-socket write can kill the app with SIGPIPE** — §5.2 — `Packages/TorKit/Sources/TorKit/Tor.swift:101` — Fixed
 3. **[High] Overlapping queue flushes send the same message several times** — §5.3 — `DLChat/Online/OnlineModel.swift:72-75, 202-217` — Fixed
 4. **[High] Chat re-reads and decrypts the whole store on every keystroke** — §7.1 — `DLChat/Screens/ChatView.swift:16-21` — Fixed
-5. **[High] Deleted or expired messages come back from relays after a relaunch** — §5.4 — `DLChat/Online/OnlineModel.swift:164-166, 221-227`
-6. **[High] With retention "Don't keep", Chat drops sent and queued messages** — §5.5 — `DLChat/Vault/GroupBook.swift:164`
+5. **[High] Deleted or expired messages come back from relays after a relaunch** — §5.4 — `DLChat/Online/OnlineModel.swift:164-166, 221-227` — Fixed
+6. **[High] With retention "Don't keep", Chat drops sent and queued messages** — §5.5 — `DLChat/Vault/GroupBook.swift:164` — Fixed
 7. **[High] Panic-wipe sequence written twice in RootView** — §9.1 — `DLChat/Screens/RootView.swift:45-54, 59-69` — Fixed
-8. **[High] Nearby callbacks after a wipe can write the relay store again** — §5.6 — `DLChat/NearbyLink/NearbyModel.swift:90-119`
+8. **[High] Nearby callbacks after a wipe can write the relay store again** — §5.6 — `DLChat/NearbyLink/NearbyModel.swift:90-119` — Fixed
 9. **[High] Settings buries every control under two long lists** — §8.1 — `DLChat/Screens/SettingsView.swift:30-33` — Fixed
-10. **[High] Swift 6 errors in waiting** — §3.1–§3.3 — `Hygiene.swift:7-41`, `PracticeModel.swift:13, 38` — Fixed (§3.2, §3.3)
+10. **[High] Swift 6 errors in waiting** — §3.1–§3.3 — `Hygiene.swift:7-41`, `PracticeModel.swift:13, 38` — Fixed
 
 ## 2. Quick wins
 
@@ -29,7 +29,7 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **What:** Unused `RecordResult` and an unused `assumeIsolated` result.
 - **Why:** Warning noise hides real warnings.
 - **Action:** `_ =` or `@discardableResult`.
-- **Severity:** Low — Fixed (OnlineModel)
+- **Severity:** Low — Fixed
 
 ### 2.3 Orphaned and stale doc comments
 - **Location:** `DLChat/Screens/RootView.swift:91` (belongs to `closeAll`), `DLChat/Design/Components.swift:80` (ModeSwitch is no longer Send/Receive), `DLChat/Online/OnlineModel.swift:179-184` (split by `@discardableResult`), `DLChat/Online/RelayPool.swift:202` (lists CLOSED, which has its own case)
@@ -73,7 +73,7 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **What:** Swift 6 error on `[AnyHashable: Any]`; returns `.newData` while the fetch is an unawaited Task.
 - **Why:** iOS may suspend before the fetch finishes. Dormant while `CloudCarrier.isConfigured == false`.
 - **Action:** `@MainActor` delegate; an awaitable fetch whose result decides `.newData`/`.noData`.
-- **Severity:** High (dormant)
+- **Severity:** High (dormant) — Fixed (completion-handler variant waits for the fetch)
 
 ### 3.2 Global mutable `Hygiene.lastCopied`
 - **Location:** `DLChat/Shared/Hygiene.swift:7-28`
@@ -196,21 +196,21 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **What:** Subscriptions reach back 3 days before the last sync; relays keep events 14 days; `seen` is memory-only.
 - **Why:** After a relaunch, a message deleted in History or purged by retention is stored again as new. Read-once messages reappear too.
 - **Action:** Persist deleted/purged/read-once identities until `Online.lifetime`, and skip them on receive.
-- **Severity:** High
+- **Severity:** High — Fixed (identity hashes kept 17 days in the sealed store)
 
 ### 5.5 Retention "Don't keep" breaks Chat sending
 - **Location:** `DLChat/Vault/GroupBook.swift:164`, `DLChat/Online/OnlineModel.swift:191, 205`
 - **What:** `recordSent` returns early, so sent messages never show and offline messages are never queued.
 - **Why:** Silent loss of offline sends.
 - **Action:** Keep the outgoing queue outside retention, or warn in Chat.
-- **Severity:** High
+- **Severity:** High — Fixed (queued kept until sent; sent shown for the session only)
 
 ### 5.6 Late Nearby callbacks after stop or wipe
 - **Location:** `DLChat/NearbyLink/NearbyModel.swift:90-119`, `DLChat/NearbyLink/NearbyLink.swift:59-62, 75-78`
 - **What:** Queued main-queue blocks still reach `receive(_:)` after `stopLink()`.
 - **Why:** The relay store is rebuilt right after a panic wipe.
 - **Action:** Clear the link's closures in `stop()` or check the sender's identity.
-- **Severity:** High
+- **Severity:** High — Fixed
 
 ### 5.7 "Sending" forever if the app is suspended mid-publish
 - **Location:** `DLChat/Online/OnlineModel.swift:191, 195-197`
@@ -390,7 +390,7 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **Location:** `DLChat/Screens/ReceiveView.swift:22-63`
 - **What:** Six equal secondary buttons, with the word field (the main action) in the middle.
 - **Why:** Under stress, the person must hunt for where to type.
-- **Action:** Field and its helpers directly under the result and Listen/Scan; Nearby and History below. Tried and reverted: every reordered layout failed the system accessibility audit (contrast flagged on the green buttons, and text clipping on the word field once it is on screen at the largest text sizes). Needs a manual look at the field at accessibility text sizes first.
+- **Action:** Field and its helpers directly under the result and Listen/Scan; Nearby and History below. Tried and reverted. The word field clipped at the largest text sizes once it was on screen (real). The contrast failures seen at the same time later also hit the original layout, so they were most likely the intermittent audit in §8.6, not the reorder. Retry with a fix for the clipping.
 - **Severity:** Medium
 
 ### 8.3 Chat status line
@@ -413,6 +413,13 @@ Scope: `DLChat/` (app), `Packages/DLCore/Sources`, `Packages/TorKit/Sources`; 11
 - **Why:** The design source of truth disagrees with the app.
 - **Action:** Update the two sections.
 - **Severity:** Low — Fixed
+
+### 8.6 Accessibility audit's contrast check is intermittent on the green buttons
+- **Location:** `DLChatUITests/UXBaselineUITests.swift:100-127`, `DLChat/Screens/ReceiveView.swift` (Listen, Scan QR, Nearby phones)
+- **What:** `performAccessibilityAudit` reports "Contrast failed" on dlGo-on-dlPanel buttons in some runs and not others, with identical code (4 failures in about 12 runs on 2026-11-07).
+- **Why:** A flaky gate either blocks good changes or gets ignored.
+- **Action:** Measure the real ratio of dlGo on dlPanel; if it clears 4.5:1, find out what the audit samples (animation still running after the tab switch is the likely cause) and wait for the UI to settle before auditing. Do not exempt contrast.
+- **Severity:** Medium
 
 ## 9. Dead code / duplication / refactor
 

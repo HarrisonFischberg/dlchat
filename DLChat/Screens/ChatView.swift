@@ -14,12 +14,12 @@ struct ChatView: View {
 
     private var group: ChatGroup? { groups.activeGroup }
 
-    private struct ReloadKey: Equatable { let group: UUID?, version: Int, transient: Int }
+    private struct ReloadKey: Equatable { let group: UUID?, version: Int, transient: Int, unkept: Int }
 
     private func reload() {
         guard let group else { messages = []; return }
         let stored = groups.chatMessages(groupID: group.id)
-        messages = (stored + online.transient.filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
+        messages = (stored + (online.transient + online.unkept).filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
     }
 
     var body: some View {
@@ -37,7 +37,7 @@ struct ChatView: View {
                 ChatComposer(compose: compose, onSend: send)
             }
         }
-        .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count), initial: true) { reload() }
+        .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count, unkept: online.unkept.count), initial: true) { reload() }
     }
 
     // MARK: Ask once
@@ -170,6 +170,7 @@ struct ChatView: View {
             }
         }
         if online.transient.contains(where: { $0.id == m.id }) { parts.append("not saved on either phone") }
+        if online.unkept.contains(where: { $0.id == m.id }) { parts.append("not kept on this phone") }
         return parts.joined(separator: " · ")
     }
 

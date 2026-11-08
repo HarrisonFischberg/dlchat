@@ -152,6 +152,15 @@ final class GroupModel {
         return (try? book.record(message, group: group, room: keySet.room)) ?? .new
     }
 
+    /// Deleted, purged or already read once: a relay's copy is not shown again.
+    func isForgotten(_ message: ReadMessage, from keySet: KeySet) -> Bool {
+        (try? book.isForgotten(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))) ?? false
+    }
+
+    func forget(_ message: ReadMessage, from keySet: KeySet) {
+        try? book.forget(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))
+    }
+
     func relayStore() -> RelayStore { (try? book.relayStore()) ?? RelayStore() }
 
     func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }

@@ -34,11 +34,17 @@ enum Hygiene {
 }
 
 final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
-    /// iCloud push (a CloudKit subscription fired): fetch the mailboxes. The notification itself carries no text.
-    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
-        await MainActor.run { NotificationCenter.default.post(name: OnlineModel.pushArrived, object: nil) }
-        return .newData
+    /// Set by OnlineModel: fetches the iCloud mailboxes and says whether anything new arrived.
+    @MainActor static var onPush: (() async -> Bool)?
+
+    /// iCloud push (a CloudKit subscription fired): fetch the mailboxes before answering, so iOS does
+    /// not suspend the app mid-fetch. The notification itself carries no text, so userInfo is not read.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        Task { @MainActor in completionHandler(await Self.handlePush() ? .newData : .noData) }
     }
+
+    @MainActor private static func handlePush() async -> Bool { await onPush?() ?? false }
 
     func application(_ application: UIApplication, shouldAllowExtensionPointIdentifier extensionPointIdentifier: UIApplication.ExtensionPointIdentifier) -> Bool {
         Hygiene.allowsExtensionPoint(extensionPointIdentifier)

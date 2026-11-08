@@ -53,21 +53,25 @@ final class CloudCarrier {
 
     // MARK: Receive
 
-    /// Fetches events for these mailboxes posted since the last look.
-    func fetch(mailboxes: [String]) async {
-        guard available, !mailboxes.isEmpty else { return }
+    /// Fetches events for these mailboxes posted since the last look. Returns how many were read.
+    @discardableResult
+    func fetch(mailboxes: [String]) async -> Int {
+        guard available, !mailboxes.isEmpty else { return 0 }
         let since = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
         let predicate = NSPredicate(format: "mailbox IN %@ AND creationDate > %@", mailboxes, since.addingTimeInterval(-600) as NSDate)
         let query = CKQuery(recordType: Self.recordType, predicate: predicate)
         let started = Date()
-        guard let (results, _) = try? await database.records(matching: query, resultsLimit: 200) else { return }
+        guard let (results, _) = try? await database.records(matching: query, resultsLimit: 200) else { return 0 }
+        var count = 0
         for case (_, .success(let record)) in results {
             guard let data = record["event"] as? Data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let event = Online.Event(json: json) else { continue }
             onEvent?(event)
+            count += 1
         }
         defaults.set(started, forKey: Self.syncKey)
+        return count
     }
 
     /// One subscription for every watched mailbox; replaced as the days roll over. The notification

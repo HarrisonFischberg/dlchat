@@ -161,7 +161,8 @@ final class GroupBook {
     func recordSent(_ message: ReadMessage, group: ChatGroup, room: String, via: String, relays: Int?, now: Date = Date()) throws {
         var file = try loadStore()
         file.purge(now: now)
-        guard file.retention != .off else { return }
+        // With retention off a sent message is not kept, except one still waiting to go out: dropping it would lose it.
+        guard file.retention != .off || via == "queued" else { return }
         let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
         if let i = file.messages.firstIndex(where: { $0.id == id }) {
             file.messages[i].outgoing = true
@@ -183,11 +184,26 @@ final class GroupBook {
             .sorted { $0.recordedAt > $1.recordedAt }
     }
 
-    func deleteMessage(id: String) throws {
+    func deleteMessage(id: String, now: Date = Date()) throws {
         var file = try loadStore()
         let before = file.messages.count
         file.messages.removeAll { $0.id == id }
-        if file.messages.count != before { try saveStore(file) }
+        guard file.messages.count != before else { return }
+        file.forgotten[id] = now.addingTimeInterval(StoreFile.forgetFor)
+        try saveStore(file)
+    }
+
+    /// A message deleted, purged or read once: relays still hold a sealed copy for up to
+    /// `Online.lifetime`, and it must not come back as new after a relaunch.
+    func isForgotten(id: String, now: Date = Date()) throws -> Bool {
+        guard let until = try loadStore().forgotten[id] else { return false }
+        return until > now
+    }
+
+    func forget(id: String, now: Date = Date()) throws {
+        var file = try loadStore()
+        file.forgotten[id] = now.addingTimeInterval(StoreFile.forgetFor)
+        try saveStore(file)
     }
 
     /// Removes messages older than the retention period. Returns how many went.
@@ -263,11 +279,19 @@ final class GroupBook {
         var retention = Retention.standard
         var relay = RelayStore()
         var activeGroupID: UUID?
+        /// Identities (hashes, no text) of messages that must not be stored again, until the date.
+        var forgotten: [String: Date] = [:]
+
+        /// Relays keep events `Online.lifetime`; subscriptions reach 3 days further back than the last look.
+        static let forgetFor = Online.lifetime + 3 * 86_400
 
         init() {}
 
         mutating func purge(now: Date) {
+            forgotten = forgotten.filter { $0.value > now }
             guard let keep = retention.seconds else { return }
+            let expired = messages.filter { now.timeIntervalSince($0.recordedAt) >= keep }
+            for m in expired { forgotten[m.id] = now.addingTimeInterval(Self.forgetFor) }
             messages.removeAll { now.timeIntervalSince($0.recordedAt) >= keep }
         }
 
@@ -280,6 +304,7 @@ final class GroupBook {
             retention = try c.decodeIfPresent(Retention.self, forKey: .retention) ?? .standard
             relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
             activeGroupID = try c.decodeIfPresent(UUID.self, forKey: .activeGroupID)
+            forgotten = try c.decodeIfPresent([String: Date].self, forKey: .forgotten) ?? [:]
         }
     }
 

@@ -97,6 +97,61 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertEqual(b.online.connected, 0)
     }
 
+    private func wire(_ text: String, from p: Phone, readOnce: Bool = false) -> Data {
+        p.compose.text = text
+        p.compose.readOnce = readOnce
+        return p.compose.prepareNearby()!
+    }
+
+    /// CODE_AUDIT §5.4: relays keep sealed copies for days; a deleted message must not come back.
+    func testDeletedMessageIsNotStoredAgainFromARelay() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let sealed = wire("delete me", from: a)
+        let groupID = b.groups.groups[0].id
+        XCTAssertTrue(b.online.store(wire: sealed))
+        let stored = try XCTUnwrap(b.groups.chatMessages(groupID: groupID).first)
+        b.groups.deleteMessage(stored)
+        XCTAssertTrue(b.online.store(wire: sealed), "it still opens")
+        XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty, "but is not stored again")
+        // After a relaunch (a new OnlineModel, empty seen set) it stays gone.
+        let relaunched = OnlineModel(groups: b.groups, defaults: UserDefaults(suiteName: "dlchat.online.tests.\(UUID().uuidString)")!)
+        _ = relaunched.store(wire: sealed)
+        XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty)
+    }
+
+    func testReadOnceIsNotShownAgainAfterARelaunch() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let sealed = wire("read me once", from: a, readOnce: true)
+        XCTAssertTrue(b.online.store(wire: sealed))
+        XCTAssertEqual(b.online.transient.count, 1)
+        let relaunched = OnlineModel(groups: b.groups, defaults: UserDefaults(suiteName: "dlchat.online.tests.\(UUID().uuidString)")!)
+        _ = relaunched.store(wire: sealed)
+        XCTAssertTrue(relaunched.transient.isEmpty)
+    }
+
+    /// CODE_AUDIT §5.5: with retention "Don't keep", a message nothing took is still queued, and a
+    /// sent one shows for the session without being stored.
+    func testRetentionOffQueuesUnsentAndShowsSentForTheSession() async throws {
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: URL(string: "ws://127.0.0.1:1")!)
+        a.groups.setRetention(.off)
+        let groupID = a.groups.groups[0].id
+        a.online.setEnabled(true); a.online.setActive(true)
+        let accepted = await send("still goes out", from: a)
+        XCTAssertEqual(accepted, 0)
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).map(\.via), ["queued"])
+
+        a.online.setEnabled(false)
+        let keySet = a.groups.keySets().first { $0.room == "" }!
+        await a.online.send(wire: wire("by radio", from: a), keySet: keySet, sentBy: "radio")
+        XCTAssertEqual(a.online.unkept.map(\.text), ["by radio"])
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).count, 1, "the radio message is not stored")
+    }
+
     func testRelayListKeepsOnlyWebSocketURLs() throws {
         let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
         p.online.setRelays(["wss://relay.example", " wss://relay.example ", "https://not-a-relay", "nonsense", "ws://10.0.0.2:7777"])

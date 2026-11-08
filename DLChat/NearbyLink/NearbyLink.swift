@@ -44,6 +44,11 @@ final class NearbyLink: NSObject {
     }
 
     func stop() {
+        // Blocks already queued on main read these when they run: cleared, they deliver nothing,
+        // so a frame that lands during a wipe cannot write the relay store back.
+        onWire = nil
+        onPeers = nil
+        outgoing = nil
         advertiser.stopAdvertisingPeer()
         browser.stopBrowsingForPeers()
         session.disconnect()

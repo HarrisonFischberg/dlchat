@@ -12,6 +12,7 @@ Checked against the built app in T026 (2026-11-04), by reading code. Nothing is 
 | Received messages, frames, send times, pressure mark | History, replay detection | Decode screen | Sealed store | Retention setting (default 7 days; off keeps none) | Retention purge, delete one message (History), remove group, wipe |
 | Drafts, per group | Never lose input | Compose | Sealed store | Until sent or cleared | Clear, remove group, wipe |
 | Retention setting | Purge schedule | Settings, History | Sealed store | Until changed | Wipe |
+| Forgotten-message identities: SHA-256 hashes of deleted, retention-purged or read-once messages (no text, no sender) | Stop a relay's still-held sealed copy coming back as new after a relaunch | Deleting a message, the retention purge, opening a read-once message | Sealed store | 17 days (relay lifetime of 14 days plus the 3-day look-back), then dropped on the next purge. Kept even with retention off | Expiry, wipe |
 | Relay frames (opaque) | Forward for nearby phones | Nearby, opt-in | Sealed store; forwarded to nearby phones | 24 hours, at most 4 hops | Expiry, wipe |
 | App PIN and duress PIN (salted hashes) | Lock | Safety sheet | Keychain, this device only | Until changed | Remove PIN, wipe |
 | Wrong-PIN record: tries, last-try time, wait length, uptime | Delay guessing | Lock screen | Keychain, this device only | Until a correct PIN or wipe | Correct PIN, wipe |

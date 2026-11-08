@@ -23,6 +23,8 @@ final class OnlineModel {
     private(set) var cloudOn: Bool
     /// Read-once messages: shown in the chat while the app runs, never stored.
     private(set) var transient: [StoredMessage] = []
+    /// Retention "Don't keep": messages this phone sent, shown for this session only.
+    private(set) var unkept: [StoredMessage] = []
     /// Relay traffic through Tor (owner decision 2026-11-07): on by default, can be turned off in Settings.
     private(set) var torOn: Bool
     /// Tor's bootstrap percentage while it connects; its proxy port once ready.
@@ -34,7 +36,6 @@ final class OnlineModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let pool: RelayPool
     @ObservationIgnored private let cloud: CloudCarrier
-    @ObservationIgnored private var pushObserver: NSObjectProtocol?
     @ObservationIgnored private var active = false
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var torStarting = false
@@ -47,7 +48,6 @@ final class OnlineModel {
     static let torDirectory = URL.applicationSupportDirectory.appending(path: "tor", directoryHint: .isDirectory)
 
     static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud", torKey = "online.tor"
-    static let pushArrived = Notification.Name("DLChatPushArrived")
 
     init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil, torStart: TorStart? = nil) {
         self.groups = groups
@@ -70,9 +70,7 @@ final class OnlineModel {
         cloud = CloudCarrier(defaults: defaults)
         pool.onEvent = { [weak self] in self?.receive($0) }
         cloud.onEvent = { [weak self] in self?.receive($0) }
-        pushObserver = NotificationCenter.default.addObserver(forName: Self.pushArrived, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fetchCloud() }
-        }
+        HygieneAppDelegate.onPush = { [weak self] in await self?.fetchCloud() ?? false }
         pool.authEvents = { [weak self] challenge, url in
             guard let self else { return [] }
             return (try? Online.authEvents(challenge: challenge, relay: url, keys: self.masterKeys)) ?? []
@@ -160,10 +158,11 @@ final class OnlineModel {
         masterKeys.flatMap { Online.mailboxes(for: $0, now: Date()) }
     }
 
-    private func fetchCloud() {
-        guard isOn, cloudOn else { return }
-        let mailboxes = watchedMailboxes
-        Task { await cloud.start(); await cloud.fetch(mailboxes: mailboxes) }
+    /// True when the fetch brought anything in.
+    private func fetchCloud() async -> Bool {
+        guard isOn, cloudOn else { return false }
+        await cloud.start()
+        return await cloud.fetch(mailboxes: watchedMailboxes) > 0
     }
 
     /// Foreground or not: sockets only run while the app is active.
@@ -205,19 +204,38 @@ final class OnlineModel {
     @discardableResult
     func send(wire: Data, keySet: KeySet, sentBy: String? = nil) async -> Int {
         guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
+        let keep = groups.retention != .off
         if message.readOnce {
             transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
                                            timesHeard: 1, outgoing: true, via: "online"))
-        } else {
+        } else if keep {
             groups.recordSent(message, from: keySet, via: isOn ? "online" : (sentBy ?? "queued"), relays: nil)
         }
-        guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else { return 0 }
+        guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else {
+            if !keep, !message.readOnce { showUnkept(message, keySet, via: sentBy, relays: nil) }
+            return 0
+        }
         seen.insert(event.id)
         var accepted = await pool.publish(event)
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
-        if !message.readOnce { groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : (sentBy ?? "queued"), relays: accepted) }
+        if !message.readOnce {
+            if keep {
+                groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : (sentBy ?? "queued"), relays: accepted)
+            } else {
+                showUnkept(message, keySet, via: accepted > 0 ? "online" : sentBy, relays: accepted > 0 ? accepted : nil)
+            }
+        }
         return accepted
+    }
+
+    /// Retention off: a sent message is shown for this session only. One that nothing took is stored
+    /// as queued all the same, so it still goes out when a relay is reachable.
+    private func showUnkept(_ message: ReadMessage, _ keySet: KeySet, via: String?, relays: Int?) {
+        guard let via else { groups.recordSent(message, from: keySet, via: "queued", relays: nil); return }
+        unkept.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                    sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
+                                    timesHeard: 1, outgoing: true, via: via, relays: relays))
     }
 
     /// Re-sends messages that were waiting for a connection, newly sealed. One flush at a time: each
@@ -237,7 +255,11 @@ final class OnlineModel {
                 guard accepted > 0, let message = Receiver.readNearby(wire: NearbyWire.wire(frame: frame, ttl: 0), trying: [keySet.keys]) else { continue }
                 // A new seal means a new identity: drop the queued copy and keep the sent one.
                 groups.deleteMessage(stored)
-                groups.recordSent(message, from: keySet, via: "online", relays: accepted)
+                if groups.retention == .off {
+                    showUnkept(message, keySet, via: "online", relays: accepted)
+                } else {
+                    groups.recordSent(message, from: keySet, via: "online", relays: accepted)
+                }
             }
         }
     }
@@ -259,7 +281,10 @@ final class OnlineModel {
         let keySets = groups.keySets()
         guard let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
         let keySet = keySets[message.keysIndex]
+        // Deleted, purged or already read once here: a relay's copy is not shown again.
+        guard !groups.isForgotten(message, from: keySet) else { return true }
         if message.readOnce {
+            groups.forget(message, from: keySet)
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
         } else {
@@ -288,6 +313,7 @@ final class OnlineModel {
         enabled = nil
         relays = Self.defaultRelays
         transient = []
+        unkept = []
         seen = []
         connected = 0
     }

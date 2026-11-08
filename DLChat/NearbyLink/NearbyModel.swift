@@ -105,7 +105,7 @@ final class NearbyModel {
     private func startLink() {
         guard link == nil else { return }
         let new = NearbyLink()
-        new.onWire = { [weak self] wire in MainActor.assumeIsolated { self?.receive(wire) } }
+        new.onWire = { [weak self] wire in MainActor.assumeIsolated { _ = self?.receive(wire) } }
         new.onPeers = { [weak self] count in MainActor.assumeIsolated { self?.peers = count } }
         new.outgoing = { [weak self] in MainActor.assumeIsolated { self?.groups.relayStore().outgoing() ?? [] } }
         link = new
