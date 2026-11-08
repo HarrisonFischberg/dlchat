@@ -148,13 +148,13 @@ struct ChatView: View {
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append("waiting for a connection")
-            case "online": if let n = m.relays { parts.append(n == 1 ? "1 server took it" : "\(n) servers took it") } else { parts.append("sending") }
+            case "online": if let n = m.relays { parts.append(n == 1 ? "on 1 relay" : "on \(n) relays") } else { parts.append("sending") }
             case "nearby": parts.append("sent nearby")
             case "radio": parts.append("sent by radio")
             default: break
             }
         }
-        if online.transient.contains(where: { $0.id == m.id }) { parts.append("read once, not kept") }
+        if online.transient.contains(where: { $0.id == m.id }) { parts.append("not saved on either phone") }
         return parts.joined(separator: " · ")
     }
 
