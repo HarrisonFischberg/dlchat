@@ -9,6 +9,8 @@ final class RelayPool {
     var onEvent: ((Online.Event) -> Void)?
     /// Called when the number of connected relays changes.
     var onConnected: ((Int) -> Void)?
+    /// NIP-42: sign-in events for a relay's challenge (one per mailbox we read).
+    var authEvents: ((String, URL) -> [Online.Event])?
 
     private var relays: [String: RelayConnection] = [:]
     private var filter: [String: Any]?
@@ -22,6 +24,7 @@ final class RelayPool {
             let relay = RelayConnection(url: url)
             relay.onEvent = { [weak self] in self?.onEvent?($0) }
             relay.onOpenChange = { [weak self] in self.map { $0.onConnected?($0.connectedCount) } }
+            relay.authEvents = { [weak self] challenge, url in self?.authEvents?(challenge, url) ?? [] }
             relay.filter = filter
             relays[url.absoluteString] = relay
             relay.open()
@@ -56,6 +59,9 @@ final class RelayConnection {
     var filter: [String: Any]?
     var onEvent: ((Online.Event) -> Void)?
     var onOpenChange: (() -> Void)?
+    var authEvents: ((String, URL) -> [Online.Event])?
+    private var challenge: String?
+    private var authed = false
     private(set) var isOpen = false { didSet { if isOpen != oldValue { onOpenChange?() } } }
 
     private var task: URLSessionWebSocketTask?
@@ -98,6 +104,9 @@ final class RelayConnection {
     }
 
     func publish(_ event: Online.Event, timeout: Duration) async -> Bool {
+        // Wait (up to half the time) for the socket to be really up, so the event is not lost in a handshake.
+        let deadline = ContinuousClock.now + timeout / 2
+        while !isOpen, task != nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(100)) }
         guard task != nil else { return false }
         send(["EVENT", event.json])
         let id = event.id
@@ -140,12 +149,37 @@ final class RelayConnection {
         guard let data = text.data(using: .utf8),
               let array = try? JSONSerialization.jsonObject(with: data) as? [Any],
               let type = array.first as? String else { return }
+        #if DEBUG
+        if type != "EVENT", ProcessInfo.processInfo.environment["DLCHAT_RELAY_TRACE"] == "1" { print("TRACE \(url.absoluteString) \(text.prefix(200))") }
+        #endif
         switch type {
         case "EVENT":
             if array.count >= 3, let json = array[2] as? [String: Any], let event = Online.Event(json: json) { onEvent?(event) }
         case "OK":
-            if array.count >= 3, let id = array[1] as? String { finish(id, array[2] as? Bool ?? false) }
+            if array.count >= 3, let id = array[1] as? String {
+                let ok = array[2] as? Bool ?? false
+                #if DEBUG
+                if !ok { print("RELAY \(url.absoluteString) refused: \(array.count > 3 ? array[3] : "")") }
+                #endif
+                finish(id, ok)
+            }
+        case "AUTH":
+            // Remember the challenge; answer it only if the relay asks us to sign in.
+            if array.count >= 2, let c = array[1] as? String { challenge = c; authed = false }
+        case "CLOSED":
+            // "auth-required": sign in with the mailbox keys, then ask again.
+            if array.count >= 3, let reason = array[2] as? String, reason.contains("auth-required"), !authed, let challenge {
+                authed = true
+                for event in authEvents?(challenge, url) ?? [] { send(["AUTH", event.json]) }
+                sendSubscription()
+            }
+            #if DEBUG
+            print("RELAY \(url.absoluteString) CLOSED: \(array.dropFirst())")
+            #endif
         default:
+            #if DEBUG
+            if type == "NOTICE" { print("RELAY \(url.absoluteString) \(type): \(array.dropFirst())") }
+            #endif
             break  // EOSE, NOTICE, CLOSED: nothing to do
         }
     }

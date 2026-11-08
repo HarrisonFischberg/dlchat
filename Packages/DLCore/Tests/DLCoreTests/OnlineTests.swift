@@ -76,6 +76,14 @@ final class OnlineTests: XCTestCase {
         XCTAssertEqual(quote("a\"b\\c\nd\te\u{08}f\u{0C}g\rh é"), "\"a\\\"b\\\\c\\nd\\te\\bf\\fg\\rh é\"")
     }
 
+    func testAuthEventsSignInAsEachMailbox() throws {
+        let relay = URL(string: "wss://relay.example")!
+        let events = try Online.authEvents(challenge: "abc", relay: relay, keys: [keys], now: now, days: 3)
+        XCTAssertEqual(events.count, 4)  // tomorrow + 3 days
+        XCTAssertTrue(events.allSatisfy { $0.kind == 22242 && $0.isValid && $0.tags == [["relay", "wss://relay.example"], ["challenge", "abc"]] })
+        XCTAssertEqual(Set(events.map(\.pubkey)), Set(Online.mailboxes(for: keys, now: now, days: 3)))
+    }
+
     /// BIP-340 test vector 0, so our signatures are the ones every Nostr relay and client checks.
     func testBIP340Vector() throws {
         let secret = [UInt8](repeating: 0, count: 31) + [3]

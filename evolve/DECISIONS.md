@@ -15,3 +15,5 @@
 - Relays: "Three big public relays (Recommended)" (Damus, nos.lol, Primal; exact list shown before shipping).
 - iCloud push: "Yes, offer iCloud push (Recommended)".
 - Owner also asked for a chat screen ("where you can chat on the app"), Signal/Session style.
+- 2026-11-07: real-relay smoke test approved ("Yes, run it"); iCloud push phase approved ("Build it now").
+- 2026-11-07 real-relay test results: nos.lol and relay.primal.net accept and deliver back (end to end, sealed message opened). relay.damus.io accepts posts but refuses reading kind 1059 without NIP-42 AUTH and then rejects every AUTH ("relay needs serviceUrl to be configured before AUTH can work"), so it cannot carry DLChat; dropped from defaults. NIP-42 sign-in with mailbox keys kept for relays where it works. A replacement third relay needs the owner's OK to test.

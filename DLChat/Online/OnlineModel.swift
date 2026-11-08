@@ -7,8 +7,10 @@ import Observation
 @MainActor
 @Observable
 final class OnlineModel {
-    /// The three relays proposed to the owner (2026-11-07); anyone can change the list in Settings.
-    static let defaultRelays = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"]
+    /// Proposed to the owner 2026-11-07 and proven end to end by the real-relay test that day.
+    /// Damus was dropped: it requires NIP-42 sign-in to read gift wraps, then refuses every sign-in
+    /// ("relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
+    static let defaultRelays = ["wss://nos.lol", "wss://relay.primal.net"]
 
     /// nil until the person has been asked.
     private(set) var enabled: Bool?
@@ -33,6 +35,11 @@ final class OnlineModel {
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
         relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
         pool.onEvent = { [weak self] in self?.receive($0) }
+        pool.authEvents = { [weak self] challenge, url in
+            guard let self else { return [] }
+            let masters = self.groups.groups.compactMap { try? self.groups.keys(for: $0) }
+            return (try? Online.authEvents(challenge: challenge, relay: url, keys: masters)) ?? []
+        }
         pool.onConnected = { [weak self] count in
             self?.connected = count
             if count > 0 { Task { await self?.flushQueue() } }

@@ -36,11 +36,30 @@ public enum Online {
 
     /// The group's mailbox (an x-only public key, hex) for the UTC day of `date`.
     public static func mailbox(for keys: Keys, on date: Date) -> String {
+        hex(mailboxKey(for: keys, on: date).xonly.bytes)
+    }
+
+    static func mailboxKey(for keys: Keys, on date: Date) -> P256K.Schnorr.PrivateKey {
         let secret = HMAC<CryptoKit.SHA256>.authenticationCode(for: Data("DLChat/v1/mailbox \(dayString(date))".utf8),
                                                     using: GroupSecrets(keys).mailboxRoot)
         // A 32-byte HMAC is a valid secp256k1 scalar except with negligible probability.
-        let key = try! P256K.Schnorr.PrivateKey(dataRepresentation: Data(secret))
-        return hex(key.xonly.bytes)
+        return try! P256K.Schnorr.PrivateKey(dataRepresentation: Data(secret))
+    }
+
+    /// NIP-42 sign-in events, one per watched mailbox, so a relay that guards gift wraps (Damus) serves
+    /// a mailbox's events only to whoever holds its key. Never published; sent only in reply to AUTH.
+    public static func authEvents(challenge: String, relay: URL, keys: [Keys], now: Date = Date(), days: Int = 15) throws -> [Event] {
+        try keys.flatMap { groupKeys in
+            try (-1..<days).map { offset in
+                let key = mailboxKey(for: groupKeys, on: now.addingTimeInterval(-Double(offset) * 86_400))
+                var event = Event(id: "", pubkey: hex(key.xonly.bytes), createdAt: Int(now.timeIntervalSince1970), kind: 22242,
+                                  tags: [["relay", relay.absoluteString], ["challenge", challenge]], content: "", sig: "")
+                let digest = HashDigest(Array(CryptoKit.SHA256.hash(data: Data(event.serialized.utf8))))
+                event.id = hex(Array(digest))
+                event.sig = hex(Array(try key.signature(for: digest).dataRepresentation))
+                return event
+            }
+        }
     }
 
     /// Mailboxes to watch: tomorrow (a sender's clock may run ahead) back to `days` ago.
