@@ -107,7 +107,8 @@ final class MeshtasticModel {
         guard !licensed else { problem = "The radio is in licensed (ham) mode, where encrypted messages are not allowed. Nothing was sent by radio."; return false }
         guard !regionUnset else { problem = "Set the radio's region in Settings first. Nothing was sent by radio."; return false }
         guard wire.count <= Meshtastic.maxPayload else { problem = "Too long for the radio. Shorten the message to send it by radio."; return false }
-        guard let packet = try? Meshtastic.broadcastPacket(payload: wire, id: Self.packetID()) else { return false }
+        guard let packet = try? Meshtastic.broadcastPacket(payload: wire, id: Self.packetID(),
+                                                           hops: Meshtastic.hopLimit(currentLoRa: loraRaw)) else { return false }
         seen.insert(wire)
         problem = nil
         link?.write(packet)

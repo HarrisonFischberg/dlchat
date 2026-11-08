@@ -17,3 +17,4 @@ Packages/TorKit/tor.xcframework/
 
 # Screenshot tour output (regenerate: see DLChatUITests/ScreenshotTour.swift)
 docs/screenshots/
+*.p8
