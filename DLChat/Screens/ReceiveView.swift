@@ -6,7 +6,6 @@ struct ReceiveView: View {
     let decode: DecodeModel
     let groups: GroupModel
     let nearby: NearbyModel
-    let showNearby: () -> Void
     let radioGate: (@escaping () -> Void) -> Void
     /// Puts a reply in the Send box for the given group and room.
     var reply: ((String, UUID, String) -> Void)?
@@ -73,8 +72,6 @@ struct ReceiveView: View {
                         Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }
                     .padding(.top, DLSpace.sm)
-                    Button("Nearby phones") { showNearby() }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("receive-nearby")
                     Button("Received messages and rooms") { showingHistory = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }

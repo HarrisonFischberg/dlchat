@@ -17,7 +17,6 @@ struct RootView: View {
     @State private var reading = false
     @State private var showingQR = false
     @State private var playingTones = false
-    @State private var showingNearby = Launch().screen == .nearby
     @State private var creating = false
     @State private var invite: GroupInvite?
     @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
@@ -36,6 +35,8 @@ struct RootView: View {
         let composeModel = ComposeModel(groups: model)
         _compose = State(initialValue: composeModel)
         let nearbyModel = NearbyModel(groups: model, decode: decodeModel)
+        // Nearby phones has no switch on screen any more; turn it off for anyone who had it on.
+        if nearbyModel.isOn { nearbyModel.setOn(false) }
         _nearby = State(initialValue: nearbyModel)
         let onlineModel = OnlineModel(groups: model)
         _online = State(initialValue: onlineModel)
@@ -106,11 +107,11 @@ struct RootView: View {
     }
 
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || showingNearby || safety || settings || radioNotice || picking || creating
+        let open = reading || showingQR || playingTones || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
-            reading = false; showingQR = false; playingTones = false; showingNearby = false
+            reading = false; showingQR = false; playingTones = false
             safety = false; settings = false; radioNotice = false; picking = false; creating = false
         }
         return open
@@ -163,7 +164,7 @@ struct RootView: View {
                 TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
@@ -182,9 +183,6 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $playingTones) {
             TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
-        }
-        .fullScreenCover(isPresented: $showingNearby) {
-            NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
@@ -250,7 +248,6 @@ private struct SendView: View {
     let show: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
-    let showNearby: () -> Void
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -322,8 +319,6 @@ private struct SendView: View {
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
                     .accessibilityIdentifier("show-qr")
             }
-            Button("Nearby phones") { focused = false; showNearby() }
-                .buttonStyle(.dlSecondary).accessibilityIdentifier("show-nearby")
         }
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
         .contentShape(Rectangle()).onTapGesture { focused = false }

@@ -118,21 +118,21 @@ struct TabSlider: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(labels.indices, id: \.self) { i in
                 // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
                 Button { selection = i } label: {
                     Text(labels[i].uppercased())
-                        .dlCaps(.subheadline)
+                        .dlCaps(.footnote)
                         .accessibilityLabel(labels[i])
                         .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
                         .lineLimit(2).multilineTextAlignment(.center)
                         .padding(.horizontal, DLSpace.xs)
-                        .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selection == i {
-                                Capsule().fill(Color.dlText).matchedGeometryEffect(id: "tab", in: highlight)
+                                Capsule().fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
                             }
                         }
                         .contentShape(Capsule())
@@ -140,8 +140,8 @@ struct TabSlider: View {
                 .accessibilityAddTraits(selection == i ? .isSelected : [])
             }
         }
+        // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
         .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
-        .padding(4)
         .background(Color.dlPanel, in: Capsule())
         .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
     }

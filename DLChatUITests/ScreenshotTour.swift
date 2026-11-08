@@ -31,7 +31,7 @@ final class ScreenshotTour: XCTestCase {
     }
 
     func testTour() throws {
-        // Send, its three outputs, Receive and its two inputs, plus Nearby.
+        // Send, its three outputs, Receive and its two inputs.
         var app = open(nil); shot(app, "send")
         app = open("readout"); shot(app, "send-words")
         app = open("qr"); shot(app, "send-qr")
@@ -39,7 +39,6 @@ final class ScreenshotTour: XCTestCase {
         app = open("decode"); shot(app, "receive")
         app = open("scan"); shot(app, "receive-scan")
         app = open("listen"); shot(app, "receive-listen")
-        app = open("nearby"); shot(app, "nearby")
 
         // Chat: the ask-once card, then a sent message.
         app = open("chat"); shot(app, "chat-ask")
