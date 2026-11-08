@@ -55,13 +55,19 @@ final class RelayPool {
 
     /// Always ephemeral: no cookies, cache or HSTS state that could link sessions over time.
     static func session(socksPort: UInt16?, isolation: String) -> URLSession {
+        URLSession(configuration: configuration(socksPort: socksPort, isolation: isolation))
+    }
+
+    /// Ephemeral settings, through Tor's SOCKS proxy when a port is given. Also handed to MapLibre, so
+    /// every map download goes through Tor too (the street map only opens with a port).
+    static func configuration(socksPort: UInt16?, isolation: String) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
-        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return URLSession(configuration: config) }
+        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return config }
         var proxy = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
         // Not a secret: Tor only uses it to keep this pool's streams on their own circuit.
         if !isolation.isEmpty { proxy.applyCredential(username: isolation, password: isolation) }
         config.proxyConfigurations = [proxy]
-        return URLSession(configuration: config)
+        return config
     }
 
     /// One GET of a public file (the Mesh Map's worldwide list), through Tor's proxy when a port is given.

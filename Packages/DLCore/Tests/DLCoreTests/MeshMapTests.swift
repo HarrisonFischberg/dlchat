@@ -61,4 +61,14 @@ final class MeshMapTests: XCTestCase {
         XCTAssertEqual(node.hops, 2)
         XCTAssertEqual(node.lastHeard, Date(timeIntervalSince1970: 1_794_160_000))
     }
+
+    func testMilesOrKilometres() {
+        XCTAssertEqual(MeshMap.format(metres: 1200, miles: false), "1.2 km")
+        XCTAssertEqual(MeshMap.format(metres: 1609.344, miles: true), "1.0 mi")
+        XCTAssertEqual(MeshMap.format(metres: 25_000, miles: false), "25 km")
+        XCTAssertEqual(MeshMap.format(metres: 25_000, miles: true), "16 mi")
+        XCTAssertEqual(MeshMap.ranges(miles: true).first!, 1609.344, accuracy: 0.001)
+        XCTAssertTrue(MeshMap.prefersMiles(Locale(identifier: "en_US")))
+        XCTAssertFalse(MeshMap.prefersMiles(Locale(identifier: "de_DE")))
+    }
 }

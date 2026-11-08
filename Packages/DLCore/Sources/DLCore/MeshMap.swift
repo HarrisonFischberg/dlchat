@@ -93,6 +93,27 @@ public enum MeshMap {
         return (deg + 360).truncatingRemainder(dividingBy: 360)
     }
 
+    // MARK: Units
+
+    public static let metresPerMile = 1609.344
+
+    /// "1.2 km" / "0.7 mi": one decimal under 10, whole numbers above.
+    public static func format(metres: Double, miles: Bool) -> String {
+        let value = miles ? metres / metresPerMile : metres / 1000
+        let unit = miles ? "mi" : "km"
+        return value < 10 ? String(format: "%.1f \(unit)", value) : "\(Int(value.rounded())) \(unit)"
+    }
+
+    /// Radar ranges in metres: round numbers in the chosen unit.
+    public static func ranges(miles: Bool) -> [Double] {
+        miles ? [1, 3, 15, 60].map { $0 * metresPerMile } : [1, 5, 25, 100].map { $0 * 1000 }
+    }
+
+    /// Miles where the phone's region uses them (the US, the UK for distances, a few others).
+    public static func prefersMiles(_ locale: Locale = .current) -> Bool {
+        locale.measurementSystem == .us || locale.measurementSystem == .uk
+    }
+
     /// Eight-point compass label for a bearing.
     public static func compass(_ bearing: Double) -> String {
         ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Int((bearing + 22.5).truncatingRemainder(dividingBy: 360) / 45) % 8]

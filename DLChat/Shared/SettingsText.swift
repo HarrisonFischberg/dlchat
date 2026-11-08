@@ -36,6 +36,7 @@ enum SettingsText {
         "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
         "The Mesh Map uses this phone's location only while it is open, to show how far away other radios are. The location stays on this phone and is never saved or sent. Worldwide radios are a download of meshmap.net's public list, through Tor when Tor is on; nothing is uploaded.",
+        "The Mesh Map's street map downloads map pictures from OpenFreeMap (OpenStreetMap data) only through Tor, so OpenFreeMap sees a Tor address, not this phone's. With Tor off the street map does not load and a radar is shown instead. Map pictures are not saved on this phone.",
         "A hosted privacy policy and contact are not published yet.",
     ])
 
@@ -47,7 +48,9 @@ enum SettingsText {
     ])
 
     static let licenses = Document(id: "licenses", title: "Licenses", paragraphs: [
-        "DLChat uses no third-party code. It uses Apple frameworks, including CryptoKit and CommonCrypto, for all cryptography.",
+        "DLChat uses Apple frameworks, including CryptoKit and CommonCrypto, for all cryptography. It also includes Tor and, for the Mesh Map's street map, MapLibre Native.",
+        "MapLibre Native, BSD 2-Clause License. Copyright (c) 2021 MapLibre contributors. Copyright (c) 2018-2021 MapTiler.com. Copyright (c) 2014-2020 Mapbox. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+        "Street map data © OpenStreetMap contributors (Open Database License), map style and pictures by OpenFreeMap and OpenMapTiles.",
         "The 1024-word list is derived from two lists.",
         "BIP39 English word list, MIT License, from BIP-0039 (github.com/bitcoin/bips).",
         "EFF short wordlist 1, Creative Commons Attribution 3.0 US, Electronic Frontier Foundation (eff.org/dice).",
