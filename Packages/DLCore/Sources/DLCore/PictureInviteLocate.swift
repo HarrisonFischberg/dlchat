@@ -7,11 +7,26 @@ import Foundation
 /// stand out best. Reed-Solomon has the last word, so a wrong guess never opens.
 extension PictureInvite {
     static func readLocated(_ image: CGImage) -> [UInt8]? {
-        guard let gray = Gray(image), let box = locate(gray) else { return nil }
-        // Nudge: the dust gives the box to within a few pixels; the stars settle the rest.
+        guard let gray = Gray(image), let located = locate(gray) else { return nil }
+        let step = max(1.0, located.scale * 2)
+        // The dust's top edge and width are loose guesses: JPEG softens the sky's first rows (often
+        // 5-10 px low), text just above can join the run (tens of px high), and a dark stretch of sky at
+        // one side cuts the width short (up to about 5%; ringing only ever adds a pixel or two).
+        // Sweep top and scale together for where the stars line up, coarsely, before the nudge.
+        var coarse = (separation: -Double.infinity, y: located.y, scale: located.scale)
+        for ds in stride(from: -0.02, through: 0.08, by: 0.02) {
+            let scale = located.scale * (1 + ds)
+            for dy in stride(from: -12.0, through: 96.0, by: step) {
+                for dx in stride(from: -6.0, through: 6.0, by: step * 2) {
+                    let s = separation(contrasts(gray, x: located.x + dx, y: located.y + dy, scale: scale, every: 8))
+                    if s > coarse.separation { coarse = (s, located.y + dy, scale) }
+                }
+            }
+        }
+        let box = (x: located.x, y: coarse.y, scale: coarse.scale)
+        // Nudge: the box is now within a few pixels; the stars settle the rest.
         // Score every guess on a quarter of the spots, then read the best few in full.
         var guesses: [(separation: Double, x: Double, y: Double, scale: Double)] = []
-        let step = max(1.0, box.scale * 2)
         for ds in stride(from: -0.02, through: 0.02, by: 0.005) {
             let scale = box.scale * (1 + ds)
             for dy in stride(from: -6.0, through: 6.0, by: step) {

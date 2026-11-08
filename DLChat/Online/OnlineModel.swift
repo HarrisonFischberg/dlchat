@@ -309,6 +309,29 @@ final class OnlineModel {
         }
     }
 
+    // MARK: Support
+
+    /// Settings → Send anonymously needs online chat on, with Tor.
+    var canSendSupport: Bool { isOn && torOn }
+
+    /// Settings → Send anonymously: the report sealed to the developer (DLCore `SupportReport`), through
+    /// Tor only, on a pool of its own (its own sockets and Tor circuit), so no relay can tie it to a
+    /// group. Returns how many relays took it. Throws `OnlineError.tooLarge` for a report over 4 KB.
+    func sendSupport(_ text: String) async throws -> Int {
+        guard canSendSupport else { return 0 }
+        let event = try SupportReport.event(text: text)
+        // Tor may still be starting, or not started at all when there are no groups yet.
+        if torPort == nil, !torStarting { startTor() }
+        let deadline = ContinuousClock.now + .seconds(90)
+        while torPort == nil, torOn, !torFailed, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(500)) }
+        guard torOn, let torPort else { return 0 }
+        let pool = RelayPool()
+        pool.connect(relays.compactMap(URL.init(string:)), via: torPort)
+        let accepted = await pool.publish(event, timeout: .seconds(30))
+        pool.disconnect()
+        return accepted
+    }
+
     // MARK: Receive
 
     private func receive(_ event: Online.Event) {

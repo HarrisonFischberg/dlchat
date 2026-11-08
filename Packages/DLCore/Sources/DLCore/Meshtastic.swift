@@ -120,6 +120,13 @@ public enum Meshtastic {
         }
     }
 
+    /// The hop limit the radio is set to (Config.lora.hop_limit), which Meshtastic apps send every packet with.
+    /// Unset (0) or out of range means the firmware default.
+    public static func hopLimit(currentLoRa raw: Data?) -> UInt32 {
+        guard let hops = raw.flatMap(Reader.fields)?.lastVarint(8), (1...7).contains(hops) else { return defaultHops }
+        return UInt32(hops)
+    }
+
     /// AdminMessage { set_config: Config { lora } }: the radio's own LoRa settings with only the region changed.
     public static func setRegion(_ region: UInt64, currentLoRa raw: Data) -> Data {
         var lora = Writer(keeping: raw, without: [7])

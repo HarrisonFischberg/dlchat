@@ -15,6 +15,13 @@ struct SettingsView: View {
     @State private var newRelay = ""
     @State private var showingProtection = false
     @FocusState private var relayFocused: Bool
+    /// Send Debug Logs: kept in memory only (no UserDefaults trace), like every other field here.
+    @State private var problem = ""
+    @State private var sendingLogs = false
+    @State private var sendingAnonymously = false
+    /// What happened to the last send; the explanation shows until there is one.
+    @State private var logsStatus: String?
+    @FocusState private var problemFocused: Bool
 
     var body: some View {
         ZStack {
@@ -112,7 +119,7 @@ struct SettingsView: View {
                         }
                     }
                     if mesh.isOn {
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
+                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
                     }
 
                     heading("Keep messages for")
@@ -138,6 +145,32 @@ struct SettingsView: View {
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("practice-open")
                     Button("Radio rules") { showingRules = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("radio-rules-open")
+
+                    heading("Send Debug Logs to \(SupportMail.address)")
+                    TextField("What went wrong?", text: $problem, axis: .vertical)
+                        .lineLimit(3...8)
+                        .autocorrectionDisabled()
+                        .focused($problemFocused)
+                        .dlField(focused: problemFocused) { problemFocused = true }
+                        .accessibilityIdentifier("settings-debug-logs-field")
+                    Button(sendingAnonymously ? "Sending through Tor…" : "Send anonymously", action: sendAnonymously)
+                        .buttonStyle(.dlSecondary)
+                        .disabled(!online.canSendSupport || sendingAnonymously || sendingLogs || problemIsEmpty)
+                        .accessibilityIdentifier("settings-debug-logs-anonymous")
+                    Button(sendingLogs ? "Opening email…" : "Send by email") {
+                        Task {
+                            sendingLogs = true
+                            let opened = await SupportMail.send(problem: problem)
+                            logsStatus = opened ? nil : SettingsText.debugLogsNoEmailApp
+                            if opened { problem = "" }
+                            sendingLogs = false
+                        }
+                    }
+                    .buttonStyle(.dlSecondary)
+                    .disabled(sendingLogs || sendingAnonymously || problemIsEmpty)
+                    .accessibilityIdentifier("settings-debug-logs-send")
+                    note(logsStatus ?? (online.canSendSupport ? SettingsText.debugLogsNote : SettingsText.debugLogsOfflineNote))
+                        .accessibilityIdentifier("settings-debug-logs-status")
 
                     heading("Wipe")
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
@@ -169,6 +202,7 @@ struct SettingsView: View {
                 }
                 .padding(DLSpace.md)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .preferredColorScheme(.dark)
         .tint(Color.dlGo)
@@ -189,6 +223,23 @@ struct SettingsView: View {
             .onLongPressGesture { if Experiments.canOverride { experimenting = true } }
             .accessibilityIdentifier("settings-version")
             .modifier(ExperimentsAction(open: { experimenting = true }))
+    }
+
+    private var problemIsEmpty: Bool { problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Sealed to the developer and posted through Tor (OnlineModel.sendSupport); nothing identifies the sender.
+    private func sendAnonymously() {
+        Task {
+            sendingAnonymously = true
+            defer { sendingAnonymously = false }
+            do {
+                let relays = try await online.sendSupport(SupportMail.body(problem: problem))
+                logsStatus = relays > 0 ? SettingsText.debugLogsSentAnonymously(relays) : SettingsText.debugLogsAnonymousFailed
+                if relays > 0 { problem = "" }
+            } catch {
+                logsStatus = SettingsText.debugLogsTooLong
+            }
+        }
     }
 
     private func addRelay() {
