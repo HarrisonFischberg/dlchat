@@ -152,6 +152,19 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertEqual(a.groups.chatMessages(groupID: groupID).count, 1, "the radio message is not stored")
     }
 
+    func testEachGroupHasItsOwnSocketAndAsksOnlyForItsOwnMailboxes() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let first = try Phrase.generate(words: 10), second = try Phrase.generate(words: 10)
+        let p = try phone(first, relay: relay.url)
+        try p.groups.save(name: "Garden", prepared: PreparedGroup(phrase: second))
+        p.online.setEnabled(true); p.online.setActive(true)
+        try await waitFor { relay.mailboxesPerSocket.count == 2 }
+        let sockets = relay.mailboxesPerSocket
+        XCTAssertEqual(sockets.count, 2, "one socket per group")
+        let expected = [first, second].map { Set(Online.mailboxes(for: Keys(phrase: $0), now: Date())) }
+        XCTAssertEqual(Set(sockets), Set(expected), "each socket asks for one group's mailboxes, never both")
+    }
+
     func testRelayListKeepsOnlyWebSocketURLs() throws {
         let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
         p.online.setRelays(["wss://relay.example", " wss://relay.example ", "https://not-a-relay", "nonsense", "ws://10.0.0.2:7777"])

@@ -42,7 +42,6 @@ final class AppLock {
 
     private(set) var isLocked: Bool
     private(set) var hasPIN: Bool
-    private(set) var hasDuressPIN: Bool
 
     @ObservationIgnored private let vault: Vault
     @ObservationIgnored private let rounds: UInt32
@@ -53,9 +52,13 @@ final class AppLock {
     /// True when the Keychain could not be read at start (for example, launched while the phone is locked). The app stays locked until a read works.
     private var unreadable = false
 
-    private static let pinAccount = "lock.pin"
-    private static let duressAccount = "lock.duress"
-    private static let failureAccount = "lock.failures"
+    // Neutral names, and the duress slot always holds 48 bytes once a PIN is set (random when there is
+    // no duress PIN), so the Keychain looks the same whether or not a duress PIN exists.
+    private static let pinAccount = "lock.1"
+    private static let duressAccount = "lock.2"
+    private static let failureAccount = "lock.3"
+    /// Names used before 2026-11-08, moved to the neutral ones at launch.
+    private static let legacyAccounts = [("lock.pin", pinAccount), ("lock.duress", duressAccount), ("lock.failures", failureAccount)]
 
     private struct Failures: Codable {
         var count = 0
@@ -81,12 +84,27 @@ final class AppLock {
         self.wipe = wipe
         let read = readSecret ?? { try vault.secret(account: $0) }
         self.readSecret = read
+        Self.moveLegacyItems(vault)
         // A read error is not "no PIN": fail closed so an unreadable Keychain cannot open the app.
         let pin = Self.present(Self.pinAccount, read)
         hasPIN = pin ?? true
         isLocked = pin ?? true
         unreadable = pin == nil
-        hasDuressPIN = Self.present(Self.duressAccount, read) ?? false
+        if pin == true, Self.present(Self.duressAccount, read) == false { fillDuressSlot() }
+    }
+
+    private static func moveLegacyItems(_ vault: Vault) {
+        for (old, new) in legacyAccounts {
+            guard let data = (try? vault.secret(account: old)) ?? nil else { continue }
+            if (try? vault.setSecret(data, account: new)) != nil { try? vault.removeSecret(account: old) }
+        }
+    }
+
+    /// Random bytes in the duress slot, shaped like a stored hash. No PIN can match them.
+    private func fillDuressSlot() {
+        var bytes = Data(count: 48)
+        let status = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 48, $0.baseAddress!) }
+        if status == errSecSuccess { try? vault.setSecret(bytes, account: Self.duressAccount) }
     }
 
     /// nil means the Keychain could not be read.
@@ -98,7 +116,6 @@ final class AppLock {
         guard unreadable, let pin = Self.present(Self.pinAccount, readSecret) else { return }
         unreadable = false
         hasPIN = pin
-        hasDuressPIN = Self.present(Self.duressAccount, readSecret) ?? false
         if !pin { isLocked = false }
     }
 
@@ -128,7 +145,6 @@ final class AppLock {
         if duress {
             guard wipe() else { return .wipeFailed }
             hasPIN = false
-            hasDuressPIN = false
             isLocked = false
             return .unlocked
         }
@@ -178,6 +194,7 @@ final class AppLock {
         if matches(pin, account: Self.duressAccount) { return .sameAsPIN }
         guard store(pin, account: Self.pinAccount) else { return .tooShort }
         hasPIN = true
+        if Self.present(Self.duressAccount, readSecret) == false { fillDuressSlot() }
         return nil
     }
 
@@ -186,17 +203,15 @@ final class AppLock {
         if let problem = Self.check(pin) { return problem }
         if matches(pin, account: Self.pinAccount) { return .sameAsPIN }
         guard store(pin, account: Self.duressAccount) else { return .tooShort }
-        hasDuressPIN = true
         return nil
     }
 
     /// Removes the PIN and the duress PIN. The person is already past the lock screen.
     func removePINs() {
-        for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount] {
+        for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount] + Self.legacyAccounts.map(\.0) {
             try? vault.removeSecret(account: account)
         }
         hasPIN = false
-        hasDuressPIN = false
         isLocked = false
     }
 

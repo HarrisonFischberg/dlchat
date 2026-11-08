@@ -159,7 +159,7 @@ struct GroupSetupView: View {
     private func review(_ prepared: PreparedGroup) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(joining ? (invite == nil ? "Phrase accepted. Check the safety words below match the other phones."
-                                          : "Ask the person who invited you to read their three safety words aloud. Join only if all three match.")
+                                          : "This came from a link, which anyone can make. Join only if the person you expect reads you these same three safety words aloud.")
                          : "Share these \(prepared.phrase.indices.count) words in person, never over the radio.")
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             if !joining {
@@ -187,19 +187,14 @@ struct GroupSetupView: View {
         }
     }
 
-    /// The invite as a QR code (scannable by the iPhone Camera or DLChat's Join) and, behind a warning, as a message.
+    /// The invite as a QR code (scannable by the iPhone Camera or DLChat's Join). No plain link to send:
+    /// it would leave the phrase in chat history and backups. The picture invite is the way to send one.
     private func invitePanel(_ invite: GroupInvite) -> some View {
         VStack(alignment: .leading, spacing: DLSpace.sm) {
             QRCodeBox(text: invite.url.absoluteString, label: "QR code holding the group invite")
                 .accessibilityIdentifier("phrase-qr")
             Text("Others scan this with the iPhone Camera, or in DLChat under Join.")
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
-            Text("Sending the invite by message keeps the phrase in Messages and iCloud backups. Anyone who later gets into either phone or iCloud account can read every group message. In person is safer.")
-                .font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
-            ShareLink(item: invite.url, message: Text("Join my DLChat group: tap the link on an iPhone with DLChat installed, then check the three safety words with me by voice.")) {
-                Text("Send invite by message")
-            }
-            .buttonStyle(.dlSecondary).accessibilityIdentifier("share-invite")
             Button("Make a picture invite") { makingPicture = true }
                 .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
             Text("Safer by message: a painted picture of your group, locked with words you say out loud.")

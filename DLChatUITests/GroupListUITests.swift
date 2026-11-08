@@ -65,7 +65,7 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Make the phrase"].waitForExistence(timeout: 20))
         app.open(URL(string: "dlchat://join?name=Porch#badge-foam-chunk-kingdom-spoil-wages-denim-taxi-vixen-flag")!)
 
-        XCTAssertTrue(app.staticTexts["Ask the person who invited you to read their three safety words aloud. Join only if all three match."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["This came from a link, which anyone can make. Join only if the person you expect reads you these same three safety words aloud."].waitForExistence(timeout: 15))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "invite-join"; shot.lifetime = .keepAlways
         add(shot)

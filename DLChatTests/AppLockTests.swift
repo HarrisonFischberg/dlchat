@@ -53,7 +53,7 @@ final class AppLockTests: XCTestCase {
         let vault = makeVault()
         let lock = makeLock(vault)
         XCTAssertNil(lock.setPIN("135790"))
-        let stored = try XCTUnwrap(try vault.secret(account: "lock.pin"))
+        let stored = try XCTUnwrap(try vault.secret(account: "lock.1"))
         XCTAssertEqual(stored.count, 48)
         XCTAssertNil(stored.range(of: Data("135790".utf8)))
     }
@@ -121,7 +121,6 @@ final class AppLockTests: XCTestCase {
         XCTAssertFalse(relaunched.isLocked)
         XCTAssertEqual(wipes, 1)
         XCTAssertFalse(relaunched.hasPIN)
-        XCTAssertFalse(relaunched.hasDuressPIN)
     }
 
     func testDuressPINStillWorksAfterAWrongTry() {
@@ -144,7 +143,6 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(lock.enter("999999"), .wipeFailed)
         XCTAssertTrue(lock.isLocked)
         XCTAssertTrue(lock.hasPIN)
-        XCTAssertTrue(lock.hasDuressPIN)
         // The real PIN still opens, and a failed wipe did not count as a wrong try.
         XCTAssertEqual(lock.enter("000000"), .wrong(failures: 1))
         works = true
@@ -193,6 +191,41 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(lock.enter("246810"), .unlocked)
     }
 
+    func testKeychainLooksTheSameWithOrWithoutADuressPIN() throws {
+        let plain = makeVault(), withDuress = makeVault()
+        XCTAssertNil(makeLock(plain).setPIN("246810"))
+        let lock = makeLock(withDuress)
+        XCTAssertNil(lock.setPIN("246810"))
+        XCTAssertNil(lock.setDuressPIN("999999"))
+        for vault in [plain, withDuress] {
+            XCTAssertEqual(try vault.secret(account: "lock.1")?.count, 48)
+            XCTAssertEqual(try vault.secret(account: "lock.2")?.count, 48)
+        }
+        // The random filler matches no PIN, and the real PIN still opens.
+        let relaunched = makeLock(plain)
+        XCTAssertEqual(relaunched.enter("999999"), .wrong(failures: 1))
+        XCTAssertEqual(relaunched.enter("246810"), .unlocked)
+        XCTAssertEqual(wipes, 0)
+    }
+
+    func testOldItemNamesAreMovedAndStillWork() throws {
+        let vault = makeVault()
+        let lock = makeLock(vault)
+        XCTAssertNil(lock.setPIN("246810"))
+        XCTAssertNil(lock.setDuressPIN("999999"))
+        // As an older build stored them.
+        try vault.setSecret(try XCTUnwrap(vault.secret(account: "lock.1")), account: "lock.pin")
+        try vault.setSecret(try XCTUnwrap(vault.secret(account: "lock.2")), account: "lock.duress")
+        try vault.removeSecret(account: "lock.1"); try vault.removeSecret(account: "lock.2")
+
+        let relaunched = makeLock(vault)
+        XCTAssertNil(try vault.secret(account: "lock.pin"))
+        XCTAssertNil(try vault.secret(account: "lock.duress"))
+        XCTAssertTrue(relaunched.isLocked)
+        XCTAssertEqual(relaunched.enter("999999"), .unlocked)
+        XCTAssertEqual(wipes, 1)
+    }
+
     func testRemovingPINsUnlocksAndClearsEverything() throws {
         let vault = makeVault()
         let lock = makeLock(vault)
@@ -200,8 +233,8 @@ final class AppLockTests: XCTestCase {
         XCTAssertNil(lock.setDuressPIN("999999"))
         lock.removePINs()
         XCTAssertFalse(lock.hasPIN)
-        XCTAssertNil(try vault.secret(account: "lock.pin"))
-        XCTAssertNil(try vault.secret(account: "lock.duress"))
+        XCTAssertNil(try vault.secret(account: "lock.1"))
+        XCTAssertNil(try vault.secret(account: "lock.2"))
         XCTAssertFalse(makeLock(vault).isLocked)
     }
 }

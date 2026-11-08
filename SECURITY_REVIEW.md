@@ -1,6 +1,6 @@
 # DLChat security review
 
-Date: 2026-11-08. Branch `feat/dlchat-foundation`. Reviewed by Claude (code reading only) using four
+Date: 2026-11-08 (fixes for all ten findings the same day). Branch `feat/dlchat-foundation`. Reviewed by Claude (code reading only) using four
 installed skills: `threat-model` (bootstrap mode, no owner interview), `crypto-audit`,
 `swift-security` and `constant-time-analysis`. `zeroize-audit` was installed but targets C, C++ and
 Rust, so it was not applied to this Swift code.
@@ -44,14 +44,14 @@ cryptographer and a device-forensics test are still needed before relying on it 
 | --- | --- | --- | --- |
 | 3.1 | High | Group keys and PIN hashes survived deleting the app | **Fixed** |
 | 3.2 | Medium | Picture invite password could be 4 words (40 bits) | **Fixed** |
-| 3.3 | Medium | Relays can link all of a group's daily mailboxes, and a person's groups | Open (design) |
-| 3.4 | Medium | "Send invite by message" puts the group key in chat history and backups | Open (owner decision) |
+| 3.3 | Medium | Relays could tell that two groups share a member | **Fixed** (part remains, see 3.3) |
+| 3.4 | Medium | "Send invite by message" put the group key in chat history and backups | **Fixed** (removed) |
 | 3.5 | Low | Online posts' expiry tag revealed the exact send time | **Fixed** |
 | 3.6 | Low | A public relay could be added as plain `ws://` | **Fixed** |
 | 3.7 | Low | Rooms note overclaimed secrecy | **Fixed** |
-| 3.8 | Low | PIN hashes can be guessed offline from a forensic Keychain copy, and show a duress PIN exists | Open |
-| 3.9 | Low | Screen recording and mirroring show decrypted messages | Open |
-| 3.10 | Low | A web page or app can open DLChat's Join screen with an attacker's phrase | Open (mitigated) |
+| 3.8 | Low | Keychain showed whether a duress PIN was set | **Fixed** (PIN guessing remains, see 3.8) |
+| 3.9 | Low | Screen recording and mirroring showed decrypted messages | **Fixed** |
+| 3.10 | Low | A web page or app can open DLChat's Join screen with an attacker's phrase | **Mitigated** (stronger warning) |
 
 ### 3.1 Group keys and PIN hashes survived deleting the app (High, fixed)
 
@@ -80,26 +80,26 @@ cryptographer and a device-forensics test are still needed before relying on it 
 - **Fix:** the minimum is now 5 words (50 bits, about 1,000 times more work), default 5. Pictures
   already made with 4 words still open.
 
-### 3.3 Relays can link a group's mailboxes, and a person's groups (Medium, open)
+### 3.3 Relays could tell that two groups share a member (Medium, fixed; part remains)
 
-- **Where:** `Online.swift` `mailboxes(for:)` and `authEvents`, `RelayPool.swift`.
-- **What:** each subscription asks a relay for 16 days of one group's mailboxes at once, and on relays
-  that require sign-in the phone signs as each of them. So the daily mailbox change does not stop a
-  relay from linking a group's posts across days. If someone is in several groups, all their
-  mailboxes go over one connection, so the relay can tell those groups share a member. Tor hides the
-  phone's address, not this linkage. Message content stays sealed.
-- **Fix options (need a design decision):** one connection and Tor circuit per group (Tor's
-  `IsolateSOCKSAuth` with a different SOCKS username per group); fewer days of lookback; posting
-  cover traffic. All cost battery and data.
+- **Where:** `DLChat/Online/OnlineModel.swift`, `DLChat/Online/RelayPool.swift`.
+- **What:** all groups' mailboxes went over one socket per relay, and on relays that require sign-in
+  the phone signed as every group's mailboxes there. So a relay could tell which groups share a member.
+- **Fix:** one relay connection per group. Each one signs in only as its own group's mailboxes, and
+  gives Tor its own SOCKS username, so Tor builds a separate circuit and the groups leave through
+  different exits. Test: `OnlineModelTests.testEachGroupHasItsOwnSocketAndAsksOnlyForItsOwnMailboxes`.
+- **What remains:** each connection still asks for 16 days of one group's mailboxes at once, so a
+  relay can link one group's posts across days (it cannot read them). With Tor turned off, every
+  connection comes from the phone's own address, so relays can still link the groups by address.
+  Shrinking the lookback or adding cover traffic would cost battery and data; not done.
 
-### 3.4 "Send invite by message" puts the group key in chat history (Medium, owner decision)
+### 3.4 "Send invite by message" put the group key in chat history (Medium, fixed)
 
-- **Where:** `DLChat/Screens/GroupSetupView.swift:199`.
-- **What:** the invite link holds the phrase. Sent by Messages or another chat app, it stays in that
-  app's history and backups, and anyone who later gets into either phone or the cloud account can read
-  every group message. The screen already warns about this clearly, and the picture invite is the safer
-  option it offers.
-- **Recommendation:** keep the warning, or remove the plain link and keep only the picture invite.
+- **Where:** `DLChat/Screens/GroupSetupView.swift`.
+- **What:** the invite link holds the phrase. Sent by Messages or another chat app, it stayed in that
+  app's history and backups.
+- **Fix:** the button is removed. Invites are the QR code shown in person, or the picture invite,
+  which is locked with spoken words. Links still open (a scanned QR code is one).
 
 ### 3.5 Online expiry tag revealed the exact send time (Low, fixed)
 
@@ -125,27 +125,36 @@ cryptographer and a device-forensics test are still needed before relying on it 
   group key plus the room word, so anyone in the group who guesses a short room word can read it.
 - **Fix:** the note now says rooms keep chats apart but are not secret from the group.
 
-### 3.8 PIN hashes can be guessed offline (Low, open)
+### 3.8 Keychain showed whether a duress PIN was set (Low, fixed; PIN guessing remains)
 
-- **Where:** `DLChat/Vault/AppLock.swift`.
-- **What:** a 6-digit PIN is one million options. With a forensic copy of the Keychain, PBKDF2 at
-  200,000 rounds falls in minutes on a GPU. This reveals the PIN, not the messages (the PIN encrypts
-  nothing, as Settings says). The item names `lock.pin` and `lock.duress` also show that a duress PIN
-  was set.
-- **Options:** allow longer passcodes; give the two items neutral names; or tie the store key to the
-  Secure Enclave with a device-passcode access control (a bigger change).
+- **Where:** `DLChat/Vault/AppLock.swift`, `DLChat/Screens/SafetyView.swift`.
+- **What:** the PIN items were named `lock.pin` and `lock.duress`, and the duress item only existed
+  once a duress PIN was set, so a forensic copy showed one existed.
+- **Fix:** neutral names (`lock.1`, `lock.2`, `lock.3`), moved over at launch from the old names. The
+  duress slot always holds 48 bytes once a PIN is set (random bytes no PIN can match when there is no
+  duress PIN). Safety always offers "Set duress PIN" and no longer says whether one is set. Tests:
+  `AppLockTests.testKeychainLooksTheSameWithOrWithoutADuressPIN`, `testOldItemNamesAreMovedAndStillWork`.
+- **What remains:** a 6-digit PIN can still be guessed offline in minutes from a forensic Keychain
+  copy. That reveals the PIN only: the PIN encrypts nothing, and anyone with that copy already has the
+  store key. Longer PINs are already accepted. Making the PIN truly protect data would mean tying the
+  store key to the Secure Enclave and the phone's own passcode; not done.
 
-### 3.9 Screen recording shows decrypted messages (Low, open)
+### 3.9 Screen recording showed decrypted messages (Low, fixed)
 
-- **What:** the app hides its content in the app switcher, but not during screen recording, AirPlay
-  mirroring or screenshots. iOS cannot block screenshots.
-- **Option:** cover message text while `UIScreen.isCaptured` / `sceneCaptureState` is active.
+- **Where:** `DLChat/Shared/Hygiene.swift`, `DLChat/Screens/RootView.swift`.
+- **What:** the app hid in the app switcher, but not during screen recording or AirPlay mirroring.
+- **Fix:** while the screen is recorded, mirrored or shared, the app shows its privacy cover ("Hidden
+  while the screen is recorded or shared"). iOS cannot block single screenshots; that is unchanged.
+  Not testable in the Simulator; check on a phone with Control Center screen recording.
 
 ### 3.10 Join screen can be opened with someone else's phrase (Low, mitigated)
 
-- **Where:** `DLChat/Screens/RootView.swift:197`, `GroupInvite.swift`.
+- **Where:** `DLChat/Screens/RootView.swift`, `GroupSetupView.swift`.
 - **What:** any web page or app can open `dlchat://join#...`, landing the person on Join with an
-  attacker's phrase. They still have to tap Join, and the safety-word check exists to catch this.
+  attacker's phrase. They still have to tap Join.
+- **Fix:** the Join screen now says the invite came from a link that anyone can make, and to join
+  only if the expected person reads the same three safety words aloud. Blocking links outright would
+  also break scanning the invite QR code with the iPhone Camera.
 
 ## 4. Checked and fine (do not re-raise)
 

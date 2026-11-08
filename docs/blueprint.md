@@ -58,8 +58,8 @@ all data files are pinned in tests.
   20 is offered but adds nothing practical. 10 is still far beyond brute force.
 - Never sent over radio. Shared in person by reading it, writing it, or a QR code.
   Owner decision 2026-11-06: Create always shows the invite QR code (`dlchat://join?…#phrase`,
-  readable by the iPhone Camera), and offers "Send invite by message" behind a warning that
-  Messages and iCloud keep the phrase. The joiner sees the safety words and is told to compare
+  readable by the iPhone Camera). "Send invite by message" was removed 2026-11-08 (it left the
+  phrase in Messages and iCloud); the picture invite is the way to send one. The joiner sees the safety words and is told to compare
   them by voice; they prove the phrase arrived intact, not who sent it. Group details still
   show the QR only while held.
 - 2026-11-07: picture invite (`PictureInvite`, `Scene` in DLCore). A painted night landscape
@@ -227,9 +227,10 @@ references here) and its stack table targets web backends. No output used.
   no undo; the hold is the confirmation.
 - **App PIN:** optional, 6+ digits, verified by PBKDF2, escalating delay on failures. Face
   ID is available only while no duress PIN is set, since a face can be forced.
-- **Duress PIN:** looks like a normal unlock, silently wipes, shows an empty app. An examiner
-  with the Keychain could see that a second PIN hash exists, so it protects against a person
-  with a phone, not a forensics lab.
+- **Duress PIN:** looks like a normal unlock, silently wipes, shows an empty app. Since 2026-11-08 the
+  Keychain looks the same with or without one (neutral item names, the duress slot always
+  filled). It still protects against a person with a phone, not a forensics lab, which can
+  read the store key directly.
 - **Duress flag:** hidden send option. The text looks normal; the receiver sees "sender
   marked this as under duress". For when someone is forced to send "all clear".
 - **Room word:** an extra word that derives separate keys within a group. Not a duress

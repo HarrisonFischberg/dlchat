@@ -53,7 +53,7 @@ final class RealRelaySmokeTests: XCTestCase {
     func testRelaySocketsGoThroughTor() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DLCHAT_REAL_TOR"] == "1", "set DLCHAT_REAL_TOR=1")
         let port = try await Tor.shared.start(dataDirectory: OnlineModel.torDirectory) { print("TOR \($0)%") }
-        let (data, _) = try await RelayPool.session(socksPort: port).data(from: URL(string: "https://check.torproject.org/api/ip")!)
+        let (data, _) = try await RelayPool.session(socksPort: port, isolation: "smoke-test").data(from: URL(string: "https://check.torproject.org/api/ip")!)
         let text = String(decoding: data, as: UTF8.self)
         print("TOR check:", text)
         XCTAssertTrue(text.contains("\"IsTor\":true"))

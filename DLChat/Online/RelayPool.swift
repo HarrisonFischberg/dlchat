@@ -4,6 +4,10 @@ import Network
 
 /// Talks NIP-01 to several Nostr relays at once: publish to all, subscribe on all, reconnect with
 /// backoff. Knows nothing about groups or messages; events in, events out.
+///
+/// OnlineModel keeps one pool per group, so a relay never sees two groups' mailboxes on one socket.
+/// Each pool gives Tor its own SOCKS username, and Tor (IsolateSOCKSAuth, on by default) builds a
+/// separate circuit for it, so the groups also leave through different exits.
 @MainActor
 final class RelayPool {
     /// Called for every event a relay sends for our subscription (duplicates across relays included).
@@ -16,7 +20,8 @@ final class RelayPool {
     private var relays: [String: RelayConnection] = [:]
     private var filter: [String: Any]?
     private var socksPort: UInt16?
-    private var session = RelayPool.session(socksPort: nil)
+    private let isolation = UUID().uuidString
+    private var session = RelayPool.session(socksPort: nil, isolation: "")
 
     var connectedCount: Int { relays.values.filter(\.isOpen).count }
 
@@ -27,7 +32,7 @@ final class RelayPool {
             relays = [:]
             self.socksPort = socksPort
             session.invalidateAndCancel()
-            session = Self.session(socksPort: socksPort)
+            session = Self.session(socksPort: socksPort, isolation: isolation)
         }
         let wanted = Set(urls.map(\.absoluteString))
         for (url, relay) in relays where !wanted.contains(url) { relay.close(); relays[url] = nil }
@@ -49,10 +54,13 @@ final class RelayPool {
     }
 
     /// Always ephemeral: no cookies, cache or HSTS state that could link sessions over time.
-    static func session(socksPort: UInt16?) -> URLSession {
+    static func session(socksPort: UInt16?, isolation: String) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return URLSession(configuration: config) }
-        config.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))]
+        var proxy = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
+        // Not a secret: Tor only uses it to keep this pool's streams on their own circuit.
+        if !isolation.isEmpty { proxy.applyCredential(username: isolation, password: isolation) }
+        config.proxyConfigurations = [proxy]
         return URLSession(configuration: config)
     }
 

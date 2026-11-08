@@ -43,10 +43,10 @@ struct SafetyView: View {
                         Text("A PIN is set. The app asks for it each time you come back to it.")
                             .font(.dl(.body)).foregroundStyle(Color.dlText)
                         Text("Duress PIN").font(.dl(.headline)).foregroundStyle(Color.dlText)
-                        Text("Typing this PIN on the lock screen erases everything and opens an empty app that looks normal. Someone who examines the phone's stored data may be able to tell that a second PIN exists.")
+                        Text("Typing this PIN on the lock screen erases everything and opens an empty app that looks normal. The phone's stored data looks the same with or without one, so this screen never says whether one is set. Saving a new one replaces any earlier one.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                         field("Duress PIN", text: $duress)
-                        Button(lock.hasDuressPIN ? "Change duress PIN" : "Set duress PIN") {
+                        Button("Set duress PIN") {
                             note = lock.setDuressPIN(duress)?.message ?? "Duress PIN saved."
                             duress = ""; focused = false
                         }

@@ -15,6 +15,16 @@ final class MockRelay: @unchecked Sendable {
     private var accepted = 0
     /// How many sockets have ever connected.
     var connectionCount: Int { queue.sync { accepted } }
+    /// The mailboxes each open socket asked for, one set per socket.
+    var mailboxesPerSocket: [Set<String>] {
+        queue.sync {
+            var bySocket: [ObjectIdentifier: Set<String>] = [:]
+            for (connection, _, filter) in subscribers {
+                bySocket[ObjectIdentifier(connection), default: []].formUnion(filter["#p"] as? [String] ?? [])
+            }
+            return Array(bySocket.values)
+        }
+    }
 
     init() throws {
         let parameters = NWParameters.tcp

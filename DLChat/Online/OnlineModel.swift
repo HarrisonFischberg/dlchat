@@ -34,7 +34,9 @@ final class OnlineModel {
 
     @ObservationIgnored private let groups: GroupModel
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let pool: RelayPool
+    /// One pool per group id: separate sockets (and Tor circuits), so relays cannot tell that two groups
+    /// share a member, and each relay is only ever signed in to one group's mailboxes.
+    @ObservationIgnored private var pools: [UUID: RelayPool] = [:]
     @ObservationIgnored private let cloud: CloudCarrier
     @ObservationIgnored private var active = false
     @ObservationIgnored private var seen: Set<String> = []
@@ -49,7 +51,7 @@ final class OnlineModel {
 
     static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud", torKey = "online.tor"
 
-    init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil, torStart: TorStart? = nil) {
+    init(groups: GroupModel, defaults: UserDefaults = .standard, torStart: TorStart? = nil) {
         self.groups = groups
         self.defaults = defaults
         self.torStart = torStart ?? { progress in
@@ -62,23 +64,38 @@ final class OnlineModel {
             return try await Tor.shared.start(dataDirectory: dir, progress: progress)
         }
         torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
-        let pool = pool ?? RelayPool()
-        self.pool = pool
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
         relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
         cloudOn = CloudCarrier.isConfigured && defaults.bool(forKey: Self.cloudKey)
         cloud = CloudCarrier(defaults: defaults)
-        pool.onEvent = { [weak self] in self?.receive($0) }
         cloud.onEvent = { [weak self] in self?.receive($0) }
         HygieneAppDelegate.onPush = { [weak self] in await self?.fetchCloud() ?? false }
+    }
+
+    private func pool(for groupID: UUID) -> RelayPool {
+        if let existing = pools[groupID] { return existing }
+        let pool = RelayPool()
+        pool.onEvent = { [weak self] in self?.receive($0) }
+        // Signs in with this group's mailboxes only.
         pool.authEvents = { [weak self] challenge, url in
-            guard let self else { return [] }
-            return (try? Online.authEvents(challenge: challenge, relay: url, keys: self.masterKeys)) ?? []
+            guard let self, let group = self.groups.groups.first(where: { $0.id == groupID }),
+                  let keys = try? self.groups.keys(for: group) else { return [] }
+            return (try? Online.authEvents(challenge: challenge, relay: url, keys: [keys])) ?? []
         }
-        pool.onConnected = { [weak self] count in
-            self?.connected = count
-            if count > 0 { Task { await self?.flushQueue() } }
+        pool.onConnected = { [weak self] _ in
+            guard let self else { return }
+            let count = self.pools.values.map(\.connectedCount).max() ?? 0
+            self.connected = count
+            if count > 0 { Task { await self.flushQueue() } }
         }
+        pools[groupID] = pool
+        return pool
+    }
+
+    private func disconnectAll() {
+        pools.values.forEach { $0.disconnect() }
+        pools = [:]
+        connected = 0
     }
 
     var isOn: Bool { enabled == true }
@@ -188,18 +205,24 @@ final class OnlineModel {
 
     /// Groups changed: watch their mailboxes.
     func refresh() {
-        guard isOn, active, !groups.groups.isEmpty else { pool.disconnect(); return }
+        guard isOn, active, !groups.groups.isEmpty else { disconnectAll(); return }
         if torOn, torPort == nil {
             // Fail closed: never a direct socket while Tor is meant to be on but not ready.
-            pool.disconnect()
+            disconnectAll()
             if !torFailed { startTor() }
             return
         }
-        pool.connect(relays.compactMap(URL.init(string:)), via: torOn ? torPort : nil)
-        let mailboxes = watchedMailboxes
         let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
-        // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
-        pool.subscribe(Online.filter(mailboxes: mailboxes, since: last.addingTimeInterval(-3 * 86_400)))
+        let urls = relays.compactMap(URL.init(string:))
+        let keyed = groups.groups.compactMap { group in (try? groups.keys(for: group)).map { (group.id, $0) } }
+        for (id, pool) in pools where !keyed.contains(where: { $0.0 == id }) { pool.disconnect(); pools[id] = nil }
+        for (id, keys) in keyed {
+            let pool = pool(for: id)
+            pool.connect(urls, via: torOn ? torPort : nil)
+            // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
+            pool.subscribe(Online.filter(mailboxes: Online.mailboxes(for: keys, now: Date()), since: last.addingTimeInterval(-3 * 86_400)))
+        }
+        let mailboxes = watchedMailboxes
         if cloudOn {
             Task {
                 await cloud.start()
@@ -232,7 +255,7 @@ final class OnlineModel {
             return 0
         }
         seen.insert(event.id)
-        var accepted = await pool.publish(event)
+        var accepted = await pool(for: keySet.groupID).publish(event)
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
         if !message.readOnce {
             if keep {
@@ -266,7 +289,7 @@ final class OnlineModel {
                       let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0),
                       let event = try? Online.event(wire: NearbyWire.wire(frame: frame, ttl: 0), keys: keySet.keys) else { continue }
                 seen.insert(event.id)
-                let accepted = await pool.publish(event)
+                let accepted = await pool(for: group.id).publish(event)
                 guard accepted > 0, let message = Receiver.readNearby(wire: NearbyWire.wire(frame: frame, ttl: 0), trying: [keySet.keys]) else { continue }
                 // A new seal means a new identity: drop the queued copy and keep the sent one.
                 groups.deleteMessage(stored)
@@ -310,7 +333,7 @@ final class OnlineModel {
 
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
     func wipe() {
-        pool.disconnect()
+        disconnectAll()
         let cloud = cloud
         if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
         cloudOn = false

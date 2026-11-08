@@ -27,6 +27,13 @@ enum Hygiene {
         RadioNotice.reset(defaults)
     }
 
+    /// True while the screen is being recorded, mirrored or shared (AirPlay, QuickTime, screen recording).
+    /// iOS cannot block screenshots, but the app can hide while a recording runs.
+    @MainActor static var screenIsCaptured: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .contains { $0.traitCollection.sceneCaptureState == .active }
+    }
+
     /// Extension points the app refuses. Custom keyboards would see every letter typed.
     static func allowsExtensionPoint(_ identifier: UIApplication.ExtensionPointIdentifier) -> Bool {
         identifier != .keyboard
@@ -95,12 +102,20 @@ final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// Opaque screen shown whenever the app is not active, so the app switcher snapshot is blank.
+/// Opaque screen shown whenever the app is not active, so the app switcher snapshot is blank, and while
+/// the screen is recorded or mirrored.
 struct PrivacyCover: View {
+    let captured = Hygiene.screenIsCaptured
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            Image(systemName: "lock.fill").font(.system(size: 48)).foregroundStyle(.white.opacity(0.6))
+            VStack(spacing: 16) {
+                Image(systemName: "lock.fill").font(.system(size: 48)).foregroundStyle(.white.opacity(0.6))
+                if captured {
+                    Text("Hidden while the screen is recorded or shared").font(.headline)
+                        .foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.horizontal, 32)
+                }
+            }
         }
         .accessibilityHidden(true)
         .accessibilityIdentifier("privacy-cover")

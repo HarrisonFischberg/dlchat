@@ -195,8 +195,13 @@ struct RootView: View {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
         .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
+        .onAppear { if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) } }
+        // Covered when not active, and while the screen is recorded or mirrored so no message is captured.
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
+        }
         .onChange(of: scenePhase) { _, phase in
-            PrivacyCoverWindow.set(visible: phase != .active)
+            PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             if phase != .active { compose.flush() } else { groups.purgeExpired() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
