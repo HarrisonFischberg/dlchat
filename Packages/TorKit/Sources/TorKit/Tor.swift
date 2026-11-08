@@ -12,6 +12,8 @@ public final class Tor: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "dlchat.tor.control")
     private var control: Int32 = -1
+    /// tor's thread has exited; tor_run_main cannot run twice, so only an app restart brings it back.
+    private var dead = false
 
     /// Starts tor (or wakes it), waits until it has built a circuit, and returns the local SOCKS port.
     /// `progress` gets the bootstrap percentage on the way.
@@ -48,6 +50,7 @@ public final class Tor: @unchecked Sendable {
 
     private func launchIfNeeded(dataDirectory: URL) throws {
         guard control < 0 else { return }
+        guard !dead else { throw TorError.failed("tor stopped; restart the app") }
         try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true,
                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         guard let cfg = tor_main_configuration_new() else { throw TorError.failed("no configuration") }
@@ -65,8 +68,21 @@ public final class Tor: @unchecked Sendable {
         thread.name = "tor"
         thread.stackSize = 4 << 20
         thread.start()
+        // A write after tor's thread exits must fail with EPIPE, not kill the app with SIGPIPE.
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        // A stalled tor must not hang the control queue forever.
+        var wait = timeval(tv_sec: 30, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
         control = fd
-        try expectOK("AUTHENTICATE")  // the owning socket is private to us, so no password
+        do {
+            try expectOK("AUTHENTICATE")  // the owning socket is private to us, so no password
+        } catch {
+            close(fd)
+            control = -1
+            dead = true
+            throw error
+        }
     }
 
     static func arguments(dataDirectory: String) -> [String] {
@@ -106,7 +122,14 @@ public final class Tor: @unchecked Sendable {
         var chunk = [UInt8](repeating: 0, count: 4096)
         while true {
             let n = read(control, &chunk, chunk.count)
-            guard n > 0 else { throw TorError.failed("tor stopped") }
+            if n < 0, errno == EAGAIN || errno == EWOULDBLOCK { throw TorError.timedOut }
+            guard n > 0 else {
+                // EOF: tor's thread is gone and cannot be started again in this process.
+                close(control)
+                control = -1
+                dead = true
+                throw TorError.failed("tor stopped")
+            }
             buffer += chunk[0..<n]
             while let end = buffer.firstIndex(of: 10) {
                 let text = String(decoding: buffer[..<end], as: UTF8.self).trimmingCharacters(in: .newlines)

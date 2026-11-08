@@ -129,13 +129,21 @@ final class ToneListener {
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
     @ObservationIgnored private let queue = DispatchQueue(label: "dlchat.tone-decode", qos: .userInitiated)
+    /// Bumped by every start and stop, so a setup that finishes after Listen was closed tears itself down.
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var starting = false
 
     func start() async {
-        guard state != .listening else { return }
+        guard state != .listening, !starting else { return }
+        starting = true
+        defer { starting = false }
+        run += 1
+        let myRun = run
         if AVAudioApplication.shared.recordPermission == .undetermined {
             _ = await AVAudioApplication.requestRecordPermission()
         }
         guard AVAudioApplication.shared.recordPermission == .granted else { state = .denied; return }
+        guard myRun == run else { return }
 
         let queue = self.queue
         let deliver: @Sendable ([Data], Float) -> Void = { [weak self] bursts, rms in
@@ -157,6 +165,13 @@ final class ToneListener {
             state = .failed(failure.note)
             return
         case .success(let box):
+            guard myRun == run else {
+                // Stopped while the microphone was starting: never leave it on.
+                box.engine.inputNode.removeTap(onBus: 0)
+                box.engine.stop()
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                return
+            }
             engine = box.engine
         }
         refreshWarnings()
@@ -201,6 +216,7 @@ final class ToneListener {
     }
 
     func stop() {
+        run += 1
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
