@@ -119,7 +119,7 @@ struct SettingsView: View {
                         }
                     }
                     if mesh.isOn {
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
+                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
                     }
 
                     heading("Keep messages for")

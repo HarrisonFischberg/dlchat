@@ -107,6 +107,14 @@ final class MeshtasticTests: XCTestCase {
         XCTAssertEqual(sent.lastVarint(999), 42, "unknown settings pass through")
     }
 
+    func testSendsWithTheRadiosHopLimit() {
+        func lora(hops: UInt64) -> Data { var w = Meshtastic.Writer(); w.varint(field: 1, 1); w.varint(field: 8, hops); return w.data }
+        XCTAssertEqual(Meshtastic.hopLimit(currentLoRa: lora(hops: 5)), 5)
+        XCTAssertEqual(Meshtastic.hopLimit(currentLoRa: lora(hops: 9)), 3, "out of range")
+        XCTAssertEqual(Meshtastic.hopLimit(currentLoRa: Data()), 3, "unset")
+        XCTAssertEqual(Meshtastic.hopLimit(currentLoRa: nil), 3, "settings not read yet")
+    }
+
     func testLocationOffWritesExplicitZeros() throws {
         var position = Meshtastic.Writer()
         position.varint(field: 1, 900); position.varint(field: 2, 1); position.varint(field: 13, Meshtastic.GPSMode.enabled)
