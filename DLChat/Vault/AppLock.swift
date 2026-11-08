@@ -1,0 +1,276 @@
+import CommonCrypto
+import CryptoKit
+import Foundation
+import Observation
+
+/// App PIN and duress PIN. Both are stored as a salted PBKDF2 hash in the Keychain, next to the
+/// secrets they guard, so a wipe removes them too. Wrong guesses are counted in the Keychain and
+/// delay the next try, so a kill and relaunch does not reset the delay.
+///
+/// Typing the duress PIN wipes everything through `wipe` and then reports `.unlocked`, exactly as a
+/// correct PIN does, so the screen cannot tell the two apart. If the wipe fails the app stays locked,
+/// the PINs are kept and `.wipeFailed` is reported, so the person can try again.
+@MainActor
+@Observable
+final class AppLock {
+    enum Entry: Equatable {
+        case unlocked
+        case wrong(failures: Int)
+        /// Too many wrong tries: the PIN is not checked until this many seconds have passed.
+        case waiting(seconds: Int)
+        /// The duress PIN was typed but the wipe did not finish. Still locked; nothing was removed.
+        case wipeFailed
+    }
+
+    enum SetupProblem: Equatable {
+        case notDigits
+        case tooShort
+        case sameAsPIN
+        case needsPIN
+
+        var message: String {
+            switch self {
+            case .notDigits: return "Use digits only."
+            case .tooShort: return "Use at least \(AppLock.minimumLength) digits."
+            case .sameAsPIN: return "The duress PIN must differ from the PIN."
+            case .needsPIN: return "Set a PIN first."
+            }
+        }
+    }
+
+    nonisolated static let minimumLength = 6
+
+    private(set) var isLocked: Bool
+    private(set) var hasPIN: Bool
+
+    @ObservationIgnored private let vault: Vault
+    @ObservationIgnored private let rounds: UInt32
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let uptime: () -> TimeInterval
+    @ObservationIgnored private let wipe: () -> Bool
+    @ObservationIgnored private let readSecret: (String) throws -> Data?
+    /// True when the Keychain could not be read at start (for example, launched while the phone is locked). The app stays locked until a read works.
+    private var unreadable = false
+
+    // Neutral names, and the duress slot always holds 48 bytes once a PIN is set (random when there is
+    // no duress PIN), so the Keychain looks the same whether or not a duress PIN exists.
+    private static let pinAccount = "lock.1"
+    private static let duressAccount = "lock.2"
+    private static let failureAccount = "lock.3"
+    /// Names used before 2026-11-08, moved to the neutral ones at launch.
+    private static let legacyAccounts = [("lock.pin", pinAccount), ("lock.duress", duressAccount), ("lock.failures", failureAccount)]
+
+    private struct Failures: Codable {
+        var count = 0
+        var until: Date?
+        /// Wall time of the last wrong try. A clock earlier than this has been set back.
+        var last: Date?
+        /// Length of the current wait and the monotonic clock at the last wrong try. The monotonic clock
+        /// keeps counting when the wall clock is moved, so a forward jump cannot shorten the wait.
+        var seconds: TimeInterval?
+        var uptimeAtLast: TimeInterval?
+    }
+
+    /// `rounds` is lowered by tests only; `wipe` erases everything, resets the screens and says whether it worked.
+    init(
+        vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        wipe: @escaping () -> Bool, readSecret: ((String) throws -> Data?)? = nil
+    ) {
+        self.vault = vault
+        self.rounds = rounds
+        self.now = now
+        self.uptime = uptime
+        self.wipe = wipe
+        let read = readSecret ?? { try vault.secret(account: $0) }
+        self.readSecret = read
+        Self.moveLegacyItems(vault)
+        // A read error is not "no PIN": fail closed so an unreadable Keychain cannot open the app.
+        let pin = Self.present(Self.pinAccount, read)
+        hasPIN = pin ?? true
+        isLocked = pin ?? true
+        unreadable = pin == nil
+        if pin == true, Self.present(Self.duressAccount, read) == false { fillDuressSlot() }
+    }
+
+    private static func moveLegacyItems(_ vault: Vault) {
+        for (old, new) in legacyAccounts {
+            guard let data = (try? vault.secret(account: old)) ?? nil else { continue }
+            if (try? vault.setSecret(data, account: new)) != nil { try? vault.removeSecret(account: old) }
+        }
+    }
+
+    /// Random bytes in the duress slot, shaped like a stored hash. No PIN can match them.
+    private func fillDuressSlot() {
+        var bytes = Data(count: 48)
+        let status = bytes.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 48, $0.baseAddress!) }
+        if status == errSecSuccess { try? vault.setSecret(bytes, account: Self.duressAccount) }
+    }
+
+    /// nil means the Keychain could not be read.
+    private static func present(_ account: String, _ read: (String) throws -> Data?) -> Bool? {
+        do { return try read(account) != nil } catch { return nil }
+    }
+
+    private func refreshIfUnreadable() {
+        guard unreadable, let pin = Self.present(Self.pinAccount, readSecret) else { return }
+        unreadable = false
+        hasPIN = pin
+        if !pin { isLocked = false }
+    }
+
+    // MARK: Delay
+
+    /// Free tries first, then 30 seconds doubling each time, capped at an hour.
+    static func delay(afterFailures count: Int) -> TimeInterval {
+        guard count >= 3 else { return 0 }
+        return min(30 * pow(2, Double(count - 3)), 3600)
+    }
+
+    // MARK: Unlock
+
+    /// Locks again when the app goes to the background. Does nothing without a PIN.
+    func lock() {
+        if hasPIN { isLocked = true }
+    }
+
+    func enter(_ pin: String) -> Entry {
+        refreshIfUnreadable()
+        if unreadable { return .waiting(seconds: 5) }
+        var failures = loadFailures()
+        // Both hashes are always computed, so timing does not tell the duress PIN from the real one. The
+        // duress PIN is checked before the wait: it is the one PIN someone under pressure must be able to use.
+        let duress = matches(pin, account: Self.duressAccount)
+        let real = matches(pin, account: Self.pinAccount)
+        if duress {
+            guard wipe() else { return .wipeFailed }
+            hasPIN = false
+            isLocked = false
+            return .unlocked
+        }
+        let remaining = remainingWait(&failures)
+        if remaining > 0 { return .waiting(seconds: Int(remaining.rounded(.up))) }
+        if real {
+            try? vault.removeSecret(account: Self.failureAccount)
+            isLocked = false
+            return .unlocked
+        }
+        failures.count += 1
+        let wait = Self.delay(afterFailures: failures.count)
+        let current = now()
+        failures.until = wait > 0 ? current.addingTimeInterval(wait) : nil
+        failures.last = current
+        failures.seconds = wait
+        failures.uptimeAtLast = uptime()
+        saveFailures(failures)
+        return wait > 0 ? .waiting(seconds: Int(wait)) : .wrong(failures: failures.count)
+    }
+
+    /// Seconds left to wait. A wall clock set back before the last wrong try starts the full wait again
+    /// (and saves that), and within one boot the monotonic clock can only lengthen the wait.
+    private func remainingWait(_ failures: inout Failures) -> TimeInterval {
+        guard let until = failures.until else { return 0 }
+        let current = now()
+        if let last = failures.last, current < last {
+            let wait = Self.delay(afterFailures: failures.count)
+            failures.until = current.addingTimeInterval(wait)
+            failures.last = current
+            failures.seconds = wait
+            failures.uptimeAtLast = uptime()
+            saveFailures(failures)
+            return wait
+        }
+        var left = until.timeIntervalSince(current)
+        if let seconds = failures.seconds, let at = failures.uptimeAtLast, uptime() >= at {
+            left = max(left, seconds - (uptime() - at))
+        }
+        return max(left, 0)
+    }
+
+    // MARK: Setup
+
+    func setPIN(_ pin: String) -> SetupProblem? {
+        if let problem = Self.check(pin) { return problem }
+        if matches(pin, account: Self.duressAccount) { return .sameAsPIN }
+        guard store(pin, account: Self.pinAccount) else { return .tooShort }
+        hasPIN = true
+        if Self.present(Self.duressAccount, readSecret) == false { fillDuressSlot() }
+        return nil
+    }
+
+    func setDuressPIN(_ pin: String) -> SetupProblem? {
+        guard hasPIN else { return .needsPIN }
+        if let problem = Self.check(pin) { return problem }
+        if matches(pin, account: Self.pinAccount) { return .sameAsPIN }
+        guard store(pin, account: Self.duressAccount) else { return .tooShort }
+        return nil
+    }
+
+    /// Removes the PIN and the duress PIN. The person is already past the lock screen.
+    func removePINs() {
+        for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount] + Self.legacyAccounts.map(\.0) {
+            try? vault.removeSecret(account: account)
+        }
+        hasPIN = false
+        isLocked = false
+    }
+
+    private static func check(_ pin: String) -> SetupProblem? {
+        if !pin.allSatisfy({ $0.isASCII && $0.isNumber }) { return .notDigits }
+        if pin.count < minimumLength { return .tooShort }
+        return nil
+    }
+
+    // MARK: Hashing
+
+    private func store(_ pin: String, account: String) -> Bool {
+        var salt = Data(count: 16)
+        let status = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
+        guard status == errSecSuccess else { return false }
+        do {
+            try vault.setSecret(salt + hash(pin, salt: salt), account: account)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func matches(_ pin: String, account: String) -> Bool {
+        // Always hash, even with nothing stored, so the time taken does not say whether a duress PIN exists.
+        let stored = (try? readSecret(account)) ?? nil
+        let blob = stored.flatMap { $0.count == 48 ? $0 : nil } ?? Data(count: 48)
+        let salt = blob.prefix(16)
+        let expected = Data(blob.suffix(32))
+        let actual = hash(pin, salt: Data(salt))
+        var difference: UInt8 = stored == nil ? 1 : 0
+        for (a, b) in zip(actual, expected) { difference |= a ^ b }
+        return difference == 0
+    }
+
+    private func hash(_ pin: String, salt: Data) -> Data {
+        let password = Array(pin.utf8)
+        var out = Data(count: 32)
+        let status = out.withUnsafeMutableBytes { outBytes in
+            salt.withUnsafeBytes { saltBytes in
+                CCKeyDerivationPBKDF(
+                    CCPBKDFAlgorithm(kCCPBKDF2), password.map { Int8(bitPattern: $0) }, password.count,
+                    saltBytes.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds,
+                    outBytes.bindMemory(to: UInt8.self).baseAddress, 32)
+            }
+        }
+        precondition(status == kCCSuccess, "PBKDF2 failed")
+        return out
+    }
+
+    // MARK: Failure count
+
+    private func loadFailures() -> Failures {
+        guard let data = (try? readSecret(Self.failureAccount)) ?? nil else { return Failures() }
+        return (try? JSONDecoder().decode(Failures.self, from: data)) ?? Failures()
+    }
+
+    private func saveFailures(_ failures: Failures) {
+        if let data = try? JSONEncoder().encode(failures) { try? vault.setSecret(data, account: Self.failureAccount) }
+    }
+}

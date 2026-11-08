@@ -1,6 +1,6 @@
 # dlchat
 
-Offline grid-down encrypted messaging: a shared 7-word phrase turns messages into word gibberish or audio tones (also Bluetooth and QR) that only phrase holders can decrypt
+Offline grid-down encrypted messaging: a shared generated phrase (10, 15 or 20 words) turns messages into word gibberish or audio tones (also Bluetooth and QR) that only phrase holders can decrypt
 
 ## Workflow
 
@@ -22,11 +22,12 @@ loop, Impeccable. Verify each before claiming use: `docs/tool-environment.md`.
 
 | Check | Command |
 | --- | --- |
-| tests | TODO |
-| types | TODO |
-| lint | TODO |
-| build | TODO |
-| e2e | TODO |
+| setup (once after cloning) | `sh scripts/fetch-tor.sh` |
+| tests | `swift test --package-path Packages/DLCore` |
+| types | Covered by the Swift compiler |
+| lint | None; compile with warnings as errors in DLCore |
+| build | `xcodebuild -project DLChat.xcodeproj -scheme DLChat -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build` |
+| e2e | `xcodebuild test -project DLChat.xcodeproj -scheme DLChat -destination 'platform=iOS Simulator,name=iPhone 18 Pro'` |
 
 ## Artifacts
 

@@ -1,0 +1,75 @@
+import Foundation
+
+/// Plain-language copy for Settings, and the message export. No legal entity, contact or hosted URL
+/// exists yet (launch blockers 4 and 7), so none is named here. Nothing below claims legal review.
+enum SettingsText {
+    static let protectedList = [
+        "Message text and drafts are sealed on this phone and excluded from backups.",
+        "Phrases and keys sit in the Keychain, on this phone only.",
+        "Anyone without your phrase hears only gibberish words or sound.",
+        "A wipe, or the duress PIN, erases all of it: the sealed file is deleted and its key is dropped from the Keychain.",
+    ]
+
+    static let notProtectedList = [
+        "That you are sending something, when, and how long it is: the words, sound or code can be seen and heard by anyone nearby.",
+        "With online chat on: relays see your internet address and when you post, if you turn Tor off in Settings (it is on by default). With Tor, your internet provider can still see that you use Tor.",
+        "A phrase that is lost, photographed or shared. Anyone who has it can read every message in the group, past and future: there is no forward secrecy.",
+        "A phone that is unlocked, or one where someone watches you read.",
+        "The app PIN only guards the screen. It adds no encryption: your messages are sealed the same way with or without it.",
+        "Forensic recovery. A wipe drops the key and deletes the files, but we cannot rule out that someone with lab tools recovers traces from the phone's storage.",
+        "Radio rules. Encrypted traffic may be prohibited on some radio services.",
+        "Independent review: the design has not been checked by an outside cryptographer.",
+    ]
+
+    static let exportNote = "Export writes your received messages as plain text. Once shared, they are no longer encrypted and no longer erased by retention or wipe. Phrases are never included."
+
+    static let deletionNote = "There are no accounts and nothing is sent to the developer, so there is nothing to delete elsewhere. Wipe erases everything on this phone."
+
+    struct Document: Identifiable {
+        let id: String
+        let title: String
+        let paragraphs: [String]
+    }
+
+    static let privacy = Document(id: "privacy", title: "Privacy", paragraphs: [
+        "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company.",
+        "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
+        "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
+        "A hosted privacy policy and contact are not published yet.",
+    ])
+
+    static let terms = Document(id: "terms", title: "Terms", paragraphs: [
+        "DLChat is provided as it is, with no promise that it will work, be available, or keep a message private against every threat. Read what is and is not protected in Settings.",
+        "You are responsible for how you use it, including any radio rules where you are. This is not legal advice, and DLChat is not approved or certified by any regulator.",
+        "Keep your phrase on paper. If you lose it, or wipe the phone, nobody can recover your messages.",
+        "These are plain-language terms. They have not been reviewed by a lawyer, and no legal entity or contact is named yet.",
+    ])
+
+    static let licenses = Document(id: "licenses", title: "Licenses", paragraphs: [
+        "DLChat uses no third-party code. It uses Apple frameworks, including CryptoKit and CommonCrypto, for all cryptography.",
+        "The 1024-word list is derived from two lists.",
+        "BIP39 English word list, MIT License, from BIP-0039 (github.com/bitcoin/bips).",
+        "EFF short wordlist 1, Creative Commons Attribution 3.0 US, Electronic Frontier Foundation (eff.org/dice).",
+        "The frequency word list source is still awaiting a license review.",
+    ])
+
+    static let documents = [privacy, terms, licenses]
+}
+
+/// Received messages as plain text for the share sheet. Never includes phrases or keys.
+enum MessageExport {
+    static func text(messages: [StoredMessage], groupNames: [UUID: String], now: Date = Date()) -> String {
+        guard !messages.isEmpty else { return "" }
+        var lines = ["DLChat received messages, exported \(now.formatted(date: .abbreviated, time: .shortened))", ""]
+        for m in messages.sorted(by: { $0.sentAt < $1.sentAt }) {
+            var head = "[\(m.sentAt.formatted(date: .abbreviated, time: .shortened))]"
+            if let name = groupNames[m.groupID] { head += " \(name)" }
+            if !m.room.isEmpty { head += " / \(m.room)" }
+            if m.duress { head += " (sent under pressure)" }
+            lines.append(head)
+            lines.append(m.text)
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+}

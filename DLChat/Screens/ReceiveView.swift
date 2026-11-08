@@ -1,0 +1,218 @@
+import DLCore
+import SwiftUI
+
+/// Receive: result on top, a real entry field with suggestions, and the words typed so far.
+struct ReceiveView: View {
+    let decode: DecodeModel
+    let groups: GroupModel
+    let radioGate: (@escaping () -> Void) -> Void
+    /// Puts a reply in the Send box for the given group and room.
+    var reply: ((String, UUID, String) -> Void)?
+    var hasDraft: ((UUID) -> Bool)?
+    @FocusState private var focused: Bool
+    @State private var showingHistory = false
+    @State private var copied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scanning = Launch().screen == .scan
+    @State private var listening = Launch().screen == .listen
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DLSpace.md) {
+                result
+                // Short placeholder: a one-line field must not clip at the largest text sizes.
+                TextField("Type a word", text: Bindable(decode).typed)
+                    .focused($focused).submitLabel(.next)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .onChange(of: decode.typed) { decode.ingestTyped() }
+                    .onSubmit { decode.submit(); focused = true }
+                    .dlField(focused: focused) { focused = true }
+                    .accessibilityIdentifier("word-field")
+                if !decode.suggestions.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: DLSpace.xs) {
+                            ForEach(decode.suggestions, id: \.self) { s in
+                                Button { decode.add(s); focused = true } label: {
+                                    Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                                        .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
+                                        .background(Color.dlPanel, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+                }
+                ButtonPair {
+                    Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
+                } second: {
+                    Button("Undo") { decode.undo() }.buttonStyle(.dlSecondary).disabled(decode.entered.isEmpty)
+                }
+                if decode.canRepair {
+                    Button("Try to repair") { focused = false; decode.repair() }.buttonStyle(.dlSecondary)
+                }
+                if !decode.entered.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DLSpace.xs)], spacing: DLSpace.xs) {
+                        ForEach(decode.entered.indices, id: \.self) { i in
+                            let word = decode.entered[i]
+                            WordChip(word: word, missing: word == Repair.missingMarker || WordList.index(of: word) == nil)
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    Button("Start over") { decode.clear() }
+                        .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
+                }
+                // Typing heard words is the main job here; the other ways a message arrives sit below it.
+                if !focused {
+                    ButtonPair {
+                        Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
+                    } second: {
+                        Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
+                    }
+                    .padding(.top, DLSpace.sm)
+                    Button("Received messages and rooms") { showingHistory = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
+                }
+            }
+            .padding(DLSpace.md)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .fullScreenCover(isPresented: $scanning) {
+            QRScanView(title: "Scan a message", rejected: "That code is not a message for your groups.",
+                       onFound: { decode.readScanned($0) }) { scanning = false }
+        }
+        .fullScreenCover(isPresented: $listening) {
+            ToneListenView(onHeard: { decode.readHeard($0) }) { listening = false }
+        }
+        .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
+    }
+
+    @ViewBuilder private var result: some View {
+        VStack(alignment: .leading, spacing: DLSpace.xs) {
+            if !decode.hasGroup {
+                Text("No group yet").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+                Text("Create or join a group first (top left). Only its members can read a message.")
+                    .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+            } else {
+                switch decode.outcome {
+                case .message(let message, let groupName):
+                    messageCard(message, groupName: groupName)
+                case .repairing:
+                    Text("Trying to repair").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+                    Text("Testing one changed word at a time.").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                case .notRead:
+                    Text("Could not decrypt").font(.dl(.title2, .bold)).foregroundStyle(Color.dlWarn)
+                    Text("No single changed word makes it readable. Check the words against what was said, add ? for any missed word, or ask for it again. It may be for another group.")
+                        .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                case .typing:
+                    typing
+                }
+            }
+        }
+        .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .accessibilityElement(children: .contain)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: resultKind)
+        // A haptic when a message opens or cannot be read, so the result is felt as well as seen.
+        .sensoryFeedback(trigger: resultKind) { _, new in new == 1 ? .success : new == 2 ? .error : nil }
+    }
+
+    /// 0 typing or repairing, 1 a message, 2 could not decrypt.
+    private var resultKind: Int {
+        switch decode.outcome {
+        case .message: return 1
+        case .notRead: return 2
+        default: return 0
+        }
+    }
+
+    @ViewBuilder private var typing: some View {
+        let count = decode.entered.count
+        if focused {
+            Text("\(count) words so far").font(.dl(.headline)).foregroundStyle(Color.dlSoft)
+        } else {
+            Text("\(count) words so far").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+            if decode.gaps > 1 {
+                Text("\(decode.gaps) words are missing or not on the list. Only one can be repaired: fix the others first.")
+                    .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+            } else {
+                Text("Keep typing. The message appears when it can be read.")
+                    .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+            }
+        }
+    }
+
+    @ViewBuilder private func messageCard(_ message: ReadMessage, groupName: String?) -> some View {
+        Text(message.text).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
+            .accessibilityIdentifier("decoded-text")
+        let once = message.readOnce
+        if !once {
+            Button(copied ? "Copied for 1 minute" : "Copy text") {
+                Hygiene.copyPlaintext(message.text)
+                copied = true
+                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+            .sensoryFeedback(.success, trigger: copied) { _, now in now }
+        }
+        if let reply, let target = decode.replyTarget(for: message) {
+            if hasDraft?(target.groupID) ?? false {
+                Text("To reply \"got it\", send or clear your draft in Send first.")
+                    .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                    .accessibilityIdentifier("reply-draft-note")
+            } else {
+                // A read-once message is not quoted: the reply is saved as a draft.
+                Button("Reply: got it") { reply(DecodeModel.gotItText(for: once ? "" : message.text), target.groupID, target.room) }
+                    .buttonStyle(.dlPrimary).accessibilityIdentifier("reply-got-it")
+                    .accessibilityHint("Puts a short reply in Send, so the sender knows it arrived")
+            }
+        }
+        if let repair = message.repair {
+            Label(repairNote(repair), systemImage: "wrench.and.screwdriver")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)
+        } else {
+            Label("Verified", systemImage: "checkmark.seal")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo)
+        }
+        if let first = decode.heardBefore {
+            Label("Already received \(first.formatted(date: .abbreviated, time: .shortened)). This may be the same message sent again.", systemImage: "arrow.triangle.2.circlepath")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                .accessibilityIdentifier("already-received")
+        }
+        if message.readOnce {
+            Label("Read once: the sender asked that this not be kept. It is not in History.", systemImage: "eye.slash")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                .accessibilityIdentifier("read-once-note")
+        }
+        if message.duress {
+            Label("The sender marked this as sent under pressure. Treat it with care.", systemImage: "exclamationmark.triangle")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+        }
+        switch Receiver.timeNote(sentAt: message.sentAt) {
+        case .normal:
+            Text("Sent \(Self.relative(message.sentAt))").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+        case .clockMayDiffer:
+            Label("Sent \(message.sentAt.formatted(date: .abbreviated, time: .shortened)), which is ahead of this phone's clock. One clock may be wrong.", systemImage: "clock.badge.exclamationmark")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+        case .old:
+            Label("Sent \(message.sentAt.formatted(date: .abbreviated, time: .shortened)). This is an old message, possibly sent again.", systemImage: "clock.arrow.circlepath")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+        }
+        if let groupName {
+            Text("From group \(groupName)").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+        }
+    }
+
+    private func repairNote(_ repair: Repaired) -> String {
+        let place = "word \(repair.position + 1)"
+        if repair.wasMissing {
+            return "Repaired: filled in \(place) with \"\(repair.replacement)\""
+        }
+        return "Repaired: \(place) was \"\(repair.heard ?? "")\", now \"\(repair.replacement)\""
+    }
+
+    private static func relative(_ date: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f.localizedString(for: date, relativeTo: Date())
+    }
+}

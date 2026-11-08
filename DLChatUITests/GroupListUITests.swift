@@ -1,0 +1,126 @@
+import XCTest
+
+/// The group pill opens a group list: view a group's phrase behind a hold, then remove it.
+/// Uses the throwaway `-seed-demo` vault (one group named "Demo group").
+final class GroupListUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo"]
+        app.launch()
+        let show = app.buttons["Show the words"]
+        XCTAssertTrue(show.waitForExistence(timeout: 20))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: show)
+        waitForExpectations(timeout: 10)
+        return app
+    }
+
+    func testPillOpensTheListAndPhraseNeedsAHold() throws {
+        let app = launch()
+        app.buttons["Group Demo group. Open group details"].tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["choose-Demo group"].label, "Demo group, active group")
+        app.buttons["details-Demo group"].tap()
+
+        let reveal = app.buttons["hold-reveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["group-phrase"].exists, "the phrase is hidden until held")
+        reveal.press(forDuration: 1.0, thenDragTo: reveal)
+        XCTAssertFalse(app.staticTexts["group-phrase"].exists, "letting go hides it again")
+    }
+
+    func testRemovingTheGroupErasesItAndSendIsDisabled() throws {
+        let app = launch()
+        app.buttons["Group Demo group. Open group details"].tap()
+        app.buttons["details-Demo group"].tap()
+
+        let remove = app.buttons["remove-group"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        remove.tap()
+        // Declining the confirmation keeps the group.
+        // The system dialog has no Cancel button on this layout; a tap outside it dismisses it.
+        XCTAssertTrue(app.buttons["Remove and erase"].waitForExistence(timeout: 10))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["Remove and erase"])
+        waitForExpectations(timeout: 10)
+        XCTAssertTrue(remove.exists)
+
+        remove.tap()
+        app.buttons["Remove and erase"].tap()
+        XCTAssertTrue(app.staticTexts["No groups yet. Create one and share its words in person, or join with a phrase you were given."].waitForExistence(timeout: 10))
+        app.buttons["groups-done"].tap()
+        XCTAssertTrue(app.staticTexts["Create or join a group first (top left)."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Show the words"].isEnabled)
+    }
+
+    /// An invite link opens Join with the phrase checked, shows the safety words, and joins on one tap.
+    /// New group is already open, as on first run, so the link has to replace it.
+    func testInviteLinkOpensJoinAndJoins() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Make the phrase"].waitForExistence(timeout: 20))
+        app.open(URL(string: "dlchat://join?name=Porch#badge-foam-chunk-kingdom-spoil-wages-denim-taxi-vixen-flag")!)
+
+        XCTAssertTrue(app.staticTexts["This came from a link, which anyone can make. Join only if the person you expect reads you these same three safety words aloud."].waitForExistence(timeout: 15))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "invite-join"; shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["Join group"].tap()
+        // A joined group is added to the list; the active group stays as it was.
+        let pill = app.buttons["Group Demo group. Open group details"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        pill.tap()
+        XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
+    }
+
+    /// Create can make a picture invite: the painted picture and a five-word password, ready to share.
+    func testCreateMakesAPictureInvite() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create", "-reveal-held"]
+        app.launch()
+        let make = app.buttons["Make the phrase"]
+        XCTAssertTrue(make.waitForExistence(timeout: 20))
+        make.tap()
+        let picture = app.buttons["make-picture"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
+        picture.tap()
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "picture-invite"; shot.lifetime = .keepAlways
+        add(shot)
+        let password = app.descendants(matching: .any)["picture-password"].firstMatch
+        XCTAssertTrue(password.exists)
+        XCTAssertEqual(password.label.split(separator: " ").count, 6, "\"Password:\" and five words")
+        // The throwaway password, so the screenshot above can be opened by DLCore's screenshot check.
+        let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
+        add(words)
+        // Six words: a new password and a new picture.
+        app.segmentedControls["password-length"].buttons["6 words"].tap()
+        expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
+        waitForExpectations(timeout: 20)
+        XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 20))
+    }
+
+    /// A screenshot of the invite screen must not carry the password: the words wait behind a hold.
+    func testPicturePasswordIsHiddenUntilHeld() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        let make = app.buttons["Make the phrase"]
+        XCTAssertTrue(make.waitForExistence(timeout: 20))
+        make.tap()
+        let picture = app.buttons["make-picture"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
+        picture.tap()
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["hold-reveal"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["picture-password"].exists, "hidden until held")
+    }
+}

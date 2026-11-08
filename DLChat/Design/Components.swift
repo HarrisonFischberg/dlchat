@@ -1,0 +1,267 @@
+import SwiftUI
+import UIKit
+
+// Reusable pieces from DESIGN.md. Screens compose these and add no styling of their own.
+
+struct DLButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, danger }
+    var kind: Kind = .primary
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func makeBody(configuration: Configuration) -> some View {
+        // Primary: the one neon pill. Secondary: a bone outline, so green stays reserved. Danger: red on panel.
+        // Disabled: panel with soft ink and an outline, legible but plainly not ready (a faded neon pill read as broken).
+        let fill: Color = switch kind { case .primary: enabled ? .dlGo : .dlPanel; case .secondary: .clear; case .danger: .dlPanel }
+        let ink: Color = switch kind {
+        case _ where !enabled: .dlSoft
+        case .primary: .dlNight
+        case .secondary: .dlText
+        case .danger: .dlWarn
+        }
+        configuration.label
+            .font(.dl(.title3, .bold))
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, DLSpace.xs)
+            .padding(.horizontal, DLSpace.lg)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(fill, in: Capsule())
+            .overlay {
+                if kind != .primary || !enabled {
+                    Capsule().stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
+                }
+            }
+            .dlGlow(kind == .primary && enabled)
+            .animation(.snappy(duration: 0.2), value: enabled)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == DLButtonStyle {
+    static var dlPrimary: DLButtonStyle { .init(kind: .primary) }
+    static var dlSecondary: DLButtonStyle { .init(kind: .secondary) }
+    static var dlDanger: DLButtonStyle { .init(kind: .danger) }
+}
+
+/// Fields need their own edge: Panel Slate on Night Slate is only about 1.15:1 (the Edge Rule).
+struct DLFieldStyle: ViewModifier {
+    var focused: Bool
+    var minHeight: CGFloat = 0
+    /// Focuses the field from anywhere in the box. The text field is smaller than the box (padding, minHeight),
+    /// so without this a tap there misses it, or hits a screen's dismiss-keyboard gesture.
+    var onTap: (() -> Void)?
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            .font(.dl(.title2))
+            .foregroundStyle(Color.dlText)
+            .padding(18)
+            .background(Color.dlPanel, in: RoundedRectangle.panel())
+            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
+            .dlGlow(focused, radius: 10)
+            .contentShape(RoundedRectangle.panel())
+            .onTapGesture { onTap?() }
+    }
+}
+
+extension View {
+    func dlField(focused: Bool, minHeight: CGFloat = 0, onTap: (() -> Void)? = nil) -> some View {
+        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, onTap: onTap))
+    }
+}
+
+struct WordChip: View {
+    let word: String
+    var missing = false
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Text(word)
+            .font(.dl(.callout, .semibold))
+            .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
+            .minimumScaleFactor(0.7).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: DLSize.control)
+            .background(Color.dlPanel, in: Capsule())
+            .overlay(Capsule().stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
+            .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
+    }
+}
+
+/// Send / Receive: the active mode is Console White, so green stays reserved for the one primary action.
+struct ModeSwitch: View {
+    @Binding var mode: Int
+    let labels: [String]
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        HStack(spacing: DLSpace.sm) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button { withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
+                    Text(labels[i])
+                        .font(.dl(.title3, .bold))
+                        .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
+                        .minimumScaleFactor(0.7).lineLimit(1)
+                        .padding(.horizontal, DLSpace.md)
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: Capsule())
+                        .overlay { if contrast == .increased && mode != i { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
+                }
+                .accessibilityAddTraits(mode == i ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// The app's main sections as a slider under the top bar: always on screen, keyboard up or not,
+/// so no section can trap you. The highlight slides to the chosen tab.
+struct TabSlider: View {
+    @Binding var selection: Int
+    let labels: [String]
+    @Namespace private var highlight
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(labels.indices, id: \.self) { i in
+                // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
+                // (the .animation below); the content swaps at once, like a system tab bar.
+                Button { selection = i } label: {
+                    Text(labels[i].uppercased())
+                        .dlCaps(.footnote)
+                        .accessibilityLabel(labels[i])
+                        .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
+                        .lineLimit(2).multilineTextAlignment(.center)
+                        .padding(.horizontal, DLSpace.xs)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if selection == i {
+                                Capsule().fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .accessibilityAddTraits(selection == i ? .isSelected : [])
+            }
+        }
+        // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
+        .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
+        .background(Color.dlPanel, in: Capsule())
+        .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+    }
+}
+
+struct GroupPill: View {
+    let name: String
+    let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Button(action: action) {
+            Label(name, systemImage: "person.3.fill")
+                .font(.dl(.headline))
+                .foregroundStyle(Color.dlText)
+                .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
+                .background(Color.dlPanel, in: Capsule())
+                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+        }
+        .accessibilityLabel("Group \(name). Open group details")
+    }
+}
+
+/// Wipe needs a deliberate 3 second hold. VoiceOver gets a custom action, since holding is a gesture.
+struct HoldToWipeButton: View {
+    var seconds = 3.0
+    /// Returns false when the wipe did not finish; the button then says so and can be held again.
+    let onWipe: () -> Bool
+    @State private var held = false
+    @State private var failed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: DLSpace.xs) {
+            button
+            if failed {
+                Text("The wipe did not finish, so some data may remain. Hold again to retry.")
+                    .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                    .multilineTextAlignment(.center).accessibilityIdentifier("wipe-failed")
+            }
+        }
+    }
+
+    private func wipe() {
+        failed = !onWipe()
+    }
+
+    private var button: some View {
+        Text(held ? "Keep holding…" : "Hold to wipe everything")
+            .font(.dl(.title3, .bold))
+            .foregroundStyle(Color.dlWarn)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle().fill(Color.dlWarn.opacity(0.28))
+                        .frame(width: held ? geo.size.width : 0)
+                        .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
+                }
+            }
+            .background(Color.dlPanel, in: Capsule())
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+            .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                held = false
+                wipe()
+            }, onPressingChanged: { held = $0 })
+            .accessibilityElement()
+            .accessibilityLabel("Wipe everything")
+            .accessibilityHint("Press and hold for three seconds. Erases all groups, phrases and messages. This cannot be undone.")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Wipe everything now", wipe)
+    }
+}
+
+/// Two buttons side by side, stacked once text is large enough that labels would truncate.
+struct ButtonPair<A: View, B: View>: View {
+    @ViewBuilder var first: A
+    @ViewBuilder var second: B
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DLSpace.sm) { first; second }
+            VStack(spacing: DLSpace.sm) { first; second }
+        }
+    }
+}
+
+/// Picks how long received messages are kept. Choosing a shorter time erases messages at once and
+/// cannot be undone, so it asks first.
+struct RetentionPicker: View {
+    let groups: GroupModel
+    var changed: () -> Void = {}
+    @State private var pending: Retention?
+
+    private func isShorter(_ new: Retention) -> Bool {
+        let old = groups.retention.seconds ?? .infinity
+        return (new.seconds ?? .infinity) < old
+    }
+
+    var body: some View {
+        Picker("Keep messages for", selection: Binding(get: { groups.retention }, set: choose)) {
+            ForEach(Retention.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu).frame(minHeight: DLSize.control)
+        .confirmationDialog("Keep messages for \(pending?.title ?? "")?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
+            Button("Erase older messages", role: .destructive) {
+                if let pending { groups.setRetention(pending); changed() }
+                pending = nil
+            }
+        } message: {
+            Text("Messages older than this are erased now. This cannot be undone.")
+        }
+    }
+
+    private func choose(_ new: Retention) {
+        if isShorter(new) { pending = new } else { groups.setRetention(new); changed() }
+    }
+}

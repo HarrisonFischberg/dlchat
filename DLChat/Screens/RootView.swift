@@ -1,0 +1,388 @@
+import DLCore
+import SwiftUI
+import UIKit
+
+struct RootView: View {
+    let start: Screen?
+    @State private var groups: GroupModel
+    @State private var compose: ComposeModel
+    @State private var decode: DecodeModel
+    @State private var lock: AppLock
+    @State private var online: OnlineModel
+@State private var mesh: MeshtasticModel
+    @State private var safety = false
+    @State private var settings = false
+    @State private var mode = 0
+    @State private var reading = false
+    @State private var showingQR = false
+    @State private var playingTones = false
+    @State private var creating = false
+    @State private var invite: GroupInvite?
+    @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
+    @State private var picking = false
+    @State private var radioNotice = false
+    @State private var radioContinue: (() -> Void)?
+    @State private var radioAccepted = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(start: Screen?) {
+        self.start = start
+        let model = GroupModel.make()
+        _groups = State(initialValue: model)
+        let decodeModel = DecodeModel(groups: model)
+        _decode = State(initialValue: decodeModel)
+        let composeModel = ComposeModel(groups: model)
+        _compose = State(initialValue: composeModel)
+        // Nearby phones was removed: drop its old setting and any frames it held for passing on.
+        UserDefaults.standard.removeObject(forKey: "relayOn")
+        if !model.relayStore().entries.isEmpty { model.saveRelay(RelayStore()) }
+        let onlineModel = OnlineModel(groups: model)
+        _online = State(initialValue: onlineModel)
+        let meshModel = MeshtasticModel()
+        meshModel.onWire = { onlineModel.store(wire: $0) }
+        _mesh = State(initialValue: meshModel)
+        _lock = State(initialValue: AppLock(vault: model.vault) {
+            Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
+        })
+    }
+
+    /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
+    /// then the Vault is erased. Returns false when the Vault could not be erased.
+    private static func wipe(compose: ComposeModel, decode: DecodeModel,
+                             online: OnlineModel, mesh: MeshtasticModel, groups: GroupModel) -> Bool {
+        compose.discard()
+        decode.clear()
+        online.wipe()
+        mesh.wipe()
+        let wiped = groups.wipeEverything()
+        Hygiene.clearAfterWipe()
+        return wiped
+    }
+
+    /// Panic wipe. The PIN is kept when the Vault could not be erased, so the lock still holds.
+    private func wipeEverything() -> Bool {
+        let wiped = Self.wipe(compose: compose, decode: decode, online: online, mesh: mesh, groups: groups)
+        if wiped { lock.removePINs() }
+        return wiped
+    }
+
+    private func showWords() {
+        if compose.prepareWords() { reading = true }
+    }
+
+    private func showQR() {
+        if compose.prepareQR() { showingQR = true }
+    }
+
+    private func showTones() {
+        if compose.prepareTone() { playingTones = true }
+    }
+
+    /// Runs `action` now if the radio-rules notice has been seen, otherwise after the person accepts it.
+    private func afterRadioNotice(_ action: @escaping () -> Void) {
+        if RadioNotice.seen() { action(); return }
+        radioContinue = action
+        radioAccepted = false
+        radioNotice = true
+    }
+
+    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
+    /// "Reply: got it": switch to the message's group and room and put the reply in Send. Only offered
+    /// when that group has no draft, so a draft is never merged into the reply or moved to another room.
+    private func replyInSend(_ text: String, groupID: UUID, room: String) {
+        guard !hasDraft(groupID) else { return }
+        if let group = groups.groups.first(where: { $0.id == groupID }) { groups.setActive(group) }
+        compose.syncGroup()
+        compose.room = room
+        compose.text = text
+        mode = 0
+    }
+
+    private func hasDraft(_ groupID: UUID) -> Bool {
+        let text = compose.group?.id == groupID ? compose.text : groups.draft(for: groupID)
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @discardableResult private func closeAll() -> Bool {
+        let open = reading || showingQR || playingTones || safety || settings || radioNotice || picking || creating
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            reading = false; showingQR = false; playingTones = false
+            safety = false; settings = false; radioNotice = false; picking = false; creating = false
+        }
+        return open
+    }
+
+    /// An invite link opens Join on the checked phrase and its safety words. Whatever was open closes first.
+    private func open(_ found: GroupInvite) {
+        let wasOpen = closeAll()
+        Task {
+            let started = ContinuousClock.now
+            let checked = await groups.prepareJoin(found.phrase)
+            // shortcut: fixed wait for the dismissal (and its onDismiss, which clears `invite`) to finish before
+            // presenting; SwiftUI drops a sheet presented mid-dismiss. Upgrade if dismissals ever animate longer.
+            if wasOpen { try? await Task.sleep(until: started + .milliseconds(600)) }
+            invite = found
+            inviteCheck = checked
+            creating = true
+        }
+    }
+
+    private func pill(oneLine: Bool) -> some View {
+        GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
+            .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
+    }
+
+    var body: some View {
+        ZStack {
+            Color.dlNight.ignoresSafeArea()
+            VStack(spacing: 0) {
+                // At the largest text sizes the pill gets its own row instead of wrapping mid-word.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        pill(oneLine: true)
+                        Spacer()
+                        if lock.hasPIN { LockNowButton { lock.lock() } }
+                        SettingsButton { settings = true }
+                        SafetyButton { safety = true }
+                    }
+                    VStack(alignment: .leading, spacing: DLSpace.xs) {
+                        HStack {
+                            Spacer()
+                            if lock.hasPIN { LockNowButton { lock.lock() } }
+                            SettingsButton { settings = true }; SafetyButton { safety = true }
+                        }
+                        pill(oneLine: false)
+                    }
+                }
+                .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+
+                TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
+                    .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
+
+                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+
+            }
+        }
+        // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
+        .overlay { if lock.isLocked { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
+        .onChange(of: lock.isLocked, initial: true) { _, locked in
+            LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
+        }
+        .tint(Color.dlGo)
+        .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $reading) {
+            TeleprompterView(words: compose.words, lock: lock, wipe: wipeEverything) { reading = false; compose.duress = false }
+        }
+        .fullScreenCover(isPresented: $showingQR) {
+            QRShowView(payload: compose.qr, lock: lock, wipe: wipeEverything) { showingQR = false; compose.duress = false }
+        }
+        .fullScreenCover(isPresented: $playingTones) {
+            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
+        }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
+        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $radioNotice, onDismiss: {
+            if radioAccepted { radioContinue?() }
+            radioContinue = nil
+        }) {
+            RadioNoticeView(onContinue: { RadioNotice.markSeen(); radioAccepted = true; radioNotice = false }) { radioNotice = false }
+                .interactiveDismissDisabled()
+        }
+        .sheet(isPresented: $picking) { GroupListView(groups: groups) { picking = false } }
+        .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
+            GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
+        }
+        .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
+        .onAppear { if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) } }
+        // Covered when not active, and while the screen is recorded or mirrored so no message is captured.
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
+            if phase != .active { compose.flush() } else { groups.purgeExpired() }
+            online.setActive(phase == .active)
+            if phase == .background { lock.lock() }
+        }
+        .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
+        .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
+        // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
+        .onChange(of: groups.wipes) { _, _ in closeAll() }
+        .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe(); mesh.wipe() }
+            // UI tests point online chat at a local address so they never post to real relays.
+            if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
+            // ...and can keep Tor off, so they never reach the Tor network either.
+            if ProcessInfo.processInfo.arguments.contains("-no-tor") { online.setTor(false) }
+            await groups.seedDemoIfNeeded()
+            #endif
+            compose.syncGroup()
+            decode.refreshKeys()
+            groups.purgeExpired()
+            online.setActive(scenePhase == .active)
+            switch start {
+            case .decode: mode = 1
+            case .readout: showWords()
+            case .qr: showQR()
+            case .scan, .listen: mode = 1
+            case .tones: showTones()
+            case .create: creating = true
+            case .groups: picking = true
+            case .practice, .radio, .settings: settings = true
+            case .notice: afterRadioNotice(showTones)
+            case .chat: mode = 2
+            case .safety: safety = true
+            // First run, or no group yet: start on New group, unless an invite link is already opening Join.
+            default: if groups.groups.isEmpty && invite == nil { creating = true }
+            }
+        }
+    }
+}
+
+private struct SendView: View {
+    let compose: ComposeModel
+    let show: () -> Void
+    let showQR: () -> Void
+    let showTones: () -> Void
+    @FocusState private var focused: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
+
+    private func toggleDuress() {
+        compose.duress.toggle()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    var body: some View {
+        // Scrolls only when the content does not fit (large text), so the top bar stays on screen. One copy of
+        // `content`: ViewThatFits built two message fields on one focus flag, so focus could land on the hidden one.
+        GeometryReader { geo in
+            ScrollView { content.frame(minHeight: geo.size.height) }
+                .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: DLSpace.md) {
+            TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
+                .accessibilityIdentifier("compose-field")
+                .focused($focused).submitLabel(.done)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .dlField(focused: focused, minHeight: 140) { focused = true }
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.dlText).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(compose.count)))
+                    .animation(.snappy(duration: 0.2), value: compose.count)
+                Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+            }
+            .accessibilityElement(children: .combine)
+            // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
+            .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
+            // Words outside the dictionary are spelled letter by letter and cost several spoken words each.
+            let spelled = TextCodec.spelledWords(in: compose.text)
+            if !spelled.isEmpty {
+                Text("Spelled out letter by letter, a few words each: \(spelled.prefix(4).joined(separator: ", "))\(spelled.count > 4 ? "…" : ""). A more common word is shorter.")
+                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("spelled-hint")
+            }
+            if let group = compose.group, !group.rooms.isEmpty {
+                Picker("Room", selection: Bindable(compose).room) {
+                    Text("Main").tag("")
+                    ForEach(group.rooms, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Toggle("Read once", isOn: Bindable(compose).readOnce)
+                .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo)
+                .frame(minHeight: DLSize.control)
+                .accessibilityHint("Receivers on this version see it once and do not keep it in History. Older versions keep it.")
+                .accessibilityIdentifier("read-once")
+            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
+                Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+            Button("Show the words") { focused = false; show() }
+                .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
+            ButtonPair {
+                Button("Play as sound") { focused = false; showTones() }
+                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                    .accessibilityIdentifier("play-tones")
+            } second: {
+                Button("Show QR code") { focused = false; showQR() }
+                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                    .accessibilityIdentifier("show-qr")
+            }
+        }
+        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+        .contentShape(Rectangle()).onTapGesture { focused = false }
+    }
+}
+
+private struct TeleprompterView: View {
+    let words: [String]
+    let lock: AppLock
+    let wipe: () -> Bool
+    let done: () -> Void
+    @State private var step = 0
+    @State private var safety = false
+    @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 54
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // Words empty out during a wipe while this screen is still closing.
+        let groups = words.isEmpty ? [[]] : words.chunked(3)
+        let i = min(step, groups.count - 1)
+        ZStack {
+            Color.dlNight.ignoresSafeArea()
+            VStack(spacing: DLSpace.lg) {
+                let bar = ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
+                    .accessibilityLabel("Progress")
+                let controls = Group {
+                    Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
+                    SafetyButton { safety = true }
+                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
+                }
+                // At accessibility sizes the controls fill the row, so the bar gets its own.
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: DLSpace.sm) { HStack { controls }.frame(maxWidth: .infinity, alignment: .trailing); bar }
+                } else {
+                    HStack { bar; controls }
+                }
+                Spacer(minLength: 0)
+                VStack(spacing: DLSpace.lg) {
+                    ForEach(Array(groups[i].enumerated()), id: \.offset) { _, w in
+                        Text(w).font(.system(size: wordSize, weight: .bold, design: .rounded))
+                            .minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(Color.dlText)
+                    }
+                }
+                .id(i)
+                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(groups[i].joined(separator: " "))
+                .accessibilityIdentifier("readout-words")
+                Spacer(minLength: 0)
+                HStack(spacing: DLSpace.sm) {
+                    Button("Back") { withAnimation(.snappy(duration: 0.25)) { step = max(0, i - 1) } }
+                        .buttonStyle(.dlSecondary).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 140).disabled(i == 0)
+                    Button(i == groups.count - 1 ? "Say \"over\"" : "Next") {
+                        if i == groups.count - 1 { done() } else { withAnimation(.snappy(duration: 0.25)) { step = i + 1 } }
+                    }
+                    .buttonStyle(.dlPrimary)
+                }
+            }
+            .padding(DLSpace.md)
+        }
+        .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
+        .onAppear { step = Launch().screen == .readout ? 2 : 0 }
+    }
+}

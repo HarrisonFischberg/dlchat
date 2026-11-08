@@ -1,0 +1,161 @@
+import DLCore
+import Foundation
+import Observation
+
+/// The message being written. The text is autosaved to the sealed store per group, so a kill or
+/// relaunch brings it back. The spoken words are made only when the person asks to read them.
+@MainActor
+@Observable
+final class ComposeModel {
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            count = Composer.wordCount(text: text)
+            scheduleSave()
+        }
+    }
+    /// Room word the next message is sealed under; empty is the group's default room.
+    var room = ""
+    /// Hidden option: seal the next message with the duress flag so the receiver is warned.
+    /// Shows no mark in the words, and is cleared when the read-out closes.
+    var duress = false
+    /// Ask receivers to show the message and not keep it (flag bit 1).
+    var readOnce = false
+    private var flags: UInt8 { (duress ? 1 : 0) | (readOnce ? 2 : 0) }
+    private(set) var count = 0
+    private(set) var words: [String] = []
+    /// The text inside the message QR code, made when the person asks to show it.
+    private(set) var qr = ""
+    /// The audio samples for the tone modem, made when the person asks to play the message as sound.
+    private(set) var tone: [Float] = []
+    private(set) var problem: String?
+
+    @ObservationIgnored private let groups: GroupModel
+    @ObservationIgnored private var loadedFor: UUID?
+    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    init(groups: GroupModel) {
+        self.groups = groups
+    }
+
+    var group: ChatGroup? { groups.activeGroup }
+
+    /// Call at launch and whenever the first group changes. Text typed before any group existed
+    /// moves to the new group rather than being replaced by its empty draft.
+    func syncGroup() {
+        let id = group?.id
+        guard !loaded || id != loadedFor else { return }
+        let carried = loaded && loadedFor == nil ? text : ""
+        if loaded, loadedFor != nil { flush() }
+        if !carried.isEmpty { try? groups.setDraft("", for: nil) }
+        loaded = true
+        loadedFor = id
+        room = ""
+        let saved = groups.draft(for: id)
+        text = saved.isEmpty ? carried : saved
+        if saved.isEmpty, !carried.isEmpty { flush() }
+    }
+
+    /// Writes the draft now. Used on backgrounding, where a delayed save might not run.
+    func flush() {
+        saveTask?.cancel()
+        guard loaded else { return }
+        // A removed group's draft was erased with it; do not write it back.
+        if let loadedFor, !groups.groups.contains(where: { $0.id == loadedFor }) { return }
+        do {
+            try groups.setDraft(text, for: loadedFor)
+            problem = nil
+        } catch {
+            problem = "The draft could not be saved."
+        }
+    }
+
+    /// Seals the text with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareWords() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            words = try Composer.compose(text: text, keys: keys, flags: flags)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
+    /// Seals the text as a QR code payload with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareQR() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            qr = try Composer.composeQR(text: text, keys: keys, flags: flags)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
+    /// Seals the text as tone modem audio with the group's keys. Returns false and sets `problem` on failure.
+    @discardableResult
+    func prepareTone() -> Bool {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return false }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
+            tone = try Composer.composeTone(text: text, keys: keys, flags: flags)
+            problem = nil
+            return true
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return false
+        }
+    }
+
+    /// Seals the text as a Nearby wire message with the group's keys. Nil, with `problem` set, on failure.
+    func prepareNearby() -> Data? {
+        flush()
+        guard let group else { problem = "Create or join a group first."; return nil }
+        do {
+            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
+            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags)
+            problem = nil
+            return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return nil
+        }
+    }
+
+    /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft
+    /// reaches a fresh store.
+    func discard() {
+        loaded = false
+        loadedFor = nil
+        text = ""
+        saveTask?.cancel()
+        words = []
+        qr = ""
+        tone = []
+        room = ""
+        duress = false
+        readOnce = false  // after a wipe or duress PIN the app must look untouched
+        problem = nil
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+}

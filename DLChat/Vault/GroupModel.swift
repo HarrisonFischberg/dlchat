@@ -1,0 +1,226 @@
+import DLCore
+import Foundation
+import Observation
+
+struct KeySet {
+    let groupID: UUID
+    let groupName: String
+    let room: String
+    let keys: Keys
+}
+
+/// App-level group state for the UI. Key derivation runs off the main actor.
+@MainActor
+@Observable
+final class GroupModel {
+    private(set) var groups: [ChatGroup] = []
+    private(set) var loadFailed = false
+
+    private(set) var wipeFailed = false
+    /// Counts finished wipes, so screens left open behind the lock can close.
+    private(set) var wipes = 0
+    /// Bumped when a chat message is stored, so the chat screen reloads.
+    var chatVersion = 0
+    private(set) var activeID: UUID?
+
+    /// The group Send, History and rooms follow: the chosen one, else the first in the list.
+    var activeGroup: ChatGroup? { groups.first { $0.id == activeID } ?? groups.first }
+
+    let vault: Vault
+    private let book: GroupBook
+
+    init(vault: Vault = Vault()) {
+        self.vault = vault
+        book = GroupBook(vault: vault)
+        reload()
+    }
+
+    /// Panic wipe: the store key goes first, then every Keychain item and the store file. Callers
+    /// reset any screen state that holds plaintext before calling this.
+    @discardableResult
+    func wipeEverything() -> Bool {
+        do {
+            try vault.wipe()
+            wipeFailed = false
+            wipes += 1
+        } catch {
+            wipeFailed = true
+        }
+        retention = .standard
+        reload()
+        return !wipeFailed
+    }
+
+    func reload() {
+        do {
+            groups = try book.groups()
+            activeID = try book.activeGroupID()
+            loadFailed = false
+        } catch {
+            groups = []
+            activeID = nil
+            loadFailed = true
+        }
+    }
+
+    func prepareNew(words: Int) async throws -> PreparedGroup {
+        let phrase = try Phrase.generate(words: words)
+        return await Task.detached { PreparedGroup(phrase: phrase) }.value
+    }
+
+    func prepareJoin(_ text: String) async -> Result<PreparedGroup, JoinProblem> {
+        switch GroupBook.parse(text) {
+        case .failure(let problem):
+            return .failure(problem)
+        case .success(let phrase):
+            return .success(await Task.detached { PreparedGroup(phrase: phrase) }.value)
+        }
+    }
+
+    func keys(for group: ChatGroup, room: String = "") throws -> Keys? {
+        try book.keys(for: group, room: room)
+    }
+
+    /// Every key set a received message could belong to: each group's default room, then its named rooms.
+    /// Order matches `Receiver`'s `keysIndex`.
+    func keySets() -> [KeySet] {
+        var out: [KeySet] = []
+        for group in groups {
+            for room in [""] + group.rooms {
+                if let keys = try? book.keys(for: group, room: room) {
+                    out.append(KeySet(groupID: group.id, groupName: group.name, room: room, keys: keys))
+                }
+            }
+        }
+        return out
+    }
+
+    // MARK: Group list
+
+    func setActive(_ group: ChatGroup) {
+        try? book.setActive(group.id)
+        reload()
+    }
+
+    func move(from source: IndexSet, to destination: Int) {
+        try? book.moveGroups(from: source, to: destination)
+        reload()
+    }
+
+    /// Returns false when the group's keys could not be deleted; the group is then still listed.
+    @discardableResult
+    func remove(_ group: ChatGroup) -> Bool {
+        defer { reload() }
+        do { try book.removeGroup(group); return true } catch { return false }
+    }
+
+    func deleteMessage(_ message: StoredMessage) {
+        try? book.deleteMessage(id: message.id)
+    }
+
+    func phrase(of group: ChatGroup) -> String? { (try? book.phraseText(for: group)) ?? nil }
+
+    func safetyWords(of group: ChatGroup) -> [String] { ((try? book.keys(for: group)) ?? nil)?.safetyWords ?? [] }
+
+    func draft(for groupID: UUID?) -> String {
+        (try? book.draft(for: groupID)) ?? ""
+    }
+
+    func setDraft(_ text: String, for groupID: UUID?) throws {
+        try book.setDraft(text, for: groupID)
+    }
+
+    // MARK: Rooms, received messages, retention
+
+    func addRoom(_ name: String, to group: ChatGroup) {
+        _ = try? book.addRoom(name, to: group)
+        reload()
+    }
+
+    private(set) var retention = Retention.standard
+
+    func loadRetention() { retention = (try? book.retention()) ?? .standard }
+
+    func setRetention(_ value: Retention) {
+        try? book.setRetention(value)
+        retention = value
+    }
+
+    func record(_ message: ReadMessage, from keySet: KeySet) -> RecordResult {
+        guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
+        defer { chatVersion += 1 }
+        return (try? book.record(message, group: group, room: keySet.room)) ?? .new
+    }
+
+    /// Deleted, purged or already read once: a relay's copy is not shown again.
+    func isForgotten(_ message: ReadMessage, from keySet: KeySet) -> Bool {
+        (try? book.isForgotten(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))) ?? false
+    }
+
+    func forget(_ message: ReadMessage, from keySet: KeySet) {
+        try? book.forget(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))
+    }
+
+    func relayStore() -> RelayStore { (try? book.relayStore()) ?? RelayStore() }
+
+    func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
+
+    /// Received messages only (History and export); sent ones live in the chat.
+    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing } }
+
+    func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
+
+    /// Sent and received for one group, oldest first.
+    func chatMessages(groupID: UUID) -> [StoredMessage] {
+        ((try? book.messages(groupID: groupID)) ?? []).sorted { $0.recordedAt < $1.recordedAt }
+    }
+
+    func recordSent(_ message: ReadMessage, from keySet: KeySet, via: String, relays: Int?) {
+        guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return }
+        try? book.recordSent(message, group: group, room: keySet.room, via: via, relays: relays)
+        chatVersion += 1
+    }
+
+    /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.
+    func purgeExpired() { _ = try? book.purgeExpired() }
+
+    func save(name: String, prepared: PreparedGroup) throws {
+        try book.add(name: name, prepared: prepared)
+        reload()
+    }
+}
+
+#if DEBUG
+extension GroupModel {
+    /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
+    /// Only seeds when that vault is empty, so a relaunch shows what was saved. Add `-reset-demo` for a clean start.
+    static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
+        guard arguments.contains("-seed-demo") else {
+            let vault = Vault()
+            vault.dropSecretsLeftFromEarlierInstall()
+            return GroupModel(vault: vault)
+        }
+        let dir = URL.temporaryDirectory.appending(path: "dlchat-demo-vault", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.demo", directory: dir)
+        // `-reset-demo` starts clean. The demo Keychain items survive between simulator runs, so a PIN left
+        // behind by an earlier or failed run would otherwise open the next launch on the lock screen.
+        if arguments.contains("-reset-demo") { try? vault.wipe() }
+        return GroupModel(vault: vault)
+    }
+
+    func seedDemoIfNeeded(arguments: [String] = ProcessInfo.processInfo.arguments) async {
+        guard arguments.contains("-seed-demo"), groups.isEmpty else { return }
+        guard let prepared = try? await prepareNew(words: 10) else { return }
+        try? save(name: "Demo group", prepared: prepared)
+        try? setDraft("need water at north gate", for: activeGroup?.id)
+    }
+}
+#else
+extension GroupModel {
+    static func make() -> GroupModel {
+        let vault = Vault()
+        vault.dropSecretsLeftFromEarlierInstall()
+        return GroupModel(vault: vault)
+    }
+}
+#endif

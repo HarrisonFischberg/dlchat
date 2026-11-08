@@ -1,0 +1,261 @@
+import SwiftUI
+
+/// Retention, export, wipe, practice, radio rules and the documents. PIN lives in the Safety sheet.
+struct SettingsView: View {
+    let groups: GroupModel
+    let online: OnlineModel
+    let mesh: MeshtasticModel
+    let wipe: () -> Bool
+    let done: () -> Void
+    @State private var practicing = Launch().screen == .practice
+    @State private var showingRules = Launch().screen == .radio
+    @State private var document: SettingsText.Document?
+    @State private var exported = ""
+    @State private var experimenting = false
+    @State private var newRelay = ""
+    @State private var showingProtection = false
+    @FocusState private var relayFocused: Bool
+
+    var body: some View {
+        ZStack {
+            Color.dlNight.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DLSpace.md) {
+                    HStack {
+                        Text("Settings").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
+                        Spacer()
+                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                            .frame(minWidth: DLSize.control, minHeight: DLSize.control)
+                    }
+
+                    heading("Online chat")
+                    Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-online")
+                    note("Sealed with your phrase before they leave. Relays see that this phone posted, when, roughly how much, and your internet address unless Tor is on. Never the words, the group or the phrase. Relays may keep sealed copies for 14 days, and a wipe can't recall them.")
+                    if online.isOn {
+                        Toggle("Hide my internet address (Tor)", isOn: Binding(get: { online.torOn }, set: { online.setTor($0) }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-tor")
+                        note("Sends relay traffic through the Tor network, so relays see a Tor address instead of yours. Slower: connecting can take a minute, and each send a few seconds. Your internet provider can see that you use Tor, not what for.")
+                        if online.torOn, let status = TorStatus.text(online) {
+                            HStack {
+                                Text(status).font(.dl(.footnote)).foregroundStyle(online.torFailed ? Color.dlWarn : Color.dlSoft)
+                                    .accessibilityIdentifier("settings-tor-status")
+                                Spacer()
+                                if online.torFailed {
+                                    Button("Try again") { online.retryTor() }
+                                        .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
+                                }
+                            }
+                        }
+                        Text("Relays").font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        ForEach(online.relays, id: \.self) { relay in
+                            HStack {
+                                Text(relay).font(.dl(.body)).foregroundStyle(Color.dlText).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Button("Remove") { online.setRelays(online.relays.filter { $0 != relay }) }
+                                    .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                                    .frame(minHeight: DLSize.control)
+                                    .disabled(online.relays.count == 1)
+                                    .accessibilityLabel("Remove \(relay)")
+                            }
+                        }
+                        TextField("wss://your.relay", text: $newRelay)
+                            .focused($relayFocused).keyboardType(.URL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+                            .onSubmit(addRelay)
+                            .dlField(focused: relayFocused) { relayFocused = true }
+                            .accessibilityIdentifier("settings-relay-field")
+                        Button("Add relay", action: addRelay).buttonStyle(.dlSecondary)
+                            .disabled(!newRelay.lowercased().hasPrefix("ws"))
+                        Button("Use the default relays") { online.setRelays(OnlineModel.defaultRelays) }
+                            .buttonStyle(.dlSecondary)
+                        if CloudCarrier.isConfigured {
+                        Toggle("Notify me through iCloud", isOn: Binding(get: { online.cloudOn }, set: { on in Task { await online.setCloud(on) } }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-cloud")
+                        note("Also keeps a sealed copy in DLChat's iCloud mailbox so your phone can say \"New message\" when one arrives, with no words in the notification. Needs iCloud signed in. Apple sees which iCloud account posted and when, not what.")
+                        }
+                    }
+
+                    heading("Meshtastic radio")
+                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isOn }, set: { mesh.setOn($0) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-radio")
+                    note("Uses a Meshtastic LoRa radio over Bluetooth to reach other radios kilometres away, with no signal or internet. Messages are sealed before they reach the radio. Listeners can tell which radio sent something and when, never the words. Short messages only.")
+                    if mesh.isOn {
+                        Text(MeshStatus.text(mesh)).font(.dl(.footnote))
+                            .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
+                            .accessibilityIdentifier("settings-radio-status")
+                        if mesh.savedRadio == nil {
+                            ForEach(mesh.radios) { radio in
+                                Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                            }
+                        } else {
+                            Button("Forget this radio") { mesh.forget() }.buttonStyle(.dlSecondary)
+                                .accessibilityIdentifier("settings-radio-forget")
+                        }
+                        note("In the Meshtastic app, turn off position sharing on this radio: by default it broadcasts its location. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
+                    }
+
+                    heading("Keep messages for")
+                    RetentionPicker(groups: groups, changed: refreshExport)
+                    .accessibilityIdentifier("settings-retention")
+                    note(groups.retention == .off
+                         ? "Nothing is kept, so a repeated message cannot be spotted."
+                         : "Older messages are erased from this phone automatically.")
+
+                    heading("Export")
+                    note(SettingsText.exportNote)
+                    if exported.isEmpty {
+                        Text("No received messages to export.").font(.dl(.body)).foregroundStyle(Color.dlText)
+                            .accessibilityIdentifier("settings-export-empty")
+                    } else {
+                        ShareLink(item: exported) { Text("Export as text") }
+                            .buttonStyle(.dlSecondary).accessibilityIdentifier("settings-export")
+                    }
+
+                    heading("Practice and radio rules")
+                    note("Try sending and receiving without a radio, or read the radio rules notice again.")
+                    Button("Practice drill") { practicing = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("practice-open")
+                    Button("Radio rules") { showingRules = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("radio-rules-open")
+
+                    heading("Wipe")
+                    HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
+                    note(SettingsText.deletionNote)
+
+                    // Controls come first; the explanation is one tap away rather than in front of them.
+                    DisclosureGroup(isExpanded: $showingProtection) {
+                        VStack(alignment: .leading, spacing: DLSpace.sm) {
+                            Text("Protected").font(.dl(.headline)).foregroundStyle(Color.dlText).padding(.top, DLSpace.xs)
+                            bullets(SettingsText.protectedList)
+                            Text("Not protected").font(.dl(.headline)).foregroundStyle(Color.dlText).padding(.top, DLSpace.xs)
+                            bullets(SettingsText.notProtectedList)
+                        }
+                    } label: {
+                        Text("What DLChat protects").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                            .frame(minHeight: DLSize.control)
+                    }
+                    .tint(Color.dlSoft)
+                    .padding(.top, DLSpace.sm)
+                    .accessibilityIdentifier("settings-protection")
+
+                    heading("Documents")
+                    ForEach(SettingsText.documents) { doc in
+                        Button(doc.title) { document = doc }
+                            .buttonStyle(.dlSecondary).accessibilityIdentifier("settings-doc-\(doc.id)")
+                    }
+
+                    versionRow
+                }
+                .padding(DLSpace.md)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(Color.dlGo)
+        .task { groups.loadRetention(); refreshExport() }
+        .sheet(isPresented: $practicing) { PracticeView { practicing = false } }
+        .sheet(isPresented: $showingRules) { RadioNoticeView { showingRules = false } }
+        .sheet(item: $document) { DocumentView(document: $0) { document = nil } }
+        .sheet(isPresented: $experimenting) { ExperimentsView { experimenting = false } }
+    }
+
+    /// The version; on test builds a long press (or the VoiceOver action) opens Experiments.
+    private var versionRow: some View {
+        let info = Bundle.main.infoDictionary
+        let version = "Version \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        return Text(version).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+            .frame(maxWidth: .infinity, minHeight: DLSize.control, alignment: .leading)
+            .contentShape(Rectangle())
+            .onLongPressGesture { if Experiments.canOverride { experimenting = true } }
+            .accessibilityIdentifier("settings-version")
+            .modifier(ExperimentsAction(open: { experimenting = true }))
+    }
+
+    private func addRelay() {
+        online.setRelays(online.relays + [newRelay])
+        newRelay = ""
+        relayFocused = false
+    }
+
+    private func refreshExport() {
+        let names = Dictionary(uniqueKeysWithValues: groups.groups.map { ($0.id, $0.name) })
+        exported = MessageExport.text(messages: groups.messages(), groupNames: names)
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+    }
+
+    private func bullets(_ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: DLSpace.xs) {
+            ForEach(items, id: \.self) { item in
+                Text("• " + item).font(.dl(.body)).foregroundStyle(Color.dlText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct DocumentView: View {
+    let document: SettingsText.Document
+    let done: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.dlNight.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DLSpace.md) {
+                    HStack {
+                        Text(document.title).font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                            .frame(minWidth: DLSize.control, minHeight: DLSize.control)
+                    }
+                    ForEach(document.paragraphs, id: \.self) {
+                        Text($0).font(.dl(.body)).foregroundStyle(Color.dlText).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(DLSpace.md)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+/// The gear button that opens `SettingsView`.
+struct SettingsButton: View {
+    let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                .frame(width: DLSize.control, height: DLSize.control)
+                .background(Color.dlPanel, in: Circle())
+                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("settings-button")
+    }
+}
+
+/// Gives VoiceOver users the same way into Experiments, on test builds only.
+private struct ExperimentsAction: ViewModifier {
+    let open: () -> Void
+    func body(content: Content) -> some View {
+        if Experiments.canOverride {
+            content.accessibilityAction(named: "Open experiments", open)
+        } else {
+            content
+        }
+    }
+}

@@ -1,0 +1,358 @@
+import DLCore
+import Foundation
+import Observation
+import TorKit
+import UIKit
+
+/// Online chat over Nostr relays: asks once, then stays on until turned off in Settings. Sends the
+/// same sealed frame Nearby sends; receives into the same message store; queues while offline.
+@MainActor
+@Observable
+final class OnlineModel {
+    /// Chosen 2026-11-07 (owner asked for Tor-friendly relays); each passed a real sealed round trip
+    /// both through Tor and directly. Dropped: nos.lol (unreachable from Tor exits), Damus and
+    /// relay.nostr.net (require NIP-42 sign-in to read gift wraps, then refuse every sign-in:
+    /// "relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
+    static let defaultRelays = ["wss://relay.primal.net", "wss://nostr.bitcoiner.social", "wss://relay.nostrhub.fr"]
+
+    /// nil until the person has been asked.
+    private(set) var enabled: Bool?
+    private(set) var relays: [String]
+    private(set) var connected = 0
+    /// iCloud mailbox with push, off until the person turns it on in Settings.
+    private(set) var cloudOn: Bool
+    /// Read-once messages: shown in the chat while the app runs, never stored.
+    private(set) var transient: [StoredMessage] = []
+    /// Retention "Don't keep": messages this phone sent, shown for this session only.
+    private(set) var unkept: [StoredMessage] = []
+    /// Relay traffic through Tor (owner decision 2026-11-07): on by default, can be turned off in Settings.
+    private(set) var torOn: Bool
+    /// Tor's bootstrap percentage while it connects; its proxy port once ready.
+    private(set) var torProgress = 0
+    private(set) var torPort: UInt16?
+    private(set) var torFailed = false
+
+    @ObservationIgnored private let groups: GroupModel
+    @ObservationIgnored private let defaults: UserDefaults
+    /// One pool per group id: separate sockets (and Tor circuits), so relays cannot tell that two groups
+    /// share a member, and each relay is only ever signed in to one group's mailboxes.
+    @ObservationIgnored private var pools: [UUID: RelayPool] = [:]
+    @ObservationIgnored private let cloud: CloudCarrier
+    @ObservationIgnored private var active = false
+    @ObservationIgnored private var seen: Set<String> = []
+    @ObservationIgnored private var torStarting = false
+    /// Bumped whenever Tor is turned off or wiped, so a start that finishes late is ignored.
+    @ObservationIgnored private var torRun = 0
+    @ObservationIgnored private var flushing = false
+    @ObservationIgnored private let torStart: TorStart
+
+    typealias TorStart = @MainActor (_ progress: @escaping @Sendable (Int) -> Void) async throws -> UInt16
+    static let torDirectory = URL.applicationSupportDirectory.appending(path: "tor", directoryHint: .isDirectory)
+
+    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud", torKey = "online.tor"
+
+    init(groups: GroupModel, defaults: UserDefaults = .standard, torStart: TorStart? = nil) {
+        self.groups = groups
+        self.defaults = defaults
+        self.torStart = torStart ?? { progress in
+            var dir = OnlineModel.torDirectory
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            // Tor's guard state stays on this phone: not in iCloud or computer backups.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? dir.setResourceValues(values)
+            return try await Tor.shared.start(dataDirectory: dir, progress: progress)
+        }
+        torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
+        enabled = defaults.object(forKey: Self.enabledKey) as? Bool
+        relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
+        cloudOn = CloudCarrier.isConfigured && defaults.bool(forKey: Self.cloudKey)
+        cloud = CloudCarrier(defaults: defaults)
+        cloud.onEvent = { [weak self] in self?.receive($0) }
+        HygieneAppDelegate.onPush = { [weak self] in await self?.fetchCloud() ?? false }
+    }
+
+    private func pool(for groupID: UUID) -> RelayPool {
+        if let existing = pools[groupID] { return existing }
+        let pool = RelayPool()
+        pool.onEvent = { [weak self] in self?.receive($0) }
+        // Signs in with this group's mailboxes only.
+        pool.authEvents = { [weak self] challenge, url in
+            guard let self, let group = self.groups.groups.first(where: { $0.id == groupID }),
+                  let keys = try? self.groups.keys(for: group) else { return [] }
+            return (try? Online.authEvents(challenge: challenge, relay: url, keys: [keys])) ?? []
+        }
+        pool.onConnected = { [weak self] _ in
+            guard let self else { return }
+            let count = self.pools.values.map(\.connectedCount).max() ?? 0
+            self.connected = count
+            if count > 0 { Task { await self.flushQueue() } }
+        }
+        pools[groupID] = pool
+        return pool
+    }
+
+    private func disconnectAll() {
+        pools.values.forEach { $0.disconnect() }
+        pools = [:]
+        connected = 0
+    }
+
+    var isOn: Bool { enabled == true }
+
+    // MARK: Settings
+
+    func setEnabled(_ on: Bool) {
+        enabled = on
+        defaults.set(on, forKey: Self.enabledKey)
+        refresh()
+    }
+
+    /// wss, or plain ws only to this phone, a home network or an onion address (Tor encrypts that
+    /// itself), so a public relay typed as ws:// cannot carry the mailbox keys in the clear.
+    static func isAllowedRelay(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        switch url.scheme?.lowercased() {
+        case "wss": return true
+        case "ws":
+            if ["localhost", "::1"].contains(host) || host.hasSuffix(".onion") || host.hasSuffix(".local") { return true }
+            let o = host.split(separator: ".").compactMap { Int($0) }
+            guard o.count == 4 else { return false }
+            return o[0] == 127 || o[0] == 10 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && (16...31).contains(o[1]))
+        default: return false
+        }
+    }
+
+    func setRelays(_ list: [String]) {
+        let clean = list.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { URL(string: $0).map(Self.isAllowedRelay) ?? false }
+        relays = Array(NSOrderedSet(array: clean)) as? [String] ?? clean
+        defaults.set(relays, forKey: Self.relaysKey)
+        refresh()
+    }
+
+    /// Tor on: relays see a Tor exit's address instead of this phone's. Off: Tor stops all traffic.
+    func setTor(_ on: Bool) {
+        torOn = on
+        defaults.set(on, forKey: Self.torKey)
+        torFailed = false
+        if !on {
+            torRun += 1
+            torPort = nil
+            torProgress = 0
+            Task { await Tor.shared.pause() }
+        }
+        refresh()
+    }
+
+    private func startTor() {
+        guard !torStarting else { return }
+        torStarting = true
+        torFailed = false
+        torProgress = 0
+        let myRun = torRun
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let port = try await torStart { [weak self] p in Task { @MainActor in self?.torProgress = p } }
+                torStarting = false
+                // Turned off or wiped while connecting: this start is stale.
+                guard torOn, myRun == torRun else { return }
+                torPort = port
+            } catch {
+                torStarting = false
+                guard myRun == torRun else { return }
+                torFailed = true
+            }
+            refresh()
+        }
+    }
+
+    /// Tor failed: clear the failure and connect again.
+    func retryTor() {
+        torFailed = false
+        refresh()
+    }
+
+    /// Turns the iCloud mailbox on (asking for notification permission first) or off.
+    func setCloud(_ on: Bool) async {
+        guard CloudCarrier.isConfigured else { return }
+        if on, !(await CloudCarrier.askForNotifications()) { return }
+        cloudOn = on
+        defaults.set(on, forKey: Self.cloudKey)
+        if on { UIApplication.shared.registerForRemoteNotifications() } else { await cloud.wipe() }
+        refresh()
+    }
+
+    private var masterKeys: [Keys] { groups.groups.compactMap { try? groups.keys(for: $0) } }
+
+    private var watchedMailboxes: [String] {
+        masterKeys.flatMap { Online.mailboxes(for: $0, now: Date()) }
+    }
+
+    /// True when the fetch brought anything in.
+    private func fetchCloud() async -> Bool {
+        guard isOn, cloudOn else { return false }
+        await cloud.start()
+        return await cloud.fetch(mailboxes: watchedMailboxes) > 0
+    }
+
+    /// Foreground or not: sockets only run while the app is active.
+    func setActive(_ value: Bool) {
+        active = value
+        refresh()
+    }
+
+    /// Groups changed: watch their mailboxes.
+    func refresh() {
+        guard isOn, active, !groups.groups.isEmpty else { disconnectAll(); return }
+        if torOn, torPort == nil {
+            // Fail closed: never a direct socket while Tor is meant to be on but not ready.
+            disconnectAll()
+            if !torFailed { startTor() }
+            return
+        }
+        let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
+        let urls = relays.compactMap(URL.init(string:))
+        let keyed = groups.groups.compactMap { group in (try? groups.keys(for: group)).map { (group.id, $0) } }
+        for (id, pool) in pools where !keyed.contains(where: { $0.0 == id }) { pool.disconnect(); pools[id] = nil }
+        for (id, keys) in keyed {
+            let pool = pool(for: id)
+            pool.connect(urls, via: torOn ? torPort : nil)
+            // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
+            pool.subscribe(Online.filter(mailboxes: Online.mailboxes(for: keys, now: Date()), since: last.addingTimeInterval(-3 * 86_400)))
+        }
+        let mailboxes = watchedMailboxes
+        if cloudOn {
+            Task {
+                await cloud.start()
+                await cloud.subscribe(mailboxes: mailboxes)
+                await cloud.fetch(mailboxes: mailboxes)
+                await cloud.deleteExpired()
+            }
+        }
+    }
+
+    // MARK: Send
+
+    /// Sends a Nearby wire message for `keySet`'s group online. Returns how many relays took it
+    /// (0 means it is queued and goes out when a relay is reachable).
+    /// `sentBy`: another carrier already took it (e.g. "radio"), so it is recorded that way rather
+    /// than as waiting when no relay does.
+    @discardableResult
+    func send(wire: Data, keySet: KeySet, sentBy: String? = nil) async -> Int {
+        guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
+        let keep = groups.retention != .off
+        if message.readOnce {
+            transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
+                                           timesHeard: 1, outgoing: true, via: "online"))
+        } else if keep {
+            groups.recordSent(message, from: keySet, via: isOn ? "online" : (sentBy ?? "queued"), relays: nil)
+        }
+        guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else {
+            if !keep, !message.readOnce { showUnkept(message, keySet, via: sentBy, relays: nil) }
+            return 0
+        }
+        seen.insert(event.id)
+        var accepted = await pool(for: keySet.groupID).publish(event)
+        if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
+        if !message.readOnce {
+            if keep {
+                groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : (sentBy ?? "queued"), relays: accepted)
+            } else {
+                showUnkept(message, keySet, via: accepted > 0 ? "online" : sentBy, relays: accepted > 0 ? accepted : nil)
+            }
+        }
+        return accepted
+    }
+
+    /// Retention off: a sent message is shown for this session only. One that nothing took is stored
+    /// as queued all the same, so it still goes out when a relay is reachable.
+    private func showUnkept(_ message: ReadMessage, _ keySet: KeySet, via: String?, relays: Int?) {
+        guard let via else { groups.recordSent(message, from: keySet, via: "queued", relays: nil); return }
+        unkept.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                    sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
+                                    timesHeard: 1, outgoing: true, via: via, relays: relays))
+    }
+
+    /// Re-sends messages that were waiting for a connection, newly sealed. One flush at a time: each
+    /// relay that connects asks for one, and overlapping flushes would send each message again.
+    func flushQueue() async {
+        guard !flushing else { return }
+        flushing = true
+        defer { flushing = false }
+        let keySets = groups.keySets()
+        for group in groups.groups {
+            for stored in groups.chatMessages(groupID: group.id) where stored.isOutgoing && stored.via == "queued" {
+                guard let keySet = keySets.first(where: { $0.groupID == group.id && $0.room == stored.room }),
+                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0),
+                      let event = try? Online.event(wire: NearbyWire.wire(frame: frame, ttl: 0), keys: keySet.keys) else { continue }
+                seen.insert(event.id)
+                let accepted = await pool(for: group.id).publish(event)
+                guard accepted > 0, let message = Receiver.readNearby(wire: NearbyWire.wire(frame: frame, ttl: 0), trying: [keySet.keys]) else { continue }
+                // A new seal means a new identity: drop the queued copy and keep the sent one.
+                groups.deleteMessage(stored)
+                if groups.retention == .off {
+                    showUnkept(message, keySet, via: "online", relays: accepted)
+                } else {
+                    groups.recordSent(message, from: keySet, via: "online", relays: accepted)
+                }
+            }
+        }
+    }
+
+    // MARK: Receive
+
+    private func receive(_ event: Online.Event) {
+        guard !seen.contains(event.id) else { return }
+        // Marked seen only once it opens, so a forged event reusing a real id cannot block the real one.
+        guard let opened = Online.wire(from: event, trying: masterKeys), store(wire: opened.wire, id: event.id) else { return }
+        seen.insert(event.id)
+        defaults.set(Date(), forKey: Self.syncKey)
+    }
+
+    /// A sealed Nearby wire message from any carrier (relays, a Meshtastic radio): stored, or kept
+    /// in memory only if it is read once. False if no group here opens it.
+    @discardableResult
+    func store(wire: Data, id: String = UUID().uuidString) -> Bool {
+        let keySets = groups.keySets()
+        guard let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
+        let keySet = keySets[message.keysIndex]
+        // Deleted, purged or already read once here: a relay's copy is not shown again.
+        guard !groups.isForgotten(message, from: keySet) else { return true }
+        if message.readOnce {
+            groups.forget(message, from: keySet)
+            transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
+        } else {
+            _ = groups.record(message, from: keySet)
+        }
+        return true
+    }
+
+    /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
+    func wipe() {
+        disconnectAll()
+        let cloud = cloud
+        if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
+        cloudOn = false
+        torOn = true  // back to the default; online itself is off again until asked
+        torRun += 1
+        torPort = nil
+        torProgress = 0
+        torFailed = false
+        // Tor's cache holds which entry relay this phone uses; pause it and erase it (best effort).
+        Task {
+            await Tor.shared.pause()
+            try? FileManager.default.removeItem(at: Self.torDirectory)
+        }
+        [Self.enabledKey, Self.relaysKey, Self.syncKey, Self.cloudKey, Self.torKey].forEach(defaults.removeObject(forKey:))
+        enabled = nil
+        relays = Self.defaultRelays
+        transient = []
+        unkept = []
+        seen = []
+        connected = 0
+    }
+}

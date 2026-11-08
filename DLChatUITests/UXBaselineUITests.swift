@@ -1,0 +1,135 @@
+import XCTest
+
+/// T025: the pressure-mark toggle, confirmations before irreversible changes, and the system
+/// accessibility audit on the main screens. Uses the throwaway `-seed-demo` vault.
+final class UXBaselineUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo"] + extra
+        app.launch()
+        let show = app.buttons["Show the words"]
+        XCTAssertTrue(show.waitForExistence(timeout: 20))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: show)
+        waitForExpectations(timeout: 10)
+        return app
+    }
+
+    /// The message box is 140 pt tall but its text field is one line; a tap on the empty part must still open typing.
+    func testTappingTheEmptyPartOfTheMessageBoxStartsTyping() throws {
+        let app = launch()
+        let field = app.descendants(matching: .any)["compose-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 90)).tap()
+        app.typeText(" now")
+        XCTAssertEqual(field.value as? String, "need water at north gate now")
+    }
+
+    /// A word outside the dictionary is named under the count, so a cheaper word can be picked.
+    func testSpelledOutWordsAreNamedWhileTyping() throws {
+        let app = launch()
+        XCTAssertFalse(app.staticTexts["spelled-hint"].exists, "the demo draft uses only dictionary words")
+        let field = app.descendants(matching: .any)["compose-field"].firstMatch
+        field.tap()
+        app.typeText(" zorbly")
+        let hint = app.staticTexts["spelled-hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        XCTAssertTrue(hint.label.contains("zorbly"))
+    }
+
+    /// Same for the 140 pt phrase box on Join group, the first thing a new tester types into.
+    func testTappingTheEmptyPartOfThePhraseBoxStartsTyping() throws {
+        let app = launch(["-screen", "create"])
+        let join = app.buttons["Join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 10))
+        join.tap()
+        let phrase = app.descendants(matching: .any)["join-phrase"].firstMatch
+        XCTAssertTrue(phrase.waitForExistence(timeout: 10))
+        phrase.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 90)).tap()
+        app.typeText("apple")
+        XCTAssertEqual(phrase.value as? String, "apple")
+    }
+
+    func testPressureMarkToggleIsInSafety() throws {
+        let app = launch()
+        app.buttons["safety-button"].tap()
+        let toggle = app.switches["safety-pressure"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testRemovePINAsksFirst() throws {
+        let app = launch()
+        app.buttons["safety-button"].tap()
+        let pin = app.secureTextFields["safety-New PIN"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 10))
+        pin.tap()
+        pin.typeText("246810")
+        app.staticTexts["Safety"].tap()
+        app.buttons["Set PIN"].tap()
+
+        let remove = app.buttons["safety-remove-pin"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        remove.tap()
+        let confirm = app.buttons["Remove both PINs"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["PIN removed."].exists, "nothing is removed before the confirmation")
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["PIN removed."].waitForExistence(timeout: 10))
+    }
+
+    func testShorterRetentionAsksFirst() throws {
+        let app = launch()
+        app.buttons["settings-button"].tap()
+        let picker = app.buttons["settings-retention"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.tap()
+        app.buttons["1 day"].tap()
+        let confirm = app.buttons["Erase older messages"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["settings-retention"].waitForExistence(timeout: 10))
+    }
+
+    func testAccessibilityAuditOnTheMainScreens() throws {
+        let app = launch()
+        try audit(app)
+
+        app.buttons["Receive"].tap()
+        try audit(app)
+        app.buttons["Send"].tap()
+
+        app.buttons["settings-button"].tap()
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
+        try audit(app)
+        app.buttons["Done"].tap()
+
+        app.buttons["safety-button"].tap()
+        XCTAssertTrue(app.staticTexts["Safety"].waitForExistence(timeout: 10))
+        try audit(app)
+    }
+
+    /// Runs the system audit. Two recorded exceptions (docs/ux-baseline.md, "Accessibility audit"):
+    /// 1. The Dynamic Type check is reported on buttons and text that sit in a `ViewThatFits` (the top
+    ///    bar, `ButtonPair`, the Send screen). The audit changes the text size, the layout swaps, and
+    ///    it cannot follow the element, so it calls the font unsupported. Dynamic Type is checked by
+    ///    the AXXL and AXXXL screenshots instead.
+    /// 2. A contrast finding on a disabled control: dimmed on purpose and exempt (WCAG 1.4.3).
+    /// Every other finding fails the test.
+    private func audit(_ app: XCUIApplication) throws {
+        try app.performAccessibilityAudit { issue in
+            let element = issue.element
+            // Disabled controls are dimmed on purpose and exempt from contrast rules (WCAG 1.4.3).
+            if issue.auditType == .contrast { return element?.isEnabled == false }
+            guard issue.auditType == .dynamicType else { return false }
+            return element?.elementType == .button || element?.elementType == .staticText
+        }
+    }
+}

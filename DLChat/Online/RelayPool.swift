@@ -1,0 +1,231 @@
+import DLCore
+import Foundation
+import Network
+
+/// Talks NIP-01 to several Nostr relays at once: publish to all, subscribe on all, reconnect with
+/// backoff. Knows nothing about groups or messages; events in, events out.
+///
+/// OnlineModel keeps one pool per group, so a relay never sees two groups' mailboxes on one socket.
+/// Each pool gives Tor its own SOCKS username, and Tor (IsolateSOCKSAuth, on by default) builds a
+/// separate circuit for it, so the groups also leave through different exits.
+@MainActor
+final class RelayPool {
+    /// Called for every event a relay sends for our subscription (duplicates across relays included).
+    var onEvent: ((Online.Event) -> Void)?
+    /// Called when the number of connected relays changes.
+    var onConnected: ((Int) -> Void)?
+    /// NIP-42: sign-in events for a relay's challenge (one per mailbox we read).
+    var authEvents: ((String, URL) -> [Online.Event])?
+
+    private var relays: [String: RelayConnection] = [:]
+    private var filter: [String: Any]?
+    private var socksPort: UInt16?
+    private let isolation = UUID().uuidString
+    private var session = RelayPool.session(socksPort: nil, isolation: "")
+
+    var connectedCount: Int { relays.values.filter(\.isOpen).count }
+
+    /// `socksPort`: Tor's local proxy; when set, every relay socket (and its DNS lookup) goes through it.
+    func connect(_ urls: [URL], via socksPort: UInt16? = nil) {
+        if socksPort != self.socksPort {
+            relays.values.forEach { $0.close() }
+            relays = [:]
+            self.socksPort = socksPort
+            session.invalidateAndCancel()
+            session = Self.session(socksPort: socksPort, isolation: isolation)
+        }
+        let wanted = Set(urls.map(\.absoluteString))
+        for (url, relay) in relays where !wanted.contains(url) { relay.close(); relays[url] = nil }
+        for url in urls where relays[url.absoluteString] == nil {
+            let relay = RelayConnection(url: url, session: session)
+            relay.onEvent = { [weak self] in self?.onEvent?($0) }
+            relay.onOpenChange = { [weak self] in self.map { $0.onConnected?($0.connectedCount) } }
+            relay.authEvents = { [weak self] challenge, url in self?.authEvents?(challenge, url) ?? [] }
+            relay.filter = filter
+            relays[url.absoluteString] = relay
+            relay.open()
+        }
+    }
+
+    func disconnect() {
+        relays.values.forEach { $0.close() }
+        relays = [:]
+        onConnected?(0)
+    }
+
+    /// Always ephemeral: no cookies, cache or HSTS state that could link sessions over time.
+    static func session(socksPort: UInt16?, isolation: String) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return URLSession(configuration: config) }
+        var proxy = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
+        // Not a secret: Tor only uses it to keep this pool's streams on their own circuit.
+        if !isolation.isEmpty { proxy.applyCredential(username: isolation, password: isolation) }
+        config.proxyConfigurations = [proxy]
+        return URLSession(configuration: config)
+    }
+
+    /// Replaces the one subscription on every relay.
+    func subscribe(_ filter: [String: Any]) {
+        self.filter = filter
+        relays.values.forEach { $0.filter = filter; $0.sendSubscription() }
+    }
+
+    /// Sends to every relay; returns how many said OK within `timeout`.
+    func publish(_ event: Online.Event, timeout: Duration = .seconds(6)) async -> Int {
+        let sends = relays.values.map { relay in Task { await relay.publish(event, timeout: timeout) } }
+        var accepted = 0
+        for send in sends where await send.value { accepted += 1 }
+        return accepted
+    }
+}
+
+/// One relay socket. Reconnects 2, 4, 8 ... 60 seconds after a drop until closed.
+@MainActor
+final class RelayConnection {
+    let url: URL
+    let session: URLSession
+    var filter: [String: Any]?
+    var onEvent: ((Online.Event) -> Void)?
+    var onOpenChange: (() -> Void)?
+    var authEvents: ((String, URL) -> [Online.Event])?
+    private var challenge: String?
+    private var authed = false
+    private(set) var isOpen = false { didSet { if isOpen != oldValue { onOpenChange?() } } }
+
+    private var task: URLSessionWebSocketTask?
+    private var closed = false
+    private var backoff: Double = 2
+    private var waiting: [String: CheckedContinuation<Bool, Never>] = [:]
+    static let subscriptionID = "dlchat"
+
+    init(url: URL, session: URLSession = .shared) { self.url = url; self.session = session }
+
+    func open() {
+        closed = false
+        let task = session.webSocketTask(with: url)
+        task.maximumMessageSize = 256 * 1024
+        self.task = task
+        task.resume()
+        sendSubscription()  // URLSession queues sends until the handshake finishes
+        receive(on: task)
+        // A pong is the first proof the socket is really up.
+        task.sendPing { [weak self] error in
+            Task { @MainActor in
+                guard let self, self.task === task else { return }
+                if error == nil { self.isOpen = true; self.backoff = 2 } else { self.dropped() }
+            }
+        }
+    }
+
+    func close() {
+        closed = true
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        isOpen = false
+        waiting.values.forEach { $0.resume(returning: false) }
+        waiting = [:]
+    }
+
+    func sendSubscription() {
+        guard let filter, task != nil else { return }
+        send(["REQ", Self.subscriptionID, filter])
+    }
+
+    func publish(_ event: Online.Event, timeout: Duration) async -> Bool {
+        // Wait (up to half the time) for the socket to be really up, so the event is not lost in a handshake.
+        let deadline = ContinuousClock.now + timeout / 2
+        while !isOpen, task != nil, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+        guard task != nil else { return false }
+        send(["EVENT", event.json])
+        let id = event.id
+        return await withCheckedContinuation { continuation in
+            // Same event published twice: answer the earlier caller rather than leave it hanging.
+            waiting.removeValue(forKey: id)?.resume(returning: false)
+            waiting[id] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.finish(id, false)
+            }
+        }
+    }
+
+    private func finish(_ id: String, _ ok: Bool) {
+        waiting.removeValue(forKey: id)?.resume(returning: ok)
+    }
+
+    private func send(_ message: [Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: message),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task?.send(.string(text)) { _ in }
+    }
+
+    private func receive(on task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.task === task else { return }
+                switch result {
+                case .success(let message):
+                    self.isOpen = true
+                    if case .string(let text) = message { self.handle(text) }
+                    self.receive(on: task)
+                case .failure:
+                    self.dropped()
+                }
+            }
+        }
+    }
+
+    private func handle(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [Any],
+              let type = array.first as? String else { return }
+        #if DEBUG
+        if type != "EVENT", ProcessInfo.processInfo.environment["DLCHAT_RELAY_TRACE"] == "1" { print("TRACE \(url.absoluteString) \(text.prefix(200))") }
+        #endif
+        switch type {
+        case "EVENT":
+            if array.count >= 3, let json = array[2] as? [String: Any], let event = Online.Event(json: json) { onEvent?(event) }
+        case "OK":
+            if array.count >= 3, let id = array[1] as? String {
+                let ok = array[2] as? Bool ?? false
+                #if DEBUG
+                if !ok { print("RELAY \(url.absoluteString) refused: \(array.count > 3 ? array[3] : "")") }
+                #endif
+                finish(id, ok)
+            }
+        case "AUTH":
+            // Remember the challenge; answer it only if the relay asks us to sign in.
+            if array.count >= 2, let c = array[1] as? String { challenge = c; authed = false }
+        case "CLOSED":
+            // "auth-required": sign in with the mailbox keys, then ask again.
+            if array.count >= 3, let reason = array[2] as? String, reason.contains("auth-required"), !authed, let challenge {
+                authed = true
+                for event in authEvents?(challenge, url) ?? [] { send(["AUTH", event.json]) }
+                sendSubscription()
+            }
+            #if DEBUG
+            print("RELAY \(url.absoluteString) CLOSED: \(array.dropFirst())")
+            #endif
+        default:
+            #if DEBUG
+            if type == "NOTICE" { print("RELAY \(url.absoluteString) \(type): \(array.dropFirst())") }
+            #endif
+            break  // EOSE, NOTICE, CLOSED: nothing to do
+        }
+    }
+
+    private func dropped() {
+        isOpen = false
+        task = nil
+        waiting.values.forEach { $0.resume(returning: false) }
+        waiting = [:]
+        guard !closed else { return }
+        let delay = backoff
+        backoff = min(backoff * 2, 60)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !self.closed, self.task == nil else { return }
+            self.open()
+        }
+    }
+}

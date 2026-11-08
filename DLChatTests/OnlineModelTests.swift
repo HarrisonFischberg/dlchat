@@ -1,0 +1,229 @@
+import DLCore
+import XCTest
+@testable import DLChat
+
+/// Two phones in one group, talking through a local mock relay.
+@MainActor
+final class OnlineModelTests: XCTestCase {
+    private var cleanup: [() -> Void] = []
+    override func tearDown() { cleanup.forEach { $0() }; cleanup = [] }
+
+    private struct Phone { let groups: GroupModel; let compose: ComposeModel; let online: OnlineModel }
+
+    private func phone(_ phrase: Phrase, relay: URL, torStart: OnlineModel.TorStart? = nil) throws -> Phone {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-online-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        cleanup.append { try? vault.wipe() }
+        _ = try GroupBook(vault: vault).add(name: "Porch", prepared: PreparedGroup(phrase: phrase))
+        let groups = GroupModel(vault: vault)
+        let suite = "dlchat.online.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        cleanup.append { defaults.removePersistentDomain(forName: suite) }
+        if torStart == nil { defaults.set(false, forKey: OnlineModel.torKey) }  // mock relay on localhost, no Tor
+        let online = OnlineModel(groups: groups, defaults: defaults, torStart: torStart)
+        online.setRelays([relay.absoluteString])
+        let compose = ComposeModel(groups: groups)
+        compose.syncGroup()
+        return Phone(groups: groups, compose: compose, online: online)
+    }
+
+    private func send(_ text: String, from p: Phone, readOnce: Bool = false) async -> Int {
+        p.compose.text = text
+        p.compose.readOnce = readOnce
+        let wire = p.compose.prepareNearby()!
+        let keySet = p.groups.keySets().first { $0.room == "" }!
+        return await p.online.send(wire: wire, keySet: keySet)
+    }
+
+    private func waitFor(_ condition: () -> Bool) async throws {
+        for _ in 0..<60 where !condition() { try await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    func testAskOnceThenSendAndReceive() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: relay.url), b = try phone(phrase, relay: relay.url)
+        XCTAssertNil(a.online.enabled, "asked once, not assumed")
+        for p in [a, b] { p.online.setEnabled(true); p.online.setActive(true) }
+        try await waitFor { a.online.connected == 1 && b.online.connected == 1 }
+
+        let accepted = await send("hello from the porch", from: a)
+        XCTAssertEqual(accepted, 1)
+        let groupID = b.groups.groups[0].id
+        try await waitFor { !b.groups.chatMessages(groupID: groupID).isEmpty }
+        let received = try XCTUnwrap(b.groups.chatMessages(groupID: groupID).first)
+        XCTAssertEqual(received.text, "hello from the porch")
+        XCTAssertFalse(received.isOutgoing)
+        XCTAssertEqual(b.groups.messages().count, 1, "received messages also show in History")
+
+        let mine = try XCTUnwrap(a.groups.chatMessages(groupID: a.groups.groups[0].id).first)
+        XCTAssertTrue(mine.isOutgoing)
+        XCTAssertEqual(mine.via, "online")
+        XCTAssertEqual(mine.relays, 1)
+        XCTAssertTrue(a.groups.messages().isEmpty, "sent messages stay out of History")
+    }
+
+    func testQueuedWhileUnreachableThenSent() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: URL(string: "ws://127.0.0.1:1")!)
+        a.online.setEnabled(true); a.online.setActive(true)
+        let accepted = await send("wait for me", from: a)
+        XCTAssertEqual(accepted, 0)
+        let groupID = a.groups.groups[0].id
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).first?.via, "queued")
+        // A relay becomes reachable: the queue goes out.
+        a.online.setRelays([relay.url.absoluteString])
+        try await waitFor { a.groups.chatMessages(groupID: groupID).first?.via == "online" }
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).count, 1)
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).first?.text, "wait for me")
+        XCTAssertEqual(relay.storedCount, 1)
+    }
+
+    func testReadOnceIsNeverStoredAndWipeForgets() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: relay.url), b = try phone(phrase, relay: relay.url)
+        for p in [a, b] { p.online.setEnabled(true); p.online.setActive(true) }
+        try await waitFor { a.online.connected == 1 && b.online.connected == 1 }
+        _ = await send("burn after reading", from: a, readOnce: true)
+        try await waitFor { !b.online.transient.isEmpty }
+        XCTAssertEqual(b.online.transient.first?.text, "burn after reading")
+        XCTAssertTrue(b.groups.chatMessages(groupID: b.groups.groups[0].id).isEmpty)
+        XCTAssertTrue(a.groups.chatMessages(groupID: a.groups.groups[0].id).isEmpty)
+        b.online.wipe()
+        XCTAssertNil(b.online.enabled)
+        XCTAssertTrue(b.online.transient.isEmpty)
+        XCTAssertEqual(b.online.connected, 0)
+    }
+
+    private func wire(_ text: String, from p: Phone, readOnce: Bool = false) -> Data {
+        p.compose.text = text
+        p.compose.readOnce = readOnce
+        return p.compose.prepareNearby()!
+    }
+
+    /// CODE_AUDIT §5.4: relays keep sealed copies for days; a deleted message must not come back.
+    func testDeletedMessageIsNotStoredAgainFromARelay() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let sealed = wire("delete me", from: a)
+        let groupID = b.groups.groups[0].id
+        XCTAssertTrue(b.online.store(wire: sealed))
+        let stored = try XCTUnwrap(b.groups.chatMessages(groupID: groupID).first)
+        b.groups.deleteMessage(stored)
+        XCTAssertTrue(b.online.store(wire: sealed), "it still opens")
+        XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty, "but is not stored again")
+        // After a relaunch (a new OnlineModel, empty seen set) it stays gone.
+        let relaunched = OnlineModel(groups: b.groups, defaults: UserDefaults(suiteName: "dlchat.online.tests.\(UUID().uuidString)")!)
+        _ = relaunched.store(wire: sealed)
+        XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty)
+    }
+
+    func testReadOnceIsNotShownAgainAfterARelaunch() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let sealed = wire("read me once", from: a, readOnce: true)
+        XCTAssertTrue(b.online.store(wire: sealed))
+        XCTAssertEqual(b.online.transient.count, 1)
+        let relaunched = OnlineModel(groups: b.groups, defaults: UserDefaults(suiteName: "dlchat.online.tests.\(UUID().uuidString)")!)
+        _ = relaunched.store(wire: sealed)
+        XCTAssertTrue(relaunched.transient.isEmpty)
+    }
+
+    /// CODE_AUDIT §5.5: with retention "Don't keep", a message nothing took is still queued, and a
+    /// sent one shows for the session without being stored.
+    func testRetentionOffQueuesUnsentAndShowsSentForTheSession() async throws {
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: URL(string: "ws://127.0.0.1:1")!)
+        a.groups.setRetention(.off)
+        let groupID = a.groups.groups[0].id
+        a.online.setEnabled(true); a.online.setActive(true)
+        let accepted = await send("still goes out", from: a)
+        XCTAssertEqual(accepted, 0)
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).map(\.via), ["queued"])
+
+        a.online.setEnabled(false)
+        let keySet = a.groups.keySets().first { $0.room == "" }!
+        await a.online.send(wire: wire("by radio", from: a), keySet: keySet, sentBy: "radio")
+        XCTAssertEqual(a.online.unkept.map(\.text), ["by radio"])
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).count, 1, "the radio message is not stored")
+    }
+
+    func testEachGroupHasItsOwnSocketAndAsksOnlyForItsOwnMailboxes() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let first = try Phrase.generate(words: 10), second = try Phrase.generate(words: 10)
+        let p = try phone(first, relay: relay.url)
+        try p.groups.save(name: "Garden", prepared: PreparedGroup(phrase: second))
+        p.online.setEnabled(true); p.online.setActive(true)
+        try await waitFor { relay.mailboxesPerSocket.count == 2 }
+        let sockets = relay.mailboxesPerSocket
+        XCTAssertEqual(sockets.count, 2, "one socket per group")
+        let expected = [first, second].map { Set(Online.mailboxes(for: Keys(phrase: $0), now: Date())) }
+        XCTAssertEqual(Set(sockets), Set(expected), "each socket asks for one group's mailboxes, never both")
+    }
+
+    func testRelayListKeepsOnlyWebSocketURLs() throws {
+        let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
+        p.online.setRelays(["wss://relay.example", " wss://relay.example ", "https://not-a-relay", "nonsense", "ws://10.0.0.2:7777"])
+        XCTAssertEqual(p.online.relays, ["wss://relay.example", "ws://10.0.0.2:7777"])
+    }
+
+    func testPlainWebSocketOnlyToLocalOrOnionRelays() throws {
+        let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
+        p.online.setRelays(["ws://relay.example", "ws://8.8.8.8", "ws://192.168.1.5:7777", "ws://abc.onion", "ws://localhost:1"])
+        XCTAssertEqual(p.online.relays, ["ws://192.168.1.5:7777", "ws://abc.onion", "ws://localhost:1"])
+    }
+
+    // MARK: Tor
+
+    func testTorOnNeverConnectsDirectlyWhileTorStarts() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let p = try phone(try Phrase.generate(words: 10), relay: relay.url) { progress in
+            progress(40)
+            try await Task.sleep(for: .seconds(3600))  // Tor never finishes in this test
+            return 1
+        }
+        p.online.setEnabled(true)
+        p.online.setTor(true)
+        p.online.setActive(true)
+        try await waitFor { p.online.torProgress == 40 }
+        let accepted = await send("wait for tor", from: p)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(accepted, 0, "nothing goes out before Tor is ready")
+        XCTAssertEqual(relay.connectionCount, 0, "no direct socket to the relay")
+        XCTAssertEqual(p.online.connected, 0)
+        XCTAssertEqual(p.groups.chatMessages(groupID: p.groups.groups[0].id).first?.via, "queued")
+        XCTAssertEqual(TorStatus.text(p.online), "Connecting to Tor (40%). Messages wait until it is ready.")
+    }
+
+    func testTorFailureStaysOfflineAndTurningTorOffGoesDirect() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        struct NoTor: Error {}
+        let p = try phone(try Phrase.generate(words: 10), relay: relay.url) { _ in throw NoTor() }
+        p.online.setEnabled(true)
+        p.online.setTor(true)
+        p.online.setActive(true)
+        try await waitFor { p.online.torFailed }
+        XCTAssertTrue(p.online.torFailed)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(relay.connectionCount, 0, "a failed Tor does not fall back to a direct socket")
+
+        p.online.setTor(false)  // the person chooses to go direct
+        try await waitFor { p.online.connected == 1 }
+        XCTAssertEqual(p.online.connected, 1)
+        XCTAssertNil(TorStatus.text(p.online))
+    }
+
+    func testTorIsOnByDefaultAndWipeRestoresTheDefault() throws {
+        let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!) { _ in 1 }
+        XCTAssertTrue(p.online.torOn, "on by default")
+        p.online.setTor(false)
+        XCTAssertFalse(p.online.torOn)
+        p.online.wipe()
+        XCTAssertTrue(p.online.torOn)
+        XCTAssertNil(p.online.enabled, "online itself is off again after a wipe")
+    }
+}
