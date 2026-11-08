@@ -20,5 +20,9 @@
 		<string>_dlchat._tcp</string>
 		<string>_dlchat._udp</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Manrope.ttf</string>
+	</array>
 </dict>
 </plist>

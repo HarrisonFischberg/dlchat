@@ -2,13 +2,16 @@
 name: DLChat
 description: A glove-friendly radio console for sending and reading private messages as spoken words.
 colors:
-  night-slate: "#11161C"
-  panel-slate: "#1C242E"
-  hairline: "#384554"
-  console-white: "#EDF2F7"
-  haze-blue: "#A3B3C4"
-  signal-green: "#40D685"
+  obsidian: "#0B0D0C"
+  panel: "#161917"
+  hairline: "#2A2E2B"
+  edge: "#3A3F3B"
+  bone: "#E8E6DF"
+  ash: "#9C9A93"
+  neon-green: "#39FF14"
   danger-coral: "#FF7366"
+  danger-on-bone: "#B3261E"
+  ink-soft: "#4A4943"
 typography:
   display:
     fontFamily: "SF Pro Rounded"
@@ -20,20 +23,25 @@ typography:
     fontSize: "56pt"
     fontWeight: 700
   title:
-    fontFamily: "SF Pro Rounded"
+    fontFamily: "Manrope"
     fontSize: "Title 2 (22pt, scales)"
     fontWeight: 600
   body:
-    fontFamily: "SF Pro Rounded"
+    fontFamily: "Manrope"
     fontSize: "Body (17pt, scales)"
     fontWeight: 400
   label:
-    fontFamily: "SF Pro Rounded"
+    fontFamily: "Manrope"
     fontSize: "Headline (17pt, scales)"
     fontWeight: 600
+  caps:
+    fontFamily: "Manrope"
+    fontSize: "Footnote or Caption (scales), uppercase, tracking 1.2"
+    fontWeight: 600
 rounded:
-  chip: "14pt"
-  panel: "22pt"
+  chip: "9999pt"
+  panel: "28pt"
+  bubble: "22pt (6pt on the speaker's corner)"
   pill: "9999pt"
 spacing:
   xs: "8pt"
@@ -42,98 +50,117 @@ spacing:
   lg: "20pt"
 components:
   button-primary:
-    backgroundColor: "{colors.signal-green}"
-    textColor: "{colors.night-slate}"
-    rounded: "{rounded.panel}"
-    height: "72pt"
+    backgroundColor: "{colors.neon-green}"
+    textColor: "{colors.obsidian}"
+    rounded: "{rounded.pill}"
+    height: "64pt"
+    glow: "neon-green at 35%, 14pt"
   button-secondary:
-    backgroundColor: "{colors.panel-slate}"
-    textColor: "{colors.signal-green}"
-    rounded: "{rounded.panel}"
-    height: "72pt"
+    backgroundColor: "transparent"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.pill}"
+    height: "64pt"
   button-danger:
-    backgroundColor: "{colors.panel-slate}"
+    backgroundColor: "{colors.panel}"
     textColor: "{colors.danger-coral}"
-    rounded: "{rounded.panel}"
-    height: "72pt"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.pill}"
+    height: "64pt"
   word-chip:
-    backgroundColor: "{colors.panel-slate}"
-    textColor: "{colors.console-white}"
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.hairline}"
     rounded: "{rounded.chip}"
     height: "48pt"
   word-chip-missing:
-    backgroundColor: "{colors.panel-slate}"
+    backgroundColor: "{colors.panel}"
     textColor: "{colors.danger-coral}"
+    border: "2pt {colors.danger-coral}"
     rounded: "{rounded.chip}"
     height: "48pt"
   field:
-    backgroundColor: "{colors.panel-slate}"
-    textColor: "{colors.console-white}"
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.bone}"
+    border: "1.5pt {colors.ash}; 2pt neon-green with glow when focused"
     rounded: "{rounded.panel}"
     padding: "18pt"
   group-pill:
-    backgroundColor: "{colors.panel-slate}"
-    textColor: "{colors.console-white}"
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.hairline}"
     rounded: "{rounded.pill}"
     height: "48pt"
+  chat-bubble-sent:
+    backgroundColor: "{colors.bone}"
+    textColor: "{colors.obsidian}"
+    rounded: "{rounded.bubble}"
+  chat-bubble-received:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.hairline}"
+    rounded: "{rounded.bubble}"
 ---
 
 # Design System: DLChat
 
 ## Overview
 
-**Creative North Star: "The Radio Console"**
+**Creative North Star: "Blackout Signal"** (owner pick, 2026-11-07, from four directions on the design canvas)
 
-DLChat looks and behaves like a well-made handset: one unmistakable action per screen, large rounded controls, and nothing that needs a second look. It is used in the dark, outdoors, with one hand busy holding a radio, often by someone stressed. The system removes decisions rather than adding polish.
+DLChat looks and behaves like well-made field gear: one unmistakable action per screen, large soft-edged controls, and nothing that needs a second look. It is used in the dark, outdoors, with one hand busy holding a radio, often by someone stressed. The system removes decisions rather than adding polish.
 
-Everything sits on a deep slate field. Content lives on slightly lighter rounded panels. A single green says "do this" and a single coral says "something is wrong or destructive". Type is rounded and heavy enough to read at arm's length. Motion is short and physical and never decorates.
+Everything sits on near-black obsidian. Content lives on slightly lighter panels with hairline edges. Two soft colours (obsidian and bone) carry the screen; one loud neon green says "do this" or "this is live", and a single coral says "something is wrong or destructive". Shapes are pills and generous rounded panels; chat bubbles have one tight corner pointing at the speaker. Small labels (tabs, status) are uppercase and tracked out. Motion is short and physical and never decorates.
 
 **Key Characteristics:**
 - One primary action per screen, at the bottom, in reach of a thumb.
-- Controls are at least 48pt, primary actions 72pt, so gloves work.
+- Controls are at least 48pt, primary actions 64pt pills, so gloves work.
 - Dark only in v1 (a deliberate choice for night use). The app forces the dark appearance; a light theme is a later decision.
 - Words are the content: when a word is being read aloud it is shown at display size.
-- No decoration: no gradients, no glass, no shadows.
+- No gradients and no glass. The only shadow is the neon glow, and it appears only on the primary action, a focused field, a live status dot and Chat's Send button.
 
 ## Colors
 
-A cool slate field with one green and one coral, each with exactly one meaning.
+Obsidian and bone, one neon green and one coral, each with exactly one meaning.
 
 ### Primary
-- **Signal Green** (#40D685): the single primary action on a screen, progress, and "verified" states. Contrast on Night Slate 9.7:1; Night Slate text on it 9.7:1.
+- **Neon Green** (#39FF14): the single primary action on a screen, live connection, progress and "verified" states. Obsidian text on it is far above 7:1.
 
 ### Secondary
-- **Danger Coral** (#FF7366): a missing word and anything destructive (wipe). Contrast on Night Slate 6.8:1, on Panel Slate 5.9:1.
+- **Danger Coral** (#FF7366): a missing word and anything destructive (wipe), on dark surfaces.
+- **Danger on Bone** (#B3261E): the same meaning inside a bone (sent) chat bubble, 5.6:1.
 
 ### Neutral
-- **Night Slate** (#11161C): the screen background.
-- **Panel Slate** (#1C242E): panels, fields, chips and secondary buttons.
-- **Console White** (#EDF2F7): main text, 16.1:1 on Night Slate.
-- **Haze Blue** (#A3B3C4): secondary text, 8.5:1 on Night Slate and 7.3:1 on Panel Slate.
-- **Hairline** (#384554): reserved for dividers. At 1.9:1 on Night Slate it is not enough to mark the edge of a control.
+- **Obsidian** (#0B0D0C): the screen background.
+- **Panel** (#161917): panels, fields, chips, received bubbles.
+- **Bone** (#E8E6DF): main text, the selected tab capsule and sent chat bubbles.
+- **Ash** (#9C9A93): secondary text and field edges, 6.4:1 on Panel.
+- **Ink Soft** (#4A4943): secondary text inside bone, 7.2:1.
+- **Hairline** (#2A2E2B): panel edges and dividers.
+- **Edge** (#3A3F3B): the outline of secondary and danger buttons.
 
 ### Named Rules
-**The One Meaning Rule.** Green means go or verified; coral means missing or destructive. Neither is ever used as decoration, and they never appear as equals on the same control.
+**The One Loud Colour Rule.** Neon green means go, live or verified; coral means missing or destructive. Secondary buttons are bone outlines, never green, so green on screen always means the one next step.
 
-**The Edge Rule.** A control's boundary cannot rely on Panel Slate against Night Slate alone (about 1.15:1). Text fields and any control without a filled label carry a 1.5pt Haze Blue edge.
+**The Edge Rule.** A control's boundary cannot rely on Panel against Obsidian alone. Fields carry a 1.5pt Ash edge; buttons and chips carry a Hairline or Edge outline.
 
 ## Typography
 
-**Display Font:** SF Pro Rounded (system, `design: .rounded`)
-**Body Font:** SF Pro Rounded
-**Label/Mono Font:** none; digits use `monospacedDigit()` where they change live.
+**Font:** Manrope (bundled variable font, SIL Open Font License; `DLChat/Design/Fonts`), through `Font.dl(...)`, which scales with Dynamic Type.
+**Display and Count:** still SF Pro Rounded at fixed sizes with `minimumScaleFactor` (the teleprompter and the word total).
 
-**Character:** Friendly and sturdy, not technical. Rounded forms stay legible when a phone is held at arm's length or in a pocket light.
+**Character:** Clean and a little technical, with soft geometric forms that stay legible at arm's length or under a pocket light.
 
 ### Hierarchy
 - **Display** (bold, 54pt, tight): the three words being read aloud, one per line.
 - **Count** (bold, 56pt, tabular digits): the live word total on Compose.
 - **Title** (semibold, Title 2): messages and screen headings.
 - **Body** (regular, Body): instructions and notes.
-- **Label** (semibold, Headline): button labels, group pill, progress.
+- **Label** (bold, Title 3 on buttons; semibold Headline elsewhere): button labels, group pill, progress.
+- **Caps** (semibold, Footnote or Caption, uppercase, tracking 1.2): the Send / Receive / Chat tabs and the Chat status lines.
 
 ### Named Rules
-**The System Text Rule.** All sizes except Display and Count are system text styles so they follow Dynamic Type. Display shrinks with `minimumScaleFactor`, never truncates.
+**The System Text Rule.** All sizes except Display and Count follow Dynamic Type (`Font.custom(_:size:relativeTo:)`). Display shrinks with `minimumScaleFactor`, never truncates.
 
 ## Layout
 

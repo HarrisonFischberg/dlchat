@@ -64,9 +64,10 @@ struct ChatView: View {
     private var status: some View {
         HStack(alignment: .firstTextBaseline, spacing: DLSpace.xs) {
             Circle().fill(statusColor).frame(width: 8, height: 8)
+                .dlGlow(statusColor == .dlGo, radius: 6)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                 .accessibilityHidden(true)
-            Text(statusText).font(.dl(.footnote)).foregroundStyle(online.torFailed && online.torOn ? Color.dlWarn : Color.dlSoft)
+            Text(statusText.uppercased()).dlCaps(.caption).accessibilityLabel(statusText).foregroundStyle(online.torFailed && online.torOn ? Color.dlWarn : Color.dlSoft)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DLSpace.xs)
             if !online.isOn {
@@ -84,8 +85,8 @@ struct ChatView: View {
 
     private var radioStatus: some View {
         HStack(spacing: DLSpace.xs) {
-            Circle().fill(mesh.isReady ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(mesh.problem ?? MeshStatus.text(mesh)).font(.dl(.footnote))
+            Circle().fill(mesh.isReady ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8).dlGlow(mesh.isReady, radius: 6).accessibilityHidden(true)
+            Text((mesh.problem ?? MeshStatus.text(mesh)).uppercased()).dlCaps(.caption).accessibilityLabel(mesh.problem ?? MeshStatus.text(mesh))
                 .foregroundStyle(mesh.problem != nil || mesh.licensed ? Color.dlWarn : Color.dlSoft)
             Spacer()
         }
@@ -136,18 +137,23 @@ struct ChatView: View {
         let mine = m.isOutgoing
         return HStack {
             if mine { Spacer(minLength: 48) }
+            // Yours: bone with dark ink. Received: panel with a hairline. The tight corner points at the speaker.
+            let warn: Color = mine ? .dlWarnOnBone : .dlWarn
+            let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
+                                               bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
+                Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Text(detail(m)).font(.dl(.caption)).foregroundStyle(m.via == "queued" ? Color.dlWarn : Color.dlSoft)
+                Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(m.via == "queued" ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
                 if m.duress {
                     Label("Sent under pressure", systemImage: "exclamationmark.triangle")
-                        .font(.dl(.caption, .semibold)).foregroundStyle(Color.dlWarn)
+                        .font(.dl(.caption, .semibold)).foregroundStyle(warn)
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(mine ? Color.dlGo.opacity(0.18) : Color.dlPanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(mine ? Color.dlText : Color.dlPanel, in: shape)
+            .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
             if !mine { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .combine)
@@ -227,20 +233,28 @@ private struct ChatComposer: View {
                 TextField("Message", text: Bindable(compose).text, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
+                    .font(.dl(.body))
+                    .foregroundStyle(Color.dlText)
                     .textInputAutocapitalization(.sentences).autocorrectionDisabled()
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .padding(.vertical, 12)
                     .frame(minHeight: DLSize.control)
-                    .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .accessibilityIdentifier("chat-field")
                     .onChange(of: compose.text) { problem = nil }
                 Button { problem = onSend() } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.dl(.largeTitle)).foregroundStyle(Color.dlGo)
+                    Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
+                        .background(Color.dlGo, in: Circle())
+                        .dlGlow(compose.count > 0, radius: 10)
                 }
                 .disabled(compose.count == 0)
+                .opacity(compose.count == 0 ? 0.4 : 1)
                 .accessibilityLabel("Send")
                 .accessibilityIdentifier("chat-send")
             }
+            // One pill holds read-once, the field and Send; it grows into a rounded box for long text.
+            .padding(4)
+            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }

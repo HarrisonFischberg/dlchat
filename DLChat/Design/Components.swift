@@ -10,18 +10,24 @@ struct DLButtonStyle: ButtonStyle {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill = kind == .primary ? Color.dlGo : Color.dlPanel
-        let ink: Color = kind == .primary ? .dlNight : (kind == .danger ? .dlWarn : .dlGo)
+        // Primary: the one neon pill. Secondary: a bone outline, so green stays reserved. Danger: red on panel.
+        let fill: Color = switch kind { case .primary: .dlGo; case .secondary: .clear; case .danger: .dlPanel }
+        let ink: Color = switch kind { case .primary: .dlNight; case .secondary: .dlText; case .danger: .dlWarn }
         configuration.label
-            .font(.dl(.title2, .bold))
+            .font(.dl(.title3, .bold))
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, DLSpace.xs)
-            .padding(.horizontal, DLSpace.md)
+            .padding(.horizontal, DLSpace.lg)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-            .background(fill, in: RoundedRectangle.panel())
-            .overlay { if contrast == .increased && kind != .primary { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
+            .background(fill, in: Capsule())
+            .overlay {
+                if kind != .primary {
+                    Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlEdge, lineWidth: contrast == .increased ? 2 : 1)
+                }
+            }
+            .dlGlow(kind == .primary && enabled)
             .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
@@ -50,6 +56,7 @@ struct DLFieldStyle: ViewModifier {
             .padding(18)
             .background(Color.dlPanel, in: RoundedRectangle.panel())
             .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
+            .dlGlow(focused, radius: 10)
             .contentShape(RoundedRectangle.panel())
             .onTapGesture { onTap?() }
     }
@@ -71,8 +78,8 @@ struct WordChip: View {
             .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
-            .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
-            .overlay(RoundedRectangle.panel(DLRadius.chip).stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : .clear), lineWidth: 2))
+            .background(Color.dlPanel, in: Capsule())
+            .overlay(Capsule().stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
             .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
@@ -92,8 +99,8 @@ struct ModeSwitch: View {
                         .minimumScaleFactor(0.7).lineLimit(1)
                         .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
-                        .overlay { if contrast == .increased && mode != i { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: Capsule())
+                        .overlay { if contrast == .increased && mode != i { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
                 }
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
@@ -116,8 +123,9 @@ struct TabSlider: View {
                 // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
                 Button { selection = i } label: {
-                    Text(labels[i])
-                        .font(.dl(.headline, .bold))
+                    Text(labels[i].uppercased())
+                        .dlCaps(.subheadline)
+                        .accessibilityLabel(labels[i])
                         .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
                         .lineLimit(2).multilineTextAlignment(.center)
                         .padding(.horizontal, DLSpace.xs)
@@ -135,7 +143,7 @@ struct TabSlider: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
         .padding(4)
         .background(Color.dlPanel, in: Capsule())
-        .overlay { if contrast == .increased { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
+        .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
     }
 }
 
@@ -150,7 +158,7 @@ struct GroupPill: View {
                 .foregroundStyle(Color.dlText)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                 .background(Color.dlPanel, in: Capsule())
-                .overlay { if contrast == .increased { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
+                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
         }
         .accessibilityLabel("Group \(name). Open group details")
     }
@@ -182,7 +190,7 @@ struct HoldToWipeButton: View {
 
     private var button: some View {
         Text(held ? "Keep holding…" : "Hold to wipe everything")
-            .font(.dl(.title2, .bold))
+            .font(.dl(.title3, .bold))
             .foregroundStyle(Color.dlWarn)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
             .background(alignment: .leading) {
@@ -192,9 +200,9 @@ struct HoldToWipeButton: View {
                         .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
                 }
             }
-            .background(Color.dlPanel, in: RoundedRectangle.panel())
-            .clipShape(RoundedRectangle.panel())
-            .contentShape(RoundedRectangle.panel())
+            .background(Color.dlPanel, in: Capsule())
+            .clipShape(Capsule())
+            .contentShape(Capsule())
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 held = false
