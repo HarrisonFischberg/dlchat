@@ -1,6 +1,7 @@
 import DLCore
 import Foundation
 import Observation
+import TorKit
 import UIKit
 
 /// Online chat over Nostr relays: asks once, then stays on until turned off in Settings. Sends the
@@ -21,6 +22,12 @@ final class OnlineModel {
     private(set) var cloudOn: Bool
     /// Read-once messages: shown in the chat while the app runs, never stored.
     private(set) var transient: [StoredMessage] = []
+    /// Relay traffic through Tor (owner decision 2026-11-07), off until turned on in Settings.
+    private(set) var torOn: Bool
+    /// Tor's bootstrap percentage while it connects; its proxy port once ready.
+    private(set) var torProgress = 0
+    private(set) var torPort: UInt16?
+    private(set) var torFailed = false
 
     @ObservationIgnored private let groups: GroupModel
     @ObservationIgnored private let defaults: UserDefaults
@@ -29,13 +36,22 @@ final class OnlineModel {
     @ObservationIgnored private var pushObserver: NSObjectProtocol?
     @ObservationIgnored private var active = false
     @ObservationIgnored private var seen: Set<String> = []
+    @ObservationIgnored private var torStarting = false
+    @ObservationIgnored private let torStart: TorStart
 
-    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud"
+    typealias TorStart = @MainActor (_ progress: @escaping @Sendable (Int) -> Void) async throws -> UInt16
+    static let torDirectory = URL.applicationSupportDirectory.appending(path: "tor", directoryHint: .isDirectory)
+
+    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud", torKey = "online.tor"
     static let pushArrived = Notification.Name("DLChatPushArrived")
 
-    init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil) {
+    init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil, torStart: TorStart? = nil) {
         self.groups = groups
         self.defaults = defaults
+        self.torStart = torStart ?? { progress in
+            try await Tor.shared.start(dataDirectory: OnlineModel.torDirectory, progress: progress)
+        }
+        torOn = defaults.bool(forKey: Self.torKey)
         let pool = pool ?? RelayPool()
         self.pool = pool
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
@@ -76,6 +92,36 @@ final class OnlineModel {
         refresh()
     }
 
+    /// Tor on: relays see a Tor exit's address instead of this phone's. Off: Tor stops all traffic.
+    func setTor(_ on: Bool) {
+        torOn = on
+        defaults.set(on, forKey: Self.torKey)
+        torFailed = false
+        if !on {
+            torPort = nil
+            Task { await Tor.shared.pause() }
+        }
+        refresh()
+    }
+
+    private func startTor() {
+        guard !torStarting else { return }
+        torStarting = true
+        torFailed = false
+        Task {
+            do {
+                let port = try await torStart { [weak self] p in Task { @MainActor in self?.torProgress = p } }
+                torStarting = false
+                guard torOn else { return }
+                torPort = port
+            } catch {
+                torStarting = false
+                torFailed = true
+            }
+            refresh()
+        }
+    }
+
     /// Turns the iCloud mailbox on (asking for notification permission first) or off.
     func setCloud(_ on: Bool) async {
         guard CloudCarrier.isConfigured else { return }
@@ -105,7 +151,13 @@ final class OnlineModel {
     /// Groups changed: watch their mailboxes.
     func refresh() {
         guard isOn, active, !groups.groups.isEmpty else { pool.disconnect(); return }
-        pool.connect(relays.compactMap(URL.init(string:)))
+        if torOn, torPort == nil {
+            // Fail closed: never a direct socket while Tor is meant to be on but not ready.
+            pool.disconnect()
+            if !torFailed { startTor() }
+            return
+        }
+        pool.connect(relays.compactMap(URL.init(string:)), via: torOn ? torPort : nil)
         let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
         let mailboxes = masters.flatMap { Online.mailboxes(for: $0, now: Date()) }
         let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
@@ -185,7 +237,15 @@ final class OnlineModel {
         let cloud = cloud
         if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
         cloudOn = false
-        [Self.enabledKey, Self.relaysKey, Self.syncKey, Self.cloudKey].forEach(defaults.removeObject(forKey:))
+        torOn = false
+        torPort = nil
+        torFailed = false
+        // Tor's cache holds which entry relay this phone uses; pause it and erase it (best effort).
+        Task {
+            await Tor.shared.pause()
+            try? FileManager.default.removeItem(at: Self.torDirectory)
+        }
+        [Self.enabledKey, Self.relaysKey, Self.syncKey, Self.cloudKey, Self.torKey].forEach(defaults.removeObject(forKey:))
         enabled = nil
         relays = Self.defaultRelays
         transient = []

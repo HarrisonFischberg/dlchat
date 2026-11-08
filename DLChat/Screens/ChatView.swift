@@ -75,10 +75,12 @@ struct ChatView: View {
 
     private var statusText: String {
         guard online.isOn else { return "Online chat is off. Messages you receive any way still show here." }
+        if let tor = TorStatus.text(online), online.torPort == nil { return tor }
+        let over = online.torOn ? ", over Tor" : ""
         switch online.connected {
         case 0: return "No relay reached yet. Messages wait and go out when one is."
-        case 1: return "Online through 1 relay"
-        default: return "Online through \(online.connected) relays"
+        case 1: return "Online through 1 relay" + over
+        default: return "Online through \(online.connected) relays" + over
         }
     }
 

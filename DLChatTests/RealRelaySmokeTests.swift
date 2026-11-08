@@ -1,4 +1,5 @@
 import DLCore
+import TorKit
 import XCTest
 @testable import DLChat
 
@@ -30,5 +31,18 @@ final class RealRelaySmokeTests: XCTestCase {
             XCTAssertEqual(text, "dlchat relay test", "\(relay) did not deliver it back")
             sender.disconnect(); receiver.disconnect()
         }
+    }
+
+    /// The app's own proxy setup, through real Tor, to the Tor Project's checker. Tor runs with
+    /// SafeSocks, so this also fails if the name was looked up outside Tor. Run with
+    /// TEST_RUNNER_DLCHAT_REAL_TOR=1 xcodebuild test ... -only-testing:DLChatTests/RealRelaySmokeTests
+    func testRelaySocketsGoThroughTor() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DLCHAT_REAL_TOR"] == "1", "set DLCHAT_REAL_TOR=1")
+        let port = try await Tor.shared.start(dataDirectory: OnlineModel.torDirectory) { print("TOR \($0)%") }
+        let (data, _) = try await RelayPool.session(socksPort: port).data(from: URL(string: "https://check.torproject.org/api/ip")!)
+        let text = String(decoding: data, as: UTF8.self)
+        print("TOR check:", text)
+        XCTAssertTrue(text.contains("\"IsTor\":true"))
+        await Tor.shared.pause()
     }
 }

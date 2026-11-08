@@ -12,6 +12,9 @@ final class MockRelay: @unchecked Sendable {
     var rejectAll = false
     var url: URL { URL(string: "ws://127.0.0.1:\(port)")! }
     var storedCount: Int { queue.sync { events.count } }
+    private var accepted = 0
+    /// How many sockets have ever connected.
+    var connectionCount: Int { queue.sync { accepted } }
 
     init() throws {
         let parameters = NWParameters.tcp
@@ -38,6 +41,7 @@ final class MockRelay: @unchecked Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
+        accepted += 1
         connection.start(queue: queue)
         receive(connection)
     }

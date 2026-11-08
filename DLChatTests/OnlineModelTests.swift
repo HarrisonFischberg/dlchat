@@ -10,7 +10,7 @@ final class OnlineModelTests: XCTestCase {
 
     private struct Phone { let groups: GroupModel; let compose: ComposeModel; let online: OnlineModel }
 
-    private func phone(_ phrase: Phrase, relay: URL) throws -> Phone {
+    private func phone(_ phrase: Phrase, relay: URL, torStart: OnlineModel.TorStart? = nil) throws -> Phone {
         let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-online-\(UUID().uuidString)", directoryHint: .isDirectory)
         let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
         cleanup.append { try? vault.wipe() }
@@ -19,7 +19,7 @@ final class OnlineModelTests: XCTestCase {
         let suite = "dlchat.online.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         cleanup.append { defaults.removePersistentDomain(forName: suite) }
-        let online = OnlineModel(groups: groups, defaults: defaults)
+        let online = OnlineModel(groups: groups, defaults: defaults, torStart: torStart)
         online.setRelays([relay.absoluteString])
         let compose = ComposeModel(groups: groups)
         compose.syncGroup()
@@ -100,5 +100,52 @@ final class OnlineModelTests: XCTestCase {
         let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
         p.online.setRelays(["wss://relay.example", " wss://relay.example ", "https://not-a-relay", "nonsense", "ws://10.0.0.2:7777"])
         XCTAssertEqual(p.online.relays, ["wss://relay.example", "ws://10.0.0.2:7777"])
+    }
+
+    // MARK: Tor
+
+    func testTorOnNeverConnectsDirectlyWhileTorStarts() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let p = try phone(try Phrase.generate(words: 10), relay: relay.url) { progress in
+            progress(40)
+            try await Task.sleep(for: .seconds(3600))  // Tor never finishes in this test
+            return 1
+        }
+        p.online.setEnabled(true)
+        p.online.setTor(true)
+        p.online.setActive(true)
+        try await waitFor { p.online.torProgress == 40 }
+        let accepted = await send("wait for tor", from: p)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(accepted, 0, "nothing goes out before Tor is ready")
+        XCTAssertEqual(relay.connectionCount, 0, "no direct socket to the relay")
+        XCTAssertEqual(p.online.connected, 0)
+        XCTAssertEqual(p.groups.chatMessages(groupID: p.groups.groups[0].id).first?.via, "queued")
+        XCTAssertEqual(TorStatus.text(p.online), "Connecting to Tor (40%). Messages wait until it is ready.")
+    }
+
+    func testTorFailureStaysOfflineAndTurningTorOffGoesDirect() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        struct NoTor: Error {}
+        let p = try phone(try Phrase.generate(words: 10), relay: relay.url) { _ in throw NoTor() }
+        p.online.setEnabled(true)
+        p.online.setTor(true)
+        p.online.setActive(true)
+        try await waitFor { p.online.torFailed }
+        XCTAssertTrue(p.online.torFailed)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(relay.connectionCount, 0, "a failed Tor does not fall back to a direct socket")
+
+        p.online.setTor(false)  // the person chooses to go direct
+        try await waitFor { p.online.connected == 1 }
+        XCTAssertEqual(p.online.connected, 1)
+        XCTAssertNil(TorStatus.text(p.online))
+    }
+
+    func testWipeTurnsTorOff() throws {
+        let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!) { _ in 1 }
+        p.online.setTor(true)
+        p.online.wipe()
+        XCTAssertFalse(p.online.torOn)
     }
 }

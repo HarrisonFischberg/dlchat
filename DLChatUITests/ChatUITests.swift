@@ -53,6 +53,26 @@ final class ChatUITests: XCTestCase {
         shot(app, "settings-online")
     }
 
+    /// Turning Tor on shows its state. The relay is a dead local address, so whether Tor connects,
+    /// is still connecting, or fails offline, no message goes anywhere.
+    func testTorSwitchShowsItsStatus() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        app.buttons["settings-button"].tap()
+        let tor = app.switches["settings-tor"]
+        XCTAssertTrue(tor.waitForExistence(timeout: 10))
+        XCTAssertEqual(tor.value as? String, "0", "Tor is off until chosen")
+        tor.switches.firstMatch.tap()
+        XCTAssertEqual(tor.value as? String, "1")
+        let status = app.staticTexts["settings-tor-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.label.contains("Tor"), status.label)
+        shot(app, "settings-tor")
+        tor.switches.firstMatch.tap()
+        XCTAssertEqual(tor.value as? String, "0")
+        XCTAssertFalse(status.exists)
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways

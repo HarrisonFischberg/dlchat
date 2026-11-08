@@ -69,7 +69,7 @@ final class HygieneTests: XCTestCase {
         // Names are split so this file does not match its own scan.
         let banned = ["URL" + "Session", "NW" + "Connection", "NW" + "Listener", "CF" + "Socket", "CFStream" + "CreatePair",
                       "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection", "CK" + "Container"]
-        let all = try sources(under: ["DLChat", "Packages/DLCore/Sources"])
+        let all = try sources(under: ["DLChat", "Packages/DLCore/Sources", "Packages/TorKit/Sources"])
         XCTAssertGreaterThan(all.count, 10)
         for (path, text) in all {
             for name in banned {

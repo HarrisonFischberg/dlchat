@@ -35,8 +35,23 @@ struct SettingsView: View {
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-online")
-                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address. Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
+                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address (unless Tor is on). Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
                     if online.isOn {
+                        Toggle("Hide my internet address (Tor)", isOn: Binding(get: { online.torOn }, set: { online.setTor($0) }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-tor")
+                        note("Sends relay traffic through the Tor network, so relays see a Tor address instead of yours. Slower: connecting can take a minute, and each send a few seconds. Your internet provider can see that you use Tor, not what for.")
+                        if online.torOn, let status = TorStatus.text(online) {
+                            HStack {
+                                Text(status).font(.dl(.footnote)).foregroundStyle(online.torFailed ? Color.dlWarn : Color.dlSoft)
+                                    .accessibilityIdentifier("settings-tor-status")
+                                Spacer()
+                                if online.torFailed {
+                                    Button("Try again") { online.setTor(true) }
+                                        .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
+                                }
+                            }
+                        }
                         Text("Relays").font(.dl(.headline)).foregroundStyle(Color.dlText)
                         ForEach(online.relays, id: \.self) { relay in
                             HStack {

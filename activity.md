@@ -393,3 +393,9 @@
 - Real-relay test (owner approved): nos.lol and relay.primal.net accept and deliver sealed events back end to end. relay.damus.io requires NIP-42 sign-in for gift wraps and then rejects every sign-in (server misconfigured), so dropped from defaults; NIP-42 sign-in with mailbox keys kept. Smoke test stays gated behind DLCHAT_REAL_RELAYS=1.
 - iCloud push: CloudCarrier written (public CloudKit DB, content-free push via query subscription, sender deletes own records after 14 days, wipe deletes them). Push + iCloud enabled on the app ID via the ASC API; the container, signing refresh and schema deploy need the owner (docs/icloud-setup.md). Switched off (CloudCarrier.isConfigured = false, no entitlements) until then. Network guard extended to CloudKit, allowed only in CloudCarrier.swift.
 - Tests: DLCore 101, app 119 unit (1 skipped: real relays) + 28 UI, all pass.
+
+## 2026-11-07 Tor for relay traffic (owner: "Let's do Tor")
+- Packages/TorKit: iCepa Tor.framework v409.14.1 (tor 0.4.9.14), fetched and SHA-256 checked by scripts/fetch-tor.sh and repackaged as a static-library xcframework (not committed). Tor runs on its own thread, driven over its private owning control socket; SOCKS on a random localhost port; SafeSocks on (refuses connections whose name was resolved outside Tor). Off = DisableNetwork, since tor cannot be started twice in one process.
+- Settings > Online chat > "Hide my internet address (Tor)", off by default. Fails closed: while Tor is on but not ready (or failed) no relay socket opens and messages queue. Chat and Settings show progress, failure and "Try again". Wipe turns Tor off and erases its cache.
+- Top tab slider for Send / Receive / Chat (Chat had no way back).
+- Tests: TorKit 4 + 1 real-network (macOS, IsTor true); app unit 121 + 2 gated real tests; real Tor from the Simulator through the app's own proxy config: IsTor true. Not done: real chat relays over Tor (needs owner OK), physical iPhone.

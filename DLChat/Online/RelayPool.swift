@@ -1,5 +1,6 @@
 import DLCore
 import Foundation
+import Network
 
 /// Talks NIP-01 to several Nostr relays at once: publish to all, subscribe on all, reconnect with
 /// backoff. Knows nothing about groups or messages; events in, events out.
@@ -14,14 +15,24 @@ final class RelayPool {
 
     private var relays: [String: RelayConnection] = [:]
     private var filter: [String: Any]?
+    private var socksPort: UInt16?
+    private var session = URLSession.shared
 
     var connectedCount: Int { relays.values.filter(\.isOpen).count }
 
-    func connect(_ urls: [URL]) {
+    /// `socksPort`: Tor's local proxy; when set, every relay socket (and its DNS lookup) goes through it.
+    func connect(_ urls: [URL], via socksPort: UInt16? = nil) {
+        if socksPort != self.socksPort {
+            relays.values.forEach { $0.close() }
+            relays = [:]
+            self.socksPort = socksPort
+            if session !== URLSession.shared { session.invalidateAndCancel() }
+            session = Self.session(socksPort: socksPort)
+        }
         let wanted = Set(urls.map(\.absoluteString))
         for (url, relay) in relays where !wanted.contains(url) { relay.close(); relays[url] = nil }
         for url in urls where relays[url.absoluteString] == nil {
-            let relay = RelayConnection(url: url)
+            let relay = RelayConnection(url: url, session: session)
             relay.onEvent = { [weak self] in self?.onEvent?($0) }
             relay.onOpenChange = { [weak self] in self.map { $0.onConnected?($0.connectedCount) } }
             relay.authEvents = { [weak self] challenge, url in self?.authEvents?(challenge, url) ?? [] }
@@ -35,6 +46,13 @@ final class RelayPool {
         relays.values.forEach { $0.close() }
         relays = [:]
         onConnected?(0)
+    }
+
+    static func session(socksPort: UInt16?) -> URLSession {
+        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return .shared }
+        let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))]
+        return URLSession(configuration: config)
     }
 
     /// Replaces the one subscription on every relay.
@@ -56,6 +74,7 @@ final class RelayPool {
 @MainActor
 final class RelayConnection {
     let url: URL
+    let session: URLSession
     var filter: [String: Any]?
     var onEvent: ((Online.Event) -> Void)?
     var onOpenChange: (() -> Void)?
@@ -70,11 +89,11 @@ final class RelayConnection {
     private var waiting: [String: CheckedContinuation<Bool, Never>] = [:]
     static let subscriptionID = "dlchat"
 
-    init(url: URL) { self.url = url }
+    init(url: URL, session: URLSession = .shared) { self.url = url; self.session = session }
 
     func open() {
         closed = false
-        let task = URLSession.shared.webSocketTask(with: url)
+        let task = session.webSocketTask(with: url)
         task.maximumMessageSize = 256 * 1024
         self.task = task
         task.resume()

@@ -22,6 +22,7 @@ loop, Impeccable. Verify each before claiming use: `docs/tool-environment.md`.
 
 | Check | Command |
 | --- | --- |
+| setup (once after cloning) | `sh scripts/fetch-tor.sh` |
 | tests | `swift test --package-path Packages/DLCore` |
 | types | Covered by the Swift compiler |
 | lint | None; compile with warnings as errors in DLCore |
