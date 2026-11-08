@@ -137,7 +137,7 @@ A cool slate field with one green and one coral, each with exactly one meaning.
 
 ## Layout
 
-A single column with 16pt side margins (20pt on long forms), 16pt between blocks and 12pt between side-by-side buttons. Side-by-side buttons stack vertically when text is large enough to truncate their labels. With the keyboard open, secondary controls and the result card collapse so the field, suggestions and entered words stay visible. The primary action pins to the bottom of the screen; content scrolls above it. The Send/Receive switch lives in the bottom safe area, and the group pill sits at the top left. Safe areas are always respected and screens work with the keyboard open.
+A single column with 16pt side margins (20pt on long forms), 16pt between blocks and 12pt between side-by-side buttons. Side-by-side buttons stack vertically when text is large enough to truncate their labels. With the keyboard open, secondary controls and the result card collapse so the field, suggestions and entered words stay visible. The primary action pins to the bottom of the screen; content scrolls above it. The Send / Receive / Chat slider sits at the top under the group pill, which is at the top left. Safe areas are always respected and screens work with the keyboard open.
 
 ## Elevation & Depth
 
@@ -168,7 +168,7 @@ Continuous rounded rectangles. Panels, buttons and fields use 22pt; word chips u
 - **Focus:** Signal Green 2pt edge. At rest: 1.5pt Haze Blue edge (Edge Rule).
 
 ### Navigation
-- Two big Send/Receive buttons at the bottom, 64pt tall; the active one is Console White with Night Slate text, so green stays reserved for the primary action. The group pill (a capsule, 48pt, person-group icon, no lock) sits at top left and opens group setup as a sheet. No tab bar. The mode switch hides while the keyboard is open.
+- A three-segment slider at the top (Send, Receive, Chat): the selected segment is a Console White capsule with Night Slate text that slides between segments, so green stays reserved for the primary action. The group pill (a capsule, 48pt, person-group icon, no lock) sits at top left and opens group setup as a sheet. No tab bar. Settings puts controls first and keeps the protected / not-protected explanation in a collapsed section.
 
 ### Hold-to-wipe
 A Panel Slate button with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture.
