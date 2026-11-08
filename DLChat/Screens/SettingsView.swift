@@ -15,6 +15,11 @@ struct SettingsView: View {
     @State private var newRelay = ""
     @State private var showingProtection = false
     @FocusState private var relayFocused: Bool
+    /// Send Debug Logs: kept in memory only (no UserDefaults trace), like every other field here.
+    @State private var problem = ""
+    @State private var sendingLogs = false
+    @State private var logsFailed = false
+    @FocusState private var problemFocused: Bool
 
     var body: some View {
         ZStack {
@@ -122,6 +127,27 @@ struct SettingsView: View {
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("practice-open")
                     Button("Radio rules") { showingRules = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("radio-rules-open")
+
+                    heading("Send Debug Logs to \(SupportMail.address)")
+                    TextField("What went wrong?", text: $problem, axis: .vertical)
+                        .lineLimit(3...8)
+                        .focused($problemFocused)
+                        .dlField(focused: problemFocused) { problemFocused = true }
+                        .accessibilityIdentifier("settings-debug-logs-field")
+                    Button(sendingLogs ? "Opening email…" : "Send Debug Logs") {
+                        Task {
+                            sendingLogs = true
+                            logsFailed = !(await SupportMail.send(problem: problem))
+                            if !logsFailed { problem = "" }
+                            sendingLogs = false
+                        }
+                    }
+                    .buttonStyle(.dlSecondary)
+                    .disabled(sendingLogs || problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("settings-debug-logs-send")
+                    note(logsFailed
+                         ? "No email app opened. The report is copied for a short time: paste it into an email to \(SupportMail.address)."
+                         : SettingsText.debugLogsNote)
 
                     heading("Wipe")
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }

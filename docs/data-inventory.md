@@ -1,11 +1,12 @@
 # Data inventory
 
-Checked against the built app in T026 (2026-11-04), by reading code. Nothing is sent to the developer or any vendor. No analytics, no accounts, no network APIs (`HygieneTests` scan). No vendors or SDKs.
+Checked against the built app in T026 (2026-11-04), by reading code. Nothing is sent to the developer or any vendor (Send Debug Logs only opens a draft in the user's own email app; see its row). No analytics, no accounts, no network APIs (`HygieneTests` scan). No vendors or SDKs.
 
 "Sealed store" is one file, ChaCha-Poly sealed, excluded from backup, with its key in the Keychain (`Vault/Vault.swift`). "Wipe" means the hold-to-wipe button (Settings, Safety, lock screen, Tones, QR, Teleprompter), the duress PIN, and removing a group where the row says so. Wipe deletes the files and drops the key; it cannot rule out forensic recovery of traces from phone storage.
 
 | Data | Purpose | Collection point | Storage | Retention | Deletion mechanism |
 | --- | --- | --- | --- | --- | --- |
+| Send Debug Logs (2026-11-08): the note typed under "What went wrong?", DLChat version and build, iPhone model, iOS version, language. Never messages, groups, phrases, keys, relays, radio details or any system log | Let the user report a problem to support | Settings > "Send Debug Logs to support@rarecreatures.app" | A draft in the user's own email app, addressed to support@rarecreatures.app, sent only if they tap Send there (if no email app opens, copied to the pasteboard local-only with the usual expiry). DLChat sends nothing itself. The note is held in memory only, never UserDefaults | Note: until Settings closes. Email: in the owner's mailbox until deleted | Clear the field; ask support to delete the email |
 | Install marker (`vault.installed.<service>`) | Tell a fresh install from an update, so Keychain items left by a deleted copy are erased | First launch | UserDefaults, this app only, unencrypted (a true/false flag, no content) | Until the app is deleted | Deleted with the app |
 | Secret phrase and master key, per group | Encrypt and decrypt | Generated or entered in Group setup | Keychain, `WhenUnlockedThisDeviceOnly` | Until the group is removed | Remove group (Group list), wipe |
 | Store key | Seals the store file | First launch | Keychain, this device only | Until wipe | Wipe |

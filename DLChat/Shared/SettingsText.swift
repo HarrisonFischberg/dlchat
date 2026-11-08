@@ -23,6 +23,8 @@ enum SettingsText {
 
     static let exportNote = "Export writes your received messages as plain text. Once shared, they are no longer encrypted and no longer erased by retention or wipe. Phrases are never included."
 
+    static let debugLogsNote = "Opens your email app with what you wrote, DLChat's version, and your iPhone model and iOS version. Never your messages, groups, phrases, keys, relays or radio details. Nothing is sent until you tap Send there."
+
     static let deletionNote = "There are no accounts and nothing is sent to the developer, so there is nothing to delete elsewhere. Wipe erases everything on this phone."
 
     struct Document: Identifiable {
