@@ -34,6 +34,12 @@ enum Hygiene {
 }
 
 final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
+    /// iCloud push (a CloudKit subscription fired): fetch the mailboxes. The notification itself carries no text.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await MainActor.run { NotificationCenter.default.post(name: OnlineModel.pushArrived, object: nil) }
+        return .newData
+    }
+
     func application(_ application: UIApplication, shouldAllowExtensionPointIdentifier extensionPointIdentifier: UIApplication.ExtensionPointIdentifier) -> Bool {
         Hygiene.allowsExtensionPoint(extensionPointIdentifier)
     }

@@ -390,3 +390,6 @@
 - Network guard test narrowed, not removed: URLSession allowed only in DLChat/Online/RelayPool.swift; any other network API still fails.
 - Tests: local mock relay (two phones exchange, queue, read once, reject, unreachable); UI tests point relays at a dead local address, never the internet. DLCore 100, app 118 unit + 28 UI pass.
 - Not done: real-relay smoke test (needs owner OK), iCloud push phase, privacy policy text.
+- Real-relay test (owner approved): nos.lol and relay.primal.net accept and deliver sealed events back end to end. relay.damus.io requires NIP-42 sign-in for gift wraps and then rejects every sign-in (server misconfigured), so dropped from defaults; NIP-42 sign-in with mailbox keys kept. Smoke test stays gated behind DLCHAT_REAL_RELAYS=1.
+- iCloud push: CloudCarrier written (public CloudKit DB, content-free push via query subscription, sender deletes own records after 14 days, wipe deletes them). Push + iCloud enabled on the app ID via the ASC API; the container, signing refresh and schema deploy need the owner (docs/icloud-setup.md). Switched off (CloudCarrier.isConfigured = false, no entitlements) until then. Network guard extended to CloudKit, allowed only in CloudCarrier.swift.
+- Tests: DLCore 101, app 119 unit (1 skipped: real relays) + 28 UI, all pass.

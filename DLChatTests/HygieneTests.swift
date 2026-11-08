@@ -68,7 +68,7 @@ final class HygieneTests: XCTestCase {
     func testNoNetworkAPIsInAppOrCore() throws {
         // Names are split so this file does not match its own scan.
         let banned = ["URL" + "Session", "NW" + "Connection", "NW" + "Listener", "CF" + "Socket", "CFStream" + "CreatePair",
-                      "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection"]
+                      "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection", "CK" + "Container"]
         let all = try sources(under: ["DLChat", "Packages/DLCore/Sources"])
         XCTAssertGreaterThan(all.count, 10)
         for (path, text) in all {
@@ -78,6 +78,8 @@ final class HygieneTests: XCTestCase {
                 // Online chat (owner decision 2026-11-07) is the one deliberate internet use: relay
                 // sockets, only inside the relay pool. Network code anywhere else still fails.
                 if name == "URL" + "Session", path.hasSuffix("DLChat/Online/RelayPool.swift") { continue }
+                // The iCloud mailbox (same decision) is the only CloudKit use, inside its own file.
+                if name == "CK" + "Container", path.hasSuffix("DLChat/Online/CloudCarrier.swift") { continue }
                 XCTAssertFalse(text.contains(name), "\(path) uses \(name)")
             }
         }

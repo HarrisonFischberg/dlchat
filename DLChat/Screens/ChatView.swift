@@ -132,7 +132,7 @@ struct ChatView: View {
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append("waiting for a connection")
-            case "online": if let n = m.relays { parts.append(n == 1 ? "1 relay took it" : "\(n) relays took it") } else { parts.append("sending") }
+            case "online": if let n = m.relays { parts.append(n == 1 ? "1 server took it" : "\(n) servers took it") } else { parts.append("sending") }
             case "nearby": parts.append("sent nearby")
             default: break
             }

@@ -59,6 +59,12 @@ struct SettingsView: View {
                             .disabled(!newRelay.lowercased().hasPrefix("ws"))
                         Button("Use the default relays") { online.setRelays(OnlineModel.defaultRelays) }
                             .buttonStyle(.dlSecondary)
+                        if CloudCarrier.isConfigured {
+                        Toggle("Notify me through iCloud", isOn: Binding(get: { online.cloudOn }, set: { on in Task { await online.setCloud(on) } }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-cloud")
+                        note("Also keeps a sealed copy in DLChat's iCloud mailbox so your phone can say \"New message\" when one arrives, with no words in the notification. Needs iCloud signed in. Apple sees which iCloud account posted and when, not what.")
+                        }
                     }
 
                     heading("Keep messages for")

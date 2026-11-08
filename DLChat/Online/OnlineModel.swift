@@ -1,6 +1,7 @@
 import DLCore
 import Foundation
 import Observation
+import UIKit
 
 /// Online chat over Nostr relays: asks once, then stays on until turned off in Settings. Sends the
 /// same sealed frame Nearby sends; receives into the same message store; queues while offline.
@@ -16,16 +17,21 @@ final class OnlineModel {
     private(set) var enabled: Bool?
     private(set) var relays: [String]
     private(set) var connected = 0
+    /// iCloud mailbox with push, off until the person turns it on in Settings.
+    private(set) var cloudOn: Bool
     /// Read-once messages: shown in the chat while the app runs, never stored.
     private(set) var transient: [StoredMessage] = []
 
     @ObservationIgnored private let groups: GroupModel
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let pool: RelayPool
+    @ObservationIgnored private let cloud: CloudCarrier
+    @ObservationIgnored private var pushObserver: NSObjectProtocol?
     @ObservationIgnored private var active = false
     @ObservationIgnored private var seen: Set<String> = []
 
-    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync"
+    static let enabledKey = "online.enabled", relaysKey = "online.relays", syncKey = "online.lastSync", cloudKey = "online.cloud"
+    static let pushArrived = Notification.Name("DLChatPushArrived")
 
     init(groups: GroupModel, defaults: UserDefaults = .standard, pool: RelayPool? = nil) {
         self.groups = groups
@@ -34,7 +40,13 @@ final class OnlineModel {
         self.pool = pool
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
         relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
+        cloudOn = CloudCarrier.isConfigured && defaults.bool(forKey: Self.cloudKey)
+        cloud = CloudCarrier(defaults: defaults)
         pool.onEvent = { [weak self] in self?.receive($0) }
+        cloud.onEvent = { [weak self] in self?.receive($0) }
+        pushObserver = NotificationCenter.default.addObserver(forName: Self.pushArrived, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fetchCloud() }
+        }
         pool.authEvents = { [weak self] challenge, url in
             guard let self else { return [] }
             let masters = self.groups.groups.compactMap { try? self.groups.keys(for: $0) }
@@ -64,6 +76,26 @@ final class OnlineModel {
         refresh()
     }
 
+    /// Turns the iCloud mailbox on (asking for notification permission first) or off.
+    func setCloud(_ on: Bool) async {
+        guard CloudCarrier.isConfigured else { return }
+        if on, !(await CloudCarrier.askForNotifications()) { return }
+        cloudOn = on
+        defaults.set(on, forKey: Self.cloudKey)
+        if on { UIApplication.shared.registerForRemoteNotifications() } else { await cloud.wipe() }
+        refresh()
+    }
+
+    private var watchedMailboxes: [String] {
+        groups.groups.compactMap { try? groups.keys(for: $0) }.flatMap { Online.mailboxes(for: $0, now: Date()) }
+    }
+
+    private func fetchCloud() {
+        guard isOn, cloudOn else { return }
+        let mailboxes = watchedMailboxes
+        Task { await cloud.start(); await cloud.fetch(mailboxes: mailboxes) }
+    }
+
     /// Foreground or not: sockets only run while the app is active.
     func setActive(_ value: Bool) {
         active = value
@@ -79,6 +111,14 @@ final class OnlineModel {
         let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
         // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
         pool.subscribe(Online.filter(mailboxes: mailboxes, since: last.addingTimeInterval(-3 * 86_400)))
+        if cloudOn {
+            Task {
+                await cloud.start()
+                await cloud.subscribe(mailboxes: mailboxes)
+                await cloud.fetch(mailboxes: mailboxes)
+                await cloud.deleteExpired()
+            }
+        }
     }
 
     // MARK: Send
@@ -97,7 +137,8 @@ final class OnlineModel {
         }
         guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else { return 0 }
         seen.insert(event.id)
-        let accepted = await pool.publish(event)
+        var accepted = await pool.publish(event)
+        if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
         if !message.readOnce { groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : "queued", relays: accepted) }
         return accepted
     }
@@ -141,7 +182,10 @@ final class OnlineModel {
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
     func wipe() {
         pool.disconnect()
-        [Self.enabledKey, Self.relaysKey, Self.syncKey].forEach(defaults.removeObject(forKey:))
+        let cloud = cloud
+        if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
+        cloudOn = false
+        [Self.enabledKey, Self.relaysKey, Self.syncKey, Self.cloudKey].forEach(defaults.removeObject(forKey:))
         enabled = nil
         relays = Self.defaultRelays
         transient = []
