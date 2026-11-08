@@ -76,13 +76,18 @@ public enum Online {
         guard let size = buckets.first(where: { $0 >= plain.count + 28 }) else { throw OnlineError.tooLarge }
         plain += [UInt8](repeating: 0, count: size - 28 - plain.count)
         let box = try ChaChaPoly.seal(plain, using: secrets.wrapKey)
+        return try wrap(content: box.combined.base64EncodedString(), to: mailbox(for: keys, on: now), lifetime: lifetime, now: now)
+    }
+
+    /// `content` as a gift-wrap event for `mailbox`, signed by a throwaway key with a blurred time.
+    static func wrap(content: String, to mailbox: String, lifetime: TimeInterval, now: Date) throws -> Event {
         let author = try P256K.Schnorr.PrivateKey()  // throwaway: nothing links two posts
         let created = Int(now.timeIntervalSince1970 - Double.random(in: 0...blur))
         // Expiry counts from the blurred time, so it does not give the real send time away; it still
         // lands at least `lifetime` after sending.
-        let tags = [["p", mailbox(for: keys, on: now)], ["expiration", String(created + Int(lifetime + blur))]]
+        let tags = [["p", mailbox], ["expiration", String(created + Int(lifetime + blur))]]
         var event = Event(id: "", pubkey: hex(author.xonly.bytes), createdAt: created, kind: kind, tags: tags,
-                          content: box.combined.base64EncodedString(), sig: "")
+                          content: content, sig: "")
         let digest = HashDigest(Array(CryptoKit.SHA256.hash(data: Data(event.serialized.utf8))))
         event.id = hex(Array(digest))
         event.sig = hex(Array(try author.signature(for: digest).dataRepresentation))
