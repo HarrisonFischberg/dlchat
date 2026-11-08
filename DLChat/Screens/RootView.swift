@@ -236,6 +236,8 @@ struct RootView: View {
             case .groups: picking = true
             case .practice, .radio, .settings: settings = true
             case .notice: afterRadioNotice(showTones)
+            case .chat: mode = 2
+            case .safety: safety = true
             // First run, or no group yet: start on New group, unless an invite link is already opening Join.
             default: if groups.groups.isEmpty && invite == nil { creating = true }
             }
