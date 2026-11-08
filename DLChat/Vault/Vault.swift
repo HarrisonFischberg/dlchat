@@ -78,6 +78,19 @@ final class Vault {
         return fresh
     }
 
+    // MARK: Reinstall
+
+    /// Keychain items outlive the app: after a delete and reinstall they would still hold the old
+    /// group keys and PIN hashes. UserDefaults and the store file are deleted with the app, so when
+    /// neither is there this is a fresh install and the leftover Keychain items are dropped.
+    /// An update keeps everything: its store file is still there, and the marker is set from then on.
+    func dropSecretsLeftFromEarlierInstall(defaults: UserDefaults = .standard) {
+        let marker = "vault.installed." + keychain.service
+        guard !defaults.bool(forKey: marker) else { return }
+        if !FileManager.default.fileExists(atPath: storeURL.path) { try? keychain.deleteAll() }
+        defaults.set(true, forKey: marker)
+    }
+
     // MARK: Wipe
 
     /// Deletes every Keychain item (the store key first), then the store directory.

@@ -8,7 +8,7 @@ struct PictureInviteView: View {
     let name: String
     let done: () -> Void
 
-    @State private var wordCount = 4
+    @State private var wordCount = 5
     @State private var password = PictureInvite.makePassword()
     @State private var image: CGImage?
     @State private var file: URL?

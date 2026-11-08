@@ -195,7 +195,11 @@ extension GroupModel {
     /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
     /// Only seeds when that vault is empty, so a relaunch shows what was saved. Add `-reset-demo` for a clean start.
     static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
-        guard arguments.contains("-seed-demo") else { return GroupModel() }
+        guard arguments.contains("-seed-demo") else {
+            let vault = Vault()
+            vault.dropSecretsLeftFromEarlierInstall()
+            return GroupModel(vault: vault)
+        }
         let dir = URL.temporaryDirectory.appending(path: "dlchat-demo-vault", directoryHint: .isDirectory)
         let vault = Vault(service: "app.dlchat.demo", directory: dir)
         // `-reset-demo` starts clean. The demo Keychain items survive between simulator runs, so a PIN left
@@ -213,6 +217,10 @@ extension GroupModel {
 }
 #else
 extension GroupModel {
-    static func make() -> GroupModel { GroupModel() }
+    static func make() -> GroupModel {
+        let vault = Vault()
+        vault.dropSecretsLeftFromEarlierInstall()
+        return GroupModel(vault: vault)
+    }
 }
 #endif

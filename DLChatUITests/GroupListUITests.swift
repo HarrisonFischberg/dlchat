@@ -77,7 +77,7 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
 
-    /// Create can make a picture invite: the painted picture and a four-word password, ready to share.
+    /// Create can make a picture invite: the painted picture and a five-word password, ready to share.
     func testCreateMakesAPictureInvite() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create", "-reveal-held"]
@@ -96,7 +96,7 @@ final class GroupListUITests: XCTestCase {
         add(shot)
         let password = app.descendants(matching: .any)["picture-password"].firstMatch
         XCTAssertTrue(password.exists)
-        XCTAssertEqual(password.label.split(separator: " ").count, 5, "\"Password:\" and four words")
+        XCTAssertEqual(password.label.split(separator: " ").count, 6, "\"Password:\" and five words")
         // The throwaway password, so the screenshot above can be opened by DLCore's screenshot check.
         let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
         add(words)

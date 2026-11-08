@@ -6,6 +6,7 @@ Checked against the built app in T026 (2026-11-04), by reading code. Nothing is 
 
 | Data | Purpose | Collection point | Storage | Retention | Deletion mechanism |
 | --- | --- | --- | --- | --- | --- |
+| Install marker (`vault.installed.<service>`) | Tell a fresh install from an update, so Keychain items left by a deleted copy are erased | First launch | UserDefaults, this app only, unencrypted (a true/false flag, no content) | Until the app is deleted | Deleted with the app |
 | Secret phrase and master key, per group | Encrypt and decrypt | Generated or entered in Group setup | Keychain, `WhenUnlockedThisDeviceOnly` | Until the group is removed | Remove group (Group list), wipe |
 | Store key | Seals the store file | First launch | Keychain, this device only | Until wipe | Wipe |
 | Group list, names, room words, active group, order | Organize | User entry | Sealed store | Until removed | Remove group (names and messages), wipe |

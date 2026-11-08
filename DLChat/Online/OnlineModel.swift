@@ -91,9 +91,24 @@ final class OnlineModel {
         refresh()
     }
 
+    /// wss, or plain ws only to this phone, a home network or an onion address (Tor encrypts that
+    /// itself), so a public relay typed as ws:// cannot carry the mailbox keys in the clear.
+    static func isAllowedRelay(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        switch url.scheme?.lowercased() {
+        case "wss": return true
+        case "ws":
+            if ["localhost", "::1"].contains(host) || host.hasSuffix(".onion") || host.hasSuffix(".local") { return true }
+            let o = host.split(separator: ".").compactMap { Int($0) }
+            guard o.count == 4 else { return false }
+            return o[0] == 127 || o[0] == 10 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && (16...31).contains(o[1]))
+        default: return false
+        }
+    }
+
     func setRelays(_ list: [String]) {
         let clean = list.map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { URL(string: $0).map { ["ws", "wss"].contains($0.scheme ?? "") } ?? false }
+            .filter { URL(string: $0).map(Self.isAllowedRelay) ?? false }
         relays = Array(NSOrderedSet(array: clean)) as? [String] ?? clean
         defaults.set(relays, forKey: Self.relaysKey)
         refresh()

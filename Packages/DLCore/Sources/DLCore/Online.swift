@@ -78,7 +78,9 @@ public enum Online {
         let box = try ChaChaPoly.seal(plain, using: secrets.wrapKey)
         let author = try P256K.Schnorr.PrivateKey()  // throwaway: nothing links two posts
         let created = Int(now.timeIntervalSince1970 - Double.random(in: 0...blur))
-        let tags = [["p", mailbox(for: keys, on: now)], ["expiration", String(Int(now.timeIntervalSince1970 + lifetime))]]
+        // Expiry counts from the blurred time, so it does not give the real send time away; it still
+        // lands at least `lifetime` after sending.
+        let tags = [["p", mailbox(for: keys, on: now)], ["expiration", String(created + Int(lifetime + blur))]]
         var event = Event(id: "", pubkey: hex(author.xonly.bytes), createdAt: created, kind: kind, tags: tags,
                           content: box.combined.base64EncodedString(), sig: "")
         let digest = HashDigest(Array(CryptoKit.SHA256.hash(data: Data(event.serialized.utf8))))

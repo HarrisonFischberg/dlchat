@@ -44,7 +44,10 @@ final class OnlineTests: XCTestCase {
         for e in [a, b] {
             XCTAssertLessThanOrEqual(e.createdAt, Int(now.timeIntervalSince1970))
             XCTAssertGreaterThanOrEqual(e.createdAt, Int(now.timeIntervalSince1970) - 2 * 86_400)
-            XCTAssertEqual(e.tags.last, ["expiration", String(Int(now.timeIntervalSince1970) + 14 * 86_400)])
+            // Expiry follows the blurred time, so it cannot reveal the real one, yet keeps 14 days at least.
+            let expiry = try XCTUnwrap(e.tags.last.flatMap { $0.first == "expiration" ? Int($0[1]) : nil })
+            XCTAssertEqual(expiry, e.createdAt + 16 * 86_400)
+            XCTAssertGreaterThanOrEqual(expiry, Int(now.timeIntervalSince1970) + 14 * 86_400)
         }
     }
 

@@ -16,7 +16,9 @@ public enum PictureInvite {
     public static let width = 1200
     public static let height = 1500
     /// The sender picks how many words; nothing in the picture or on the unlock screen says which.
-    public static let passwordWordCounts = 4...6
+    /// At least 5 (50 bits): the picture may sit in a chat backup for years, and 4 words (40 bits) at
+    /// 600,000 PBKDF2 rounds falls to about a GPU-year of guessing. Older 4-word pictures still open.
+    public static let passwordWordCounts = 5...6
 
     public enum UnlockError: Error, Equatable {
         case wrongPassword
@@ -26,7 +28,7 @@ public enum PictureInvite {
     // MARK: Password
 
     /// Random words from the radio word list (10 bits each), to be read to the friend by voice.
-    public static func makePassword(words count: Int = 4) -> [String] {
+    public static func makePassword(words count: Int = 5) -> [String] {
         precondition(passwordWordCounts.contains(count), "unsupported password length")
         var bytes = [UInt8](repeating: 0, count: count * 2)
         precondition(SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess, "no randomness")

@@ -92,6 +92,26 @@ final class VaultTests: XCTestCase {
         XCTAssertThrowsError(try ChaChaPoly.open(box, using: SymmetricKey(data: newKey)))
     }
 
+    func testReinstallDropsLeftoverSecretsButUpdateKeepsThem() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "vault-tests-\(UUID().uuidString)"))
+        // Fresh install after a delete: no marker, no store file, old Keychain items still there.
+        try vault.setSecret(Data("old group key".utf8), account: "group.old")
+        vault.dropSecretsLeftFromEarlierInstall(defaults: defaults)
+        XCTAssertNil(try vault.secret(account: "group.old"))
+
+        // Later launches leave new secrets alone.
+        try vault.setSecret(Data("new".utf8), account: "group.new")
+        vault.dropSecretsLeftFromEarlierInstall(defaults: defaults)
+        XCTAssertEqual(try vault.secret(account: "group.new"), Data("new".utf8))
+
+        // An update from a build without the marker: the store file is there, so nothing is dropped.
+        let updated = try XCTUnwrap(UserDefaults(suiteName: "vault-tests-\(UUID().uuidString)"))
+        try vault.writeStore(Data("groups".utf8))
+        vault.dropSecretsLeftFromEarlierInstall(defaults: updated)
+        XCTAssertEqual(try vault.secret(account: "group.new"), Data("new".utf8))
+        XCTAssertEqual(try vault.readStore(), Data("groups".utf8))
+    }
+
     func testWipeTwiceIsHarmless() throws {
         try vault.wipe()
         try vault.wipe()

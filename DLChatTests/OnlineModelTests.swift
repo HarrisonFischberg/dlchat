@@ -158,6 +158,12 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertEqual(p.online.relays, ["wss://relay.example", "ws://10.0.0.2:7777"])
     }
 
+    func testPlainWebSocketOnlyToLocalOrOnionRelays() throws {
+        let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
+        p.online.setRelays(["ws://relay.example", "ws://8.8.8.8", "ws://192.168.1.5:7777", "ws://abc.onion", "ws://localhost:1"])
+        XCTAssertEqual(p.online.relays, ["ws://192.168.1.5:7777", "ws://abc.onion", "ws://localhost:1"])
+    }
+
     // MARK: Tor
 
     func testTorOnNeverConnectsDirectlyWhileTorStarts() async throws {

@@ -195,7 +195,7 @@ struct GroupDetailView: View {
                     Button("Add room", action: addRoom).buttonStyle(.dlSecondary)
                         .disabled(newRoom.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("group-add-room")
-                    Text("Only people who use the same room word can read messages sent in a room.")
+                    Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
 
                     if removeFailed {
