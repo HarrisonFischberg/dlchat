@@ -35,6 +35,7 @@ enum SettingsText {
         "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company.",
         "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
+        "The Mesh Map uses this phone's location only while it is open, to show how far away other radios are. The location stays on this phone and is never saved or sent. Worldwide radios are a download of meshmap.net's public list, through Tor when Tor is on; nothing is uploaded.",
         "A hosted privacy policy and contact are not published yet.",
     ])
 

@@ -11,6 +11,7 @@ struct ChatView: View {
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingMap = false
 
     private var group: ChatGroup? { groups.activeGroup }
 
@@ -93,7 +94,10 @@ struct ChatView: View {
             Text(radioText.uppercased()).dlCaps(.caption).accessibilityLabel(radioText)
                 .foregroundStyle(mesh.problem != nil || mesh.licensed ? Color.dlWarn : Color.dlSoft)
             Spacer()
+            Button("Map") { showingMap = true }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                .frame(minWidth: DLSize.control, minHeight: DLSize.control).accessibilityIdentifier("chat-meshmap")
         }
+        .sheet(isPresented: $showingMap) { MeshMapView(mesh: mesh, online: online) { showingMap = false } }
         .padding(.horizontal, DLSpace.md).padding(.top, 4)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("radio-status")

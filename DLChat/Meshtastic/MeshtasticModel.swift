@@ -29,6 +29,9 @@ final class MeshtasticModel {
     private(set) var locationNote: String?
     /// A setting change was sent and the radio is applying it (it may restart).
     private(set) var applying = false
+    /// Other radios this radio has heard, for the Mesh Map. Memory only; cleared on forget and wipe.
+    private(set) var nodes: [UInt32: MeshNode] = [:]
+    static let maxNodes = 1000
 
     /// Every private-app payload the radio hears; RootView hands it to `OnlineModel.store(wire:)`.
     @ObservationIgnored var onWire: ((Data) -> Void)?
@@ -90,6 +93,7 @@ final class MeshtasticModel {
         licensed = false
         myNode = nil
         resetSettings()
+        nodes = [:]
         radios = []
         link?.scan()
     }
@@ -189,7 +193,11 @@ final class MeshtasticModel {
     }
 
     private func frame(_ data: Data) {
-        switch Meshtastic.parse(data) {
+        let parsed = Meshtastic.parse(data)
+        if case .nodeInfo(let num, _, _, _) = parsed, num != myNode, let node = Meshtastic.meshNode(fromNodeInfo: data) {
+            remember(node)
+        }
+        switch parsed {
         case .myInfo(let num):
             myNode = num
         case .nodeInfo(let num, let longName, _, let isLicensed) where num == myNode:
@@ -212,9 +220,27 @@ final class MeshtasticModel {
             if let saved = savedRadio { link?.connect(saved) }
         case .packet(_, Meshtastic.privateAppPort, let payload):
             receive(payload)
+        case .packet(let from, Meshtastic.positionPort, let payload) where from != myNode && from != 0:
+            // A radio broadcast where it is: update or add it.
+            let (lat, lon) = Meshtastic.coordinates(Meshtastic.Reader.fields(payload) ?? [])
+            var node = nodes[from] ?? MeshNode(num: from, source: .radio)
+            if lat != nil { node.latitude = lat; node.longitude = lon }
+            node.lastHeard = Date()
+            remember(node)
+        case .packet(let from, Meshtastic.nodeInfoPort, let payload) where from != myNode && from != 0:
+            let user = Meshtastic.Reader.fields(payload) ?? []
+            var node = nodes[from] ?? MeshNode(num: from, source: .radio)
+            node = MeshNode(num: from, longName: user.string(2) ?? node.longName, shortName: user.string(3) ?? node.shortName,
+                            latitude: node.latitude, longitude: node.longitude, lastHeard: Date(), hops: node.hops, source: .radio)
+            remember(node)
         default:
             break
         }
+    }
+
+    private func remember(_ node: MeshNode) {
+        guard nodes[node.num] != nil || nodes.count < Self.maxNodes else { return }
+        nodes[node.num] = node
     }
 
     private func receive(_ wire: Data) {
@@ -231,6 +257,7 @@ final class MeshtasticModel {
         licensed = false
         myNode = nil
         resetSettings()
+        nodes = [:]
         seen = []
     }
 }

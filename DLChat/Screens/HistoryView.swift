@@ -44,7 +44,7 @@ struct HistoryView: View {
                                 .disabled(newRoom.trimmingCharacters(in: .whitespaces).isEmpty)
                                 .frame(minHeight: DLSize.control)
                         }
-                        Text("Only people who use the same room word can read messages sent in a room.")
+                        Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     }
                 }

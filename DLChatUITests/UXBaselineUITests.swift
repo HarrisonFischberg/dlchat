@@ -116,6 +116,19 @@ final class UXBaselineUITests: XCTestCase {
         try audit(app)
     }
 
+    /// The Mesh Map (demo radios, demo location), in both views.
+    func testAccessibilityAuditOnTheMeshMap() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "meshmap"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Mesh map"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["meshmap-radar"].waitForExistence(timeout: 10))
+        try audit(app)
+        app.buttons["List"].tap()
+        XCTAssertTrue(app.staticTexts["Porch radio"].waitForExistence(timeout: 10))
+        try audit(app)
+    }
+
     /// Runs the system audit. Two recorded exceptions (docs/ux-baseline.md, "Accessibility audit"):
     /// 1. The Dynamic Type check is reported on buttons and text that sit in a `ViewThatFits` (the top
     ///    bar, `ButtonPair`, the Send screen). The audit changes the text size, the layout swaps, and

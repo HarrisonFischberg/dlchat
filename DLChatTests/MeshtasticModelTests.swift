@@ -246,6 +246,30 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertNil(p.mesh.locationNote)
     }
 
+    func testCollectsOtherRadiosItHearsForTheMeshMap() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1)
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertTrue(p.mesh.nodes.isEmpty, "its own node is not listed")
+        // Another radio broadcasts where it is (POSITION_APP), then its names (NODEINFO_APP).
+        func heard(from: UInt32, port: Int, _ payload: Data) {
+            var data = Meshtastic.Writer(); data.varint(field: 1, UInt64(port)); data.bytes(field: 2, payload)
+            var packet = Meshtastic.Writer(); packet.fixed32(field: 1, from); packet.bytes(field: 4, data.data)
+            var out = Meshtastic.Writer(); out.bytes(field: 2, packet.data)
+            p.radio.onFrame?(out.data)
+        }
+        var position = Meshtastic.Writer()
+        position.fixed32(field: 1, UInt32(bitPattern: Int32(377_749_000))); position.fixed32(field: 2, UInt32(bitPattern: Int32(-1_224_194_000)))
+        heard(from: 0xC3, port: Meshtastic.positionPort, position.data)
+        var user = Meshtastic.Writer(); user.bytes(field: 2, Data("Hilltop".utf8))
+        heard(from: 0xC3, port: Meshtastic.nodeInfoPort, user.data)
+        let node = try XCTUnwrap(p.mesh.nodes[0xC3])
+        XCTAssertEqual(node.displayName, "Hilltop")
+        XCTAssertEqual(node.latitude!, 37.7749, accuracy: 1e-6)
+        XCTAssertNotNil(node.lastHeard)
+        p.mesh.wipe()
+        XCTAssertTrue(p.mesh.nodes.isEmpty, "wipe forgets them")
+    }
+
     func testWipeForgetsTheRadio() throws {
         let p = try phone(try Phrase.generate(words: 10), node: 0xA1)
         p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
