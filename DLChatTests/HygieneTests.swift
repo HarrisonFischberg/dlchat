@@ -68,7 +68,8 @@ final class HygieneTests: XCTestCase {
     func testNoNetworkAPIsInAppOrCore() throws {
         // Names are split so this file does not match its own scan.
         let banned = ["URL" + "Session", "NW" + "Connection", "NW" + "Listener", "CF" + "Socket", "CFStream" + "CreatePair",
-                      "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection", "CK" + "Container"]
+                      "WK" + "WebView", "Multipeer" + "Connectivity", "NSURL" + "Connection", "CK" + "Container",
+                      "CBCentral" + "Manager"]
         let all = try sources(under: ["DLChat", "Packages/DLCore/Sources", "Packages/TorKit/Sources"])
         XCTAssertGreaterThan(all.count, 10)
         for (path, text) in all {
@@ -80,6 +81,8 @@ final class HygieneTests: XCTestCase {
                 if name == "URL" + "Session", path.hasSuffix("DLChat/Online/RelayPool.swift") { continue }
                 // The iCloud mailbox (same decision) is the only CloudKit use, inside its own file.
                 if name == "CK" + "Container", path.hasSuffix("DLChat/Online/CloudCarrier.swift") { continue }
+                // The Meshtastic radio (owner decision 2026-11-08) is the only Bluetooth use, inside its link.
+                if name.hasPrefix("CBCentral"), path.hasSuffix("DLChat/Meshtastic/MeshtasticLink.swift") { continue }
                 XCTAssertFalse(text.contains(name), "\(path) uses \(name)")
             }
         }

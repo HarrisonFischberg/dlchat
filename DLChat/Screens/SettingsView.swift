@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     let groups: GroupModel
     let online: OnlineModel
+    let mesh: MeshtasticModel
     let wipe: () -> Bool
     let done: () -> Void
     @State private var practicing = Launch().screen == .practice
@@ -80,6 +81,26 @@ struct SettingsView: View {
                             .accessibilityIdentifier("settings-cloud")
                         note("Also keeps a sealed copy in DLChat's iCloud mailbox so your phone can say \"New message\" when one arrives, with no words in the notification. Needs iCloud signed in. Apple sees which iCloud account posted and when, not what.")
                         }
+                    }
+
+                    heading("Meshtastic radio")
+                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isOn }, set: { mesh.setOn($0) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-radio")
+                    note("Pairs with a Meshtastic LoRa radio over Bluetooth, so messages can travel kilometres from radio to radio with no phone signal or internet. Messages are sealed with your phrase before they reach the radio. Anyone listening can tell which radio sent something and when, never the words. Short messages only.")
+                    if mesh.isOn {
+                        Text(MeshStatus.text(mesh)).font(.dl(.footnote))
+                            .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
+                            .accessibilityIdentifier("settings-radio-status")
+                        if mesh.savedRadio == nil {
+                            ForEach(mesh.radios) { radio in
+                                Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                            }
+                        } else {
+                            Button("Forget this radio") { mesh.forget() }.buttonStyle(.dlSecondary)
+                                .accessibilityIdentifier("settings-radio-forget")
+                        }
+                        note("In the Meshtastic app, turn off position sharing on this radio: by default it broadcasts its location. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
                     heading("Keep messages for")

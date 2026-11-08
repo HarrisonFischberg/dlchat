@@ -8,6 +8,7 @@ struct ChatView: View {
     let compose: ComposeModel
     let online: OnlineModel
     let nearby: NearbyModel
+    let mesh: MeshtasticModel
     @FocusState private var focused: Bool
     @State private var sending = false
 
@@ -30,6 +31,7 @@ struct ChatView: View {
                 Spacer()
             } else {
                 status
+                if mesh.isOn { radioStatus }
                 conversation
                 composer
             }
@@ -71,6 +73,18 @@ struct ChatView: View {
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("online-status")
+    }
+
+    private var radioStatus: some View {
+        HStack(spacing: DLSpace.xs) {
+            Circle().fill(mesh.isReady ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(mesh.problem ?? MeshStatus.text(mesh)).font(.dl(.footnote))
+                .foregroundStyle(mesh.problem != nil || mesh.licensed ? Color.dlWarn : Color.dlSoft)
+            Spacer()
+        }
+        .padding(.horizontal, DLSpace.md).padding(.top, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("radio-status")
     }
 
     private var statusText: String {
@@ -136,6 +150,7 @@ struct ChatView: View {
             case "queued": parts.append("waiting for a connection")
             case "online": if let n = m.relays { parts.append(n == 1 ? "1 server took it" : "\(n) servers took it") } else { parts.append("sending") }
             case "nearby": parts.append("sent nearby")
+            case "radio": parts.append("sent by radio")
             default: break
             }
         }
@@ -180,11 +195,12 @@ struct ChatView: View {
         else { return }
         sending = true
         if nearby.peers > 0 { nearby.send(wire) }
+        let byRadio = mesh.send(wire)
         compose.text = ""
         compose.readOnce = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         Task {
-            await online.send(wire: wire, keySet: keySet)
+            await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil)
             sending = false
         }
     }

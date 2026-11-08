@@ -1,0 +1,17 @@
+/// One wording for the radio's state, shared by Chat and Settings.
+enum MeshStatus {
+    @MainActor
+    static func text(_ mesh: MeshtasticModel) -> String {
+        let name = mesh.radioName ?? "the radio"
+        if mesh.licensed { return "\(name) is in licensed (ham) mode. DLChat will not send through it." }
+        switch mesh.status {
+        case .off: return "Radio off"
+        case .bluetoothOff: return "Turn on Bluetooth to use the radio."
+        case .unauthorized: return "DLChat needs Bluetooth permission for the radio (iOS Settings > DLChat)."
+        case .searching: return "Looking for Meshtastic radios nearby"
+        case .connecting: return "Connecting to \(name)"
+        case .disconnected: return "\(name) is out of reach. Reconnecting when it is back."
+        case .ready: return "Sending and receiving by radio through \(name)"
+        }
+    }
+}

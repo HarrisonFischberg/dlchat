@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var lock: AppLock
     @State private var nearby: NearbyModel
     @State private var online: OnlineModel
+@State private var mesh: MeshtasticModel
     @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
@@ -38,11 +39,15 @@ struct RootView: View {
         _nearby = State(initialValue: nearbyModel)
         let onlineModel = OnlineModel(groups: model)
         _online = State(initialValue: onlineModel)
+        let meshModel = MeshtasticModel()
+        meshModel.onWire = { onlineModel.store(wire: $0) }
+        _mesh = State(initialValue: meshModel)
         _lock = State(initialValue: AppLock(vault: model.vault) {
             composeModel.discard()
             decodeModel.clear()
             nearbyModel.wipe()
             onlineModel.wipe()
+            meshModel.wipe()
             let wiped = model.wipeEverything()
             Hygiene.clearAfterWipe()
             return wiped
@@ -56,6 +61,7 @@ struct RootView: View {
         decode.clear()
         nearby.wipe()
         online.wipe()
+        mesh.wipe()
         let wiped = groups.wipeEverything()
         Hygiene.clearAfterWipe()
         if wiped { lock.removePINs() }
@@ -157,7 +163,7 @@ struct RootView: View {
                 TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
@@ -181,7 +187,7 @@ struct RootView: View {
             NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
-        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
             radioContinue = nil
@@ -207,7 +213,7 @@ struct RootView: View {
         .onChange(of: groups.wipes) { _, _ in closeAll() }
         .task {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe() }
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe(); mesh.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.

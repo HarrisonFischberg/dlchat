@@ -179,20 +179,22 @@ final class OnlineModel {
     /// Sends a Nearby wire message for `keySet`'s group online. Returns how many relays took it
     /// (0 means it is queued and goes out when a relay is reachable).
     @discardableResult
-    func send(wire: Data, keySet: KeySet) async -> Int {
+    /// `sentBy`: another carrier already took it (e.g. "radio"), so it is recorded that way rather
+    /// than as waiting when no relay does.
+    func send(wire: Data, keySet: KeySet, sentBy: String? = nil) async -> Int {
         guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
         if message.readOnce {
             transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
                                            timesHeard: 1, outgoing: true, via: "online"))
         } else {
-            groups.recordSent(message, from: keySet, via: isOn ? "online" : "queued", relays: nil)
+            groups.recordSent(message, from: keySet, via: isOn ? "online" : (sentBy ?? "queued"), relays: nil)
         }
         guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else { return 0 }
         seen.insert(event.id)
         var accepted = await pool.publish(event)
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
-        if !message.readOnce { groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : "queued", relays: accepted) }
+        if !message.readOnce { groups.recordSent(message, from: keySet, via: accepted > 0 ? "online" : (sentBy ?? "queued"), relays: accepted) }
         return accepted
     }
 
@@ -220,16 +222,24 @@ final class OnlineModel {
         guard seen.insert(event.id).inserted else { return }
         let keySets = groups.keySets()
         let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
-        guard let opened = Online.wire(from: event, trying: masters),
-              let message = Receiver.readNearby(wire: opened.wire, trying: keySets.map(\.keys)) else { return }
+        guard let opened = Online.wire(from: event, trying: masters), store(wire: opened.wire, id: event.id) else { return }
         defaults.set(Date(), forKey: Self.syncKey)
+    }
+
+    /// A sealed Nearby wire message from any carrier (relays, a Meshtastic radio): stored, or kept
+    /// in memory only if it is read once. False if no group here opens it.
+    @discardableResult
+    func store(wire: Data, id: String = UUID().uuidString) -> Bool {
+        let keySets = groups.keySets()
+        guard let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
         let keySet = keySets[message.keysIndex]
         if message.readOnce {
-            transient.append(StoredMessage(id: event.id, groupID: keySet.groupID, room: keySet.room, text: message.text,
+            transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
         } else {
             groups.record(message, from: keySet)
         }
+        return true
     }
 
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.

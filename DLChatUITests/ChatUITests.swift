@@ -71,6 +71,20 @@ final class ChatUITests: XCTestCase {
         XCTAssertFalse(status.exists)
     }
 
+    /// The Meshtastic radio is off until chosen; turning it on is left to device testing, since it
+    /// brings up the Bluetooth permission prompt.
+    func testRadioIsOffByDefault() throws {
+        let app = openChat()
+        app.buttons["online-not-now"].tap()
+        app.buttons["settings-button"].tap()
+        let radio = app.switches["settings-radio"]
+        for _ in 0..<6 where !radio.isHittable { app.swipeUp() }
+        XCTAssertTrue(radio.waitForExistence(timeout: 10))
+        XCTAssertEqual(radio.value as? String, "0")
+        XCTAssertFalse(app.descendants(matching: .any)["radio-status"].exists)
+        shot(app, "settings-radio")
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways
