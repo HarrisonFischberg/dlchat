@@ -183,7 +183,7 @@ struct RootView: View {
             NearbyView(nearby: nearby, compose: compose, lock: lock, wipe: wipeEverything) { showingNearby = false }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
-        .sheet(isPresented: $settings) { SettingsView(groups: groups, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
             radioContinue = nil
@@ -210,6 +210,8 @@ struct RootView: View {
         .task {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe() }
+            // UI tests point online chat at a local address so they never post to real relays.
+            if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()

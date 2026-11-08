@@ -382,3 +382,11 @@
 - Picture invite reader fix found by the full run: widest-gap threshold + darker-ring background; 0/120 fresh misreads (was ~1 in 5).
 - Online mode designed (evolve/ONLINE_MODE.md: Nostr default, iCloud second); waits on four owner decisions.
 - Tests on the merged branch: DLCore 93, app unit + 26 UI, all pass. Not pushed, not uploaded.
+
+## 2026-11-07 — Online chat (Nostr), phases 1-5
+- Owner decisions: secp256k1 library yes, ask once then on, three big public relays, iCloud push yes (evolve/DECISIONS.md).
+- DLCore Online: kind-1059 events carrying the sealed Nearby frame, wrapped under a group key and padded; throwaway Schnorr signer per post (swift-secp256k1 0.24.0, MIT, pinned); daily-rotating mailbox key; created_at blurred 2 days; NIP-40 expiry 14 days. BIP-340 vector passes.
+- App: RelayPool (URLSession websockets, reconnect), OnlineModel (ask once, relay list, queue + flush, read once in memory, wipe), Chat tab (sent + received bubbles, delivery state), Settings > Online chat (toggle, relays, what relays see). Sent messages stored in the sealed store for the chat; History/export stay received-only.
+- Network guard test narrowed, not removed: URLSession allowed only in DLChat/Online/RelayPool.swift; any other network API still fails.
+- Tests: local mock relay (two phones exchange, queue, read once, reject, unreachable); UI tests point relays at a dead local address, never the internet. DLCore 100, app 118 unit + 28 UI pass.
+- Not done: real-relay smoke test (needs owner OK), iCloud push phase, privacy policy text.

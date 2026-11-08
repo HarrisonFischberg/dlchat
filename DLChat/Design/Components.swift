@@ -87,10 +87,12 @@ struct ModeSwitch: View {
             ForEach(labels.indices, id: \.self) { i in
                 Button { withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
                     Text(labels[i])
-                        .font(.dl(.title3, .bold))
+                        .font(.dl(labels.count > 2 ? .headline : .title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
-                        .minimumScaleFactor(0.7).lineLimit(1)
-                        .padding(.horizontal, DLSpace.md)
+                        // Two tabs shrink to fit one line; three get two lines at large text sizes instead.
+                        .minimumScaleFactor(labels.count > 2 ? 1 : 0.7).lineLimit(labels.count > 2 ? 2 : 1)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, labels.count > 2 ? DLSpace.xs : DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
                         .overlay { if contrast == .increased && mode != i { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }

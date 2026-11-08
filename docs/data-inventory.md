@@ -25,5 +25,8 @@ Checked against the built app in T026 (2026-11-04), by reading code. Nothing is 
 | Camera frames | Scan QR | Scan screen, permission at first use | Memory only | Discarded | Automatic |
 | Random Nearby display name | Multipeer requires a name | Nearby, opt-in | Advertised to nearby devices | Rotated per session | Automatic |
 | Screenshots in the app switcher | None (hygiene) | Backgrounding | A cover hides the screen | None kept | Automatic |
+| **Online chat (vendor: public Nostr relays, default wss://relay.damus.io, wss://nos.lol, wss://relay.primal.net; editable)** Sealed frame wrapped again under a group key, padded to a size bucket, in a kind-1059 event signed by a throwaway key, addressed to a daily-rotating group mailbox key; plus this phone's IP address and connection timing, which every relay sees | Send and receive messages over the internet | Chat tab, after the person says yes once ("Turn on online chat"); Settings > Online chat | On the relays, which DLChat does not control | Asked to delete after 14 days (NIP-40 expiration); relays may ignore it | Cannot be recalled once sent; wipe stops sending and forgets the relay settings |
+| Sent messages (chat) | Show your side of the conversation | Chat tab send | Sealed store on this phone, same as received messages, excluded from backup | Same retention setting as received messages | Wipe, retention, group removal |
+| Online settings (on/off, relay list, last sync time) | Remember the choice and where to read from | Chat tab question, Settings | UserDefaults (no message content) | Until changed | Wipe clears them |
 
 Not stored: logs of phrases or messages, device identifiers, location, contacts. Not verified on a device: the console output during use (owner test).

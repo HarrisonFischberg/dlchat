@@ -3,6 +3,7 @@ import SwiftUI
 /// Retention, export, wipe, practice, radio rules and the documents. PIN lives in the Safety sheet.
 struct SettingsView: View {
     let groups: GroupModel
+    let online: OnlineModel
     let wipe: () -> Bool
     let done: () -> Void
     @State private var practicing = Launch().screen == .practice
@@ -10,6 +11,8 @@ struct SettingsView: View {
     @State private var document: SettingsText.Document?
     @State private var exported = ""
     @State private var experimenting = false
+    @State private var newRelay = ""
+    @FocusState private var relayFocused: Bool
 
     var body: some View {
         ZStack {
@@ -27,6 +30,36 @@ struct SettingsView: View {
                     bullets(SettingsText.protectedList)
                     heading("What is not")
                     bullets(SettingsText.notProtectedList)
+
+                    heading("Online chat")
+                    Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-online")
+                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address. Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
+                    if online.isOn {
+                        Text("Relays").font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        ForEach(online.relays, id: \.self) { relay in
+                            HStack {
+                                Text(relay).font(.dl(.body)).foregroundStyle(Color.dlText).lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Button("Remove") { online.setRelays(online.relays.filter { $0 != relay }) }
+                                    .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
+                                    .frame(minHeight: DLSize.control)
+                                    .disabled(online.relays.count == 1)
+                                    .accessibilityLabel("Remove \(relay)")
+                            }
+                        }
+                        TextField("wss://your.relay", text: $newRelay)
+                            .focused($relayFocused).keyboardType(.URL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+                            .onSubmit(addRelay)
+                            .dlField(focused: relayFocused) { relayFocused = true }
+                            .accessibilityIdentifier("settings-relay-field")
+                        Button("Add relay", action: addRelay).buttonStyle(.dlSecondary)
+                            .disabled(!newRelay.lowercased().hasPrefix("ws"))
+                        Button("Use the default relays") { online.setRelays(OnlineModel.defaultRelays) }
+                            .buttonStyle(.dlSecondary)
+                    }
 
                     heading("Keep messages for")
                     RetentionPicker(groups: groups, changed: refreshExport)
@@ -86,6 +119,12 @@ struct SettingsView: View {
             .onLongPressGesture { if Experiments.canOverride { experimenting = true } }
             .accessibilityIdentifier("settings-version")
             .modifier(ExperimentsAction(open: { experimenting = true }))
+    }
+
+    private func addRelay() {
+        online.setRelays(online.relays + [newRelay])
+        newRelay = ""
+        relayFocused = false
     }
 
     private func refreshExport() {

@@ -68,13 +68,13 @@ struct ChatView: View {
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("online-turn-on")
             }
         }
-        .padding(.horizontal, DLSpace.md)
+        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("online-status")
     }
 
     private var statusText: String {
-        guard online.isOn else { return "Online chat is off. Messages sent other ways still show here." }
+        guard online.isOn else { return "Online chat is off. Messages you receive any way still show here." }
         switch online.connected {
         case 0: return "No relay reached yet. Messages wait and go out when one is."
         case 1: return "Online through 1 relay"
@@ -127,7 +127,8 @@ struct ChatView: View {
     private func detail(_ m: StoredMessage) -> String {
         var parts: [String] = []
         if !m.room.isEmpty { parts.append("Room \(m.room)") }
-        parts.append(m.sentAt.formatted(date: .omitted, time: .shortened))
+        // Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
+        parts.append((m.isOutgoing ? m.recordedAt : m.sentAt).formatted(date: .omitted, time: .shortened))
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append("waiting for a connection")

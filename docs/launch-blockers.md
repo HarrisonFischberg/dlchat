@@ -43,3 +43,8 @@ Never infer these from a reference app. Never invent them.
 - Transports in v1 scope per user: words, audio tones, Bluetooth/Multipeer, QR. Blueprint may stage them as slices.
 - Security extras per user: safety number, replay protection, panic wipe, duress/room word, "extremely robust".
 - No forward secrecy (shared static phrase); to be disclosed in-app.
+
+## Online chat (added 2026-11-07)
+- Privacy policy must name public Nostr relays as recipients of sealed messages, IP address and timing (docs/data-inventory.md), before any App Store release. App Store privacy labels change from "Data Not Collected" review: relays are third parties DLChat does not operate, the content is end-to-end encrypted; the IP address exposure must be described.
+- Not yet tested against real public relays (only a local mock relay); a real-relay smoke test needs the owner's OK because it posts to third-party servers.
+- The secp256k1 dependency (21-DOT-DEV/swift-secp256k1 0.24.0, MIT) is listed in docs/asset-licenses.md; its license text must ship in the app's acknowledgements before release.
