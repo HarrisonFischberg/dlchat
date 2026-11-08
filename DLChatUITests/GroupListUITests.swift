@@ -80,7 +80,7 @@ final class GroupListUITests: XCTestCase {
     /// Create can make a picture invite: the painted picture and a four-word password, ready to share.
     func testCreateMakesAPictureInvite() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create", "-reveal-held"]
         app.launch()
         let make = app.buttons["Make the phrase"]
         XCTAssertTrue(make.waitForExistence(timeout: 20))
@@ -97,10 +97,30 @@ final class GroupListUITests: XCTestCase {
         let password = app.descendants(matching: .any)["picture-password"].firstMatch
         XCTAssertTrue(password.exists)
         XCTAssertEqual(password.label.split(separator: " ").count, 5, "\"Password:\" and four words")
+        // The throwaway password, so the screenshot above can be opened by DLCore's screenshot check.
+        let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
+        add(words)
         // Six words: a new password and a new picture.
         app.segmentedControls["password-length"].buttons["6 words"].tap()
         expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
         waitForExpectations(timeout: 20)
         XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 20))
+    }
+
+    /// A screenshot of the invite screen must not carry the password: the words wait behind a hold.
+    func testPicturePasswordIsHiddenUntilHeld() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        let make = app.buttons["Make the phrase"]
+        XCTAssertTrue(make.waitForExistence(timeout: 20))
+        make.tap()
+        let picture = app.buttons["make-picture"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
+        picture.tap()
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["hold-reveal"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["picture-password"].exists, "hidden until held")
     }
 }

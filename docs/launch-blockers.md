@@ -63,3 +63,7 @@ Never infer these from a reference app. Never invent them.
 - Messages over about 233 bytes sealed (roughly 150–250 characters, depending on the text) are not sent by radio; Chat says so. No splitting yet.
 - Radio law: DLChat refuses to send when the radio reports licensed (ham) mode. On licence-free bands, regional limits on transmit time still apply (for example in the EU).
 - The Bluetooth permission string is new (NSBluetoothAlwaysUsageDescription) and is asked only when the radio is turned on.
+
+## Picture invite screenshots (added 2026-11-08)
+- Screenshots and smaller copies of a picture invite now open. Tested on simulated screenshots and one real Simulator screenshot; also on simulated screenshots recompressed as JPEG (quality 0.6–0.8, down to 75% size). Not yet on a physical iPhone's screenshot.
+- The password is behind a hold on the invite screen so a screenshot does not carry it; a person can still screenshot while holding.

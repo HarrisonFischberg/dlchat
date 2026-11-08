@@ -55,12 +55,13 @@ public enum PictureInvite {
         return context.makeImage()!
     }
 
-    /// The sealed payload from a picture, repaired if needed, or nil when the picture is not an invite,
-    /// was cropped, or is too damaged.
+    /// The sealed payload from a picture, a screenshot of it or a smaller copy, repaired if needed, or
+    /// nil when it is not an invite, the picture itself was cropped, or it is too damaged or too small.
     public static func read(_ image: CGImage) -> [UInt8]? {
-        guard let codeword = rawCodeword(image),
-              let payload = ReedSolomon.decode(codeword, parity: parity), payload.first == version else { return nil }
-        return payload
+        if let codeword = rawCodeword(image),
+           let payload = ReedSolomon.decode(codeword, parity: parity), payload.first == version { return payload }
+        // Not the picture as made: perhaps a screenshot of it, or a smaller copy.
+        return readLocated(image)
     }
 
     /// The codeword as seen in the stars, before any repair. Tests use it to measure the margin.

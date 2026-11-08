@@ -45,17 +45,20 @@ struct PictureInviteView: View {
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("password-length")
                     .onChange(of: wordCount) { password = PictureInvite.makePassword(words: wordCount) }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 2), spacing: DLSpace.xs) {
-                        ForEach(Array(password.enumerated()), id: \.offset) { _, word in
-                            Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
-                                .frame(maxWidth: .infinity, minHeight: 56)
-                                .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                    // Hidden until held, so a screenshot of this screen carries the picture but not the words.
+                    HoldToReveal(title: "Hold to see the password") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 2), spacing: DLSpace.xs) {
+                            ForEach(Array(password.enumerated()), id: \.offset) { _, word in
+                                Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
+                                    .frame(maxWidth: .infinity, minHeight: 56)
+                                    .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                            }
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Password: \(password.joined(separator: " "))")
+                        .accessibilityIdentifier("picture-password")
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Password: \(password.joined(separator: " "))")
-                    .accessibilityIdentifier("picture-password")
-                    Text("Send the picture any way you like. More words is harder to guess. Never put the words in the same message: without them the picture opens nothing, even if Messages or iCloud keeps a copy. The picture does not say how many words there are. Your friend opens it in DLChat under Join, Open a picture invite.")
+                    Text("Send the picture any way you like. More words is harder to guess. Never put the words in the same message, or in a screenshot with the picture: without them the picture opens nothing, even if Messages or iCloud keeps a copy. A screenshot of the picture works as well as the picture itself. The picture does not say how many words there are. Your friend opens it in DLChat under Join, Open a picture invite.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     if let file {
                         ShareLink(item: file) { Text("Share the picture") }

@@ -245,7 +245,7 @@ struct GroupSetupView: View {
                 return PictureInvite.read(image)
             }.value
             if let payload { lockedPicture = payload }
-            else { problem = "That picture is not a DLChat invite, or it was cropped. Save the original picture, not a screenshot, and try again." }
+            else { problem = "That picture is not a DLChat invite, or it was cropped. Use the whole picture, or a screenshot that shows all of it, and try again." }
         }
     }
 

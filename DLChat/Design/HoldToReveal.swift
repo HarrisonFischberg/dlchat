@@ -7,9 +7,18 @@ struct HoldToReveal<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     @State private var held = false
-    @State private var toggled = false
+    @State private var toggled = Self.revealedForTests
 
     private var shown: Bool { held || toggled }
+
+    /// UI tests cannot read text that shows only while a finger is down; DEBUG builds can start shown.
+    private static var revealedForTests: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-reveal-held")
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
