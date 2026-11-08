@@ -15,11 +15,6 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_dlchat._tcp</string>
-		<string>_dlchat._udp</string>
-	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Manrope.ttf</string>

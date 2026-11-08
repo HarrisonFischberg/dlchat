@@ -7,7 +7,6 @@ struct ChatView: View {
     let groups: GroupModel
     let compose: ComposeModel
     let online: OnlineModel
-    let nearby: NearbyModel
     let mesh: MeshtasticModel
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
@@ -190,14 +189,12 @@ struct ChatView: View {
         }
         guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == (group.rooms.contains(compose.room) ? compose.room : "") })
         else { return "This group's key is missing. Join it again with its phrase." }
-        let byNearby = nearby.peers > 0
-        if byNearby { nearby.send(wire) }
         let byRadio = mesh.send(wire)
         compose.text = ""
         compose.readOnce = false
         compose.duress = false  // the hidden duress mark applies to one message only
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : (byNearby ? "nearby" : nil)) }
+        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil) }
         return nil
     }
 

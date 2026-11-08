@@ -74,8 +74,6 @@ final class HygieneTests: XCTestCase {
         XCTAssertGreaterThan(all.count, 10)
         for (path, text) in all {
             for name in banned {
-                // Nearby is the one deliberate use of Multipeer, and only inside its own file.
-                if name.hasPrefix("Multipeer"), path.hasSuffix("NearbyLink/NearbyLink.swift") { continue }
                 // Online chat (owner decision 2026-11-07) is the one deliberate internet use: relay
                 // sockets, only inside the relay pool. Network code anywhere else still fails.
                 if name == "URL" + "Session", path.hasSuffix("DLChat/Online/RelayPool.swift") { continue }

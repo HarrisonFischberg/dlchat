@@ -8,7 +8,6 @@ struct RootView: View {
     @State private var compose: ComposeModel
     @State private var decode: DecodeModel
     @State private var lock: AppLock
-    @State private var nearby: NearbyModel
     @State private var online: OnlineModel
 @State private var mesh: MeshtasticModel
     @State private var safety = false
@@ -34,27 +33,25 @@ struct RootView: View {
         _decode = State(initialValue: decodeModel)
         let composeModel = ComposeModel(groups: model)
         _compose = State(initialValue: composeModel)
-        let nearbyModel = NearbyModel(groups: model, decode: decodeModel)
-        // Nearby phones has no switch on screen any more; turn it off for anyone who had it on.
-        if nearbyModel.isOn { nearbyModel.setOn(false) }
-        _nearby = State(initialValue: nearbyModel)
+        // Nearby phones was removed: drop its old setting and any frames it held for passing on.
+        UserDefaults.standard.removeObject(forKey: "relayOn")
+        if !model.relayStore().entries.isEmpty { model.saveRelay(RelayStore()) }
         let onlineModel = OnlineModel(groups: model)
         _online = State(initialValue: onlineModel)
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
         _mesh = State(initialValue: meshModel)
         _lock = State(initialValue: AppLock(vault: model.vault) {
-            Self.wipe(compose: composeModel, decode: decodeModel, nearby: nearbyModel, online: onlineModel, mesh: meshModel, groups: model)
+            Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
         })
     }
 
     /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
     /// then the Vault is erased. Returns false when the Vault could not be erased.
-    private static func wipe(compose: ComposeModel, decode: DecodeModel, nearby: NearbyModel,
+    private static func wipe(compose: ComposeModel, decode: DecodeModel,
                              online: OnlineModel, mesh: MeshtasticModel, groups: GroupModel) -> Bool {
         compose.discard()
         decode.clear()
-        nearby.wipe()
         online.wipe()
         mesh.wipe()
         let wiped = groups.wipeEverything()
@@ -64,7 +61,7 @@ struct RootView: View {
 
     /// Panic wipe. The PIN is kept when the Vault could not be erased, so the lock still holds.
     private func wipeEverything() -> Bool {
-        let wiped = Self.wipe(compose: compose, decode: decode, nearby: nearby, online: online, mesh: mesh, groups: groups)
+        let wiped = Self.wipe(compose: compose, decode: decode, online: online, mesh: mesh, groups: groups)
         if wiped { lock.removePINs() }
         return wiped
     }
@@ -164,7 +161,7 @@ struct RootView: View {
                 TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
@@ -200,8 +197,7 @@ struct RootView: View {
         .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active)
-            if phase != .active { compose.flush() } else { groups.purgeExpired(); nearby.refresh() }
-            nearby.setActive(phase == .active)
+            if phase != .active { compose.flush() } else { groups.purgeExpired() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
         }
@@ -221,8 +217,6 @@ struct RootView: View {
             compose.syncGroup()
             decode.refreshKeys()
             groups.purgeExpired()
-            nearby.refresh()
-            nearby.setActive(scenePhase == .active)
             online.setActive(scenePhase == .active)
             switch start {
             case .decode: mode = 1

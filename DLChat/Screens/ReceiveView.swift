@@ -5,7 +5,6 @@ import SwiftUI
 struct ReceiveView: View {
     let decode: DecodeModel
     let groups: GroupModel
-    let nearby: NearbyModel
     let radioGate: (@escaping () -> Void) -> Void
     /// Puts a reply in the Send box for the given group and room.
     var reply: ((String, UUID, String) -> Void)?
@@ -19,10 +18,6 @@ struct ReceiveView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
                 result
-                if nearby.arrived != nil, !focused {
-                    Button("Open the message that arrived nearby") { nearby.openArrived() }
-                        .buttonStyle(.dlPrimary).accessibilityIdentifier("open-nearby")
-                }
                 // Short placeholder: a one-line field must not clip at the largest text sizes.
                 TextField("Type a word", text: Bindable(decode).typed)
                     .focused($focused).submitLabel(.next)

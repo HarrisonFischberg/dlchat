@@ -33,9 +33,8 @@ enum SettingsText {
 
     static let privacy = Document(id: "privacy", title: "Privacy", paragraphs: [
         "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company.",
-        "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, your PIN hashes and relayed Nearby frames (24 hours).",
+        "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
-        "Nearby is off until you turn it on. It shares sealed frames with phones close by and a random name that changes each session.",
         "A hosted privacy policy and contact are not published yet.",
     ])
 
