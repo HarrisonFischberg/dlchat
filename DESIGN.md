@@ -184,7 +184,7 @@ Continuous rounded rectangles. Panels, buttons and fields use 22pt; word chips u
 - **Primary:** Signal Green fill with Night Slate bold Title 3 label. One per screen.
 - **Secondary:** Panel Slate fill with Signal Green label.
 - **Danger:** Panel Slate fill with Danger Coral label, used for wipe only.
-- **Press / Disabled:** press scales to 97% on a 200ms spring. Disabled drops to 40% opacity and is announced as dimmed. In-progress shows a label change, not a spinner.
+- **Press / Disabled:** press scales to 97% on a 200ms spring. Disabled turns any button into a Panel Slate pill with soft ink and a hairline outline (no glow), legible but plainly not ready, and is announced as dimmed. Status text turns red only when a message will not go out; waiting is quiet. In-progress shows a label change, not a spinner.
 
 ### Word chips
 - **Style:** Panel Slate fill, 14pt corners, 48pt height, Console White semibold callout.

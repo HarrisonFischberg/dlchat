@@ -32,7 +32,7 @@ struct SettingsView: View {
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-online")
-                    note("Messages are sealed with your phrase before they leave. Relays see that this phone posted something, when, its rough size, and your internet address (hidden while Tor is on). Never the words, the group or the phrase. Relays may keep sealed copies for up to 14 days; a wipe cannot recall them.")
+                    note("Sealed with your phrase before they leave. Relays see that this phone posted, when, roughly how much, and your internet address unless Tor is on. Never the words, the group or the phrase. Relays may keep sealed copies for 14 days, and a wipe can't recall them.")
                     if online.isOn {
                         Toggle("Hide my internet address (Tor)", isOn: Binding(get: { online.torOn }, set: { online.setTor($0) }))
                             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
@@ -83,7 +83,7 @@ struct SettingsView: View {
                     Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isOn }, set: { mesh.setOn($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-radio")
-                    note("Pairs with a Meshtastic LoRa radio over Bluetooth, so messages can travel kilometres from radio to radio with no phone signal or internet. Messages are sealed with your phrase before they reach the radio. Anyone listening can tell which radio sent something and when, never the words. Short messages only.")
+                    note("Uses a Meshtastic LoRa radio over Bluetooth to reach other radios kilometres away, with no signal or internet. Messages are sealed before they reach the radio. Listeners can tell which radio sent something and when, never the words. Short messages only.")
                     if mesh.isOn {
                         Text(MeshStatus.text(mesh)).font(.dl(.footnote))
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)

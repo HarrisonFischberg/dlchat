@@ -11,8 +11,14 @@ struct DLButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         // Primary: the one neon pill. Secondary: a bone outline, so green stays reserved. Danger: red on panel.
-        let fill: Color = switch kind { case .primary: .dlGo; case .secondary: .clear; case .danger: .dlPanel }
-        let ink: Color = switch kind { case .primary: .dlNight; case .secondary: .dlText; case .danger: .dlWarn }
+        // Disabled: panel with soft ink and an outline, legible but plainly not ready (a faded neon pill read as broken).
+        let fill: Color = switch kind { case .primary: enabled ? .dlGo : .dlPanel; case .secondary: .clear; case .danger: .dlPanel }
+        let ink: Color = switch kind {
+        case _ where !enabled: .dlSoft
+        case .primary: .dlNight
+        case .secondary: .dlText
+        case .danger: .dlWarn
+        }
         configuration.label
             .font(.dl(.title3, .bold))
             .foregroundStyle(ink)
@@ -23,12 +29,12 @@ struct DLButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
             .background(fill, in: Capsule())
             .overlay {
-                if kind != .primary {
-                    Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlEdge, lineWidth: contrast == .increased ? 2 : 1)
+                if kind != .primary || !enabled {
+                    Capsule().stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
                 }
             }
             .dlGlow(kind == .primary && enabled)
-            .opacity(enabled ? 1 : 0.4)
+            .animation(.snappy(duration: 0.2), value: enabled)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }

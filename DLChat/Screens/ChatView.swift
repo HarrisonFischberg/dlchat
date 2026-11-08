@@ -10,6 +10,7 @@ struct ChatView: View {
     let mesh: MeshtasticModel
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var group: ChatGroup? { groups.activeGroup }
 
@@ -18,7 +19,10 @@ struct ChatView: View {
     private func reload() {
         guard let group else { messages = []; return }
         let stored = groups.chatMessages(groupID: group.id)
-        messages = (stored + (online.transient + online.unkept).filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
+        let fresh = (stored + (online.transient + online.unkept).filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
+        // Only a message added to the same conversation animates in; switching groups swaps at once.
+        let added = !messages.isEmpty && fresh.count > messages.count && fresh.first?.id == messages.first?.id
+        if added && !reduceMotion { withAnimation(.snappy(duration: 0.25)) { messages = fresh } } else { messages = fresh }
     }
 
     var body: some View {
@@ -45,9 +49,9 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: DLSpace.md) {
             Text("Chat online?").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                 .accessibilityAddTraits(.isHeader)
-            Text("When there is internet, DLChat can send your group's messages through public relays, like a normal chat app. Messages are sealed with your phrase first: relays see only that this phone posted something, when, and its rough size. Never the words, the group or the phrase.")
+            Text("Send your group's messages over the internet through public relays, like a normal chat app. They're sealed with your phrase first, so relays see only that this phone posted, when, and roughly how much. Never the words, the group or the phrase.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText).fixedSize(horizontal: false, vertical: true)
-            Text("Your internet address is hidden from relays by Tor, which is on unless you turn it off in Settings. Connecting through Tor can take a minute. Words, tones and QR keep working with no internet at all.")
+            Text("Tor hides your internet address from relays. It's on by default and can take a minute to connect. Words, tones and QR still work with no internet.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             Button("Turn on online chat") { online.setEnabled(true) }
                 .buttonStyle(.dlPrimary).accessibilityIdentifier("online-on")
@@ -121,7 +125,7 @@ struct ChatView: View {
                     if messages.isEmpty {
                         note("No messages yet. Say hello, or open one on Receive.")
                     }
-                    ForEach(messages) { bubble($0).id($0.id) }
+                    ForEach(messages) { bubble($0).id($0.id).transition(.move(edge: .bottom).combined(with: .opacity)) }
                 }
                 .padding(DLSpace.md)
             }
@@ -144,7 +148,9 @@ struct ChatView: View {
                 Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(m.via == "queued" ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
+                // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
+                let stuck = m.via == "queued" && !online.isOn
+                Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(stuck ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
                 if m.duress {
                     Label("Sent under pressure", systemImage: "exclamationmark.triangle")
                         .font(.dl(.caption, .semibold)).foregroundStyle(warn)

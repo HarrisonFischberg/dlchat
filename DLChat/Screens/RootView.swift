@@ -274,6 +274,8 @@ private struct SendView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.dlText).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(compose.count)))
+                    .animation(.snappy(duration: 0.2), value: compose.count)
                 Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }

@@ -11,6 +11,8 @@ struct ReceiveView: View {
     var hasDraft: ((UUID) -> Bool)?
     @FocusState private var focused: Bool
     @State private var showingHistory = false
+    @State private var copied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scanning = Launch().screen == .scan
     @State private var listening = Launch().screen == .listen
 
@@ -109,6 +111,18 @@ struct ReceiveView: View {
         .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.dlPanel, in: RoundedRectangle.panel())
         .accessibilityElement(children: .contain)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: resultKind)
+        // A haptic when a message opens or cannot be read, so the result is felt as well as seen.
+        .sensoryFeedback(trigger: resultKind) { _, new in new == 1 ? .success : new == 2 ? .error : nil }
+    }
+
+    /// 0 typing or repairing, 1 a message, 2 could not decrypt.
+    private var resultKind: Int {
+        switch decode.outcome {
+        case .message: return 1
+        case .notRead: return 2
+        default: return 0
+        }
     }
 
     @ViewBuilder private var typing: some View {
@@ -132,8 +146,13 @@ struct ReceiveView: View {
             .accessibilityIdentifier("decoded-text")
         let once = message.readOnce
         if !once {
-            Button("Copy text") { Hygiene.copyPlaintext(message.text) }
-                .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+            Button(copied ? "Copied for 1 minute" : "Copy text") {
+                Hygiene.copyPlaintext(message.text)
+                copied = true
+                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
+            .sensoryFeedback(.success, trigger: copied) { _, now in now }
         }
         if let reply, let target = decode.replyTarget(for: message) {
             if hasDraft?(target.groupID) ?? false {
