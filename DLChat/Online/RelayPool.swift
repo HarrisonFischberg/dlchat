@@ -16,7 +16,7 @@ final class RelayPool {
     private var relays: [String: RelayConnection] = [:]
     private var filter: [String: Any]?
     private var socksPort: UInt16?
-    private var session = URLSession.shared
+    private var session = RelayPool.session(socksPort: nil)
 
     var connectedCount: Int { relays.values.filter(\.isOpen).count }
 
@@ -26,7 +26,7 @@ final class RelayPool {
             relays.values.forEach { $0.close() }
             relays = [:]
             self.socksPort = socksPort
-            if session !== URLSession.shared { session.invalidateAndCancel() }
+            session.invalidateAndCancel()
             session = Self.session(socksPort: socksPort)
         }
         let wanted = Set(urls.map(\.absoluteString))
@@ -48,9 +48,10 @@ final class RelayPool {
         onConnected?(0)
     }
 
+    /// Always ephemeral: no cookies, cache or HSTS state that could link sessions over time.
     static func session(socksPort: UInt16?) -> URLSession {
-        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return .shared }
         let config = URLSessionConfiguration.ephemeral
+        guard let socksPort, let port = NWEndpoint.Port(rawValue: socksPort) else { return URLSession(configuration: config) }
         config.proxyConfigurations = [ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))]
         return URLSession(configuration: config)
     }
@@ -130,6 +131,8 @@ final class RelayConnection {
         send(["EVENT", event.json])
         let id = event.id
         return await withCheckedContinuation { continuation in
+            // Same event published twice: answer the earlier caller rather than leave it hanging.
+            waiting.removeValue(forKey: id)?.resume(returning: false)
             waiting[id] = continuation
             Task { [weak self] in
                 try? await Task.sleep(for: timeout)

@@ -9,16 +9,17 @@ struct ChatView: View {
     let online: OnlineModel
     let nearby: NearbyModel
     let mesh: MeshtasticModel
-    @FocusState private var focused: Bool
-    @State private var sending = false
+    /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
+    @State private var messages: [StoredMessage] = []
 
     private var group: ChatGroup? { groups.activeGroup }
 
-    private var messages: [StoredMessage] {
-        guard let group else { return [] }
-        _ = groups.chatVersion  // reload when a message is stored
+    private struct ReloadKey: Equatable { let group: UUID?, version: Int, transient: Int }
+
+    private func reload() {
+        guard let group else { messages = []; return }
         let stored = groups.chatMessages(groupID: group.id)
-        return (stored + online.transient.filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
+        messages = (stored + online.transient.filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
     }
 
     var body: some View {
@@ -33,9 +34,10 @@ struct ChatView: View {
                 status
                 if mesh.isOn { radioStatus }
                 conversation
-                composer
+                ChatComposer(compose: compose, onSend: send)
             }
         }
+        .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count), initial: true) { reload() }
     }
 
     // MARK: Ask once
@@ -60,14 +62,19 @@ struct ChatView: View {
     // MARK: Status
 
     private var status: some View {
-        HStack(spacing: DLSpace.xs) {
-            Circle().fill(online.isOn && online.connected > 0 ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8)
+        HStack(alignment: .firstTextBaseline, spacing: DLSpace.xs) {
+            Circle().fill(statusColor).frame(width: 8, height: 8)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                 .accessibilityHidden(true)
-            Text(statusText).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
-            Spacer()
+            Text(statusText).font(.dl(.footnote)).foregroundStyle(online.torFailed && online.torOn ? Color.dlWarn : Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DLSpace.xs)
             if !online.isOn {
                 Button("Turn on") { online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("online-turn-on")
+            } else if online.torOn, online.torFailed {
+                Button("Try again") { online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                    .frame(minHeight: DLSize.control).accessibilityIdentifier("tor-retry")
             }
         }
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
@@ -87,14 +94,21 @@ struct ChatView: View {
         .accessibilityIdentifier("radio-status")
     }
 
+    private var statusColor: Color {
+        if online.isOn, online.torOn, online.torFailed { return .dlWarn }
+        return online.isOn && online.connected > 0 ? .dlGo : .dlSoft
+    }
+
     private var statusText: String {
-        guard online.isOn else { return "Online chat is off. Messages you receive any way still show here." }
-        if let tor = TorStatus.text(online), online.torPort == nil { return tor }
-        let over = online.torOn ? ", over Tor" : ""
+        guard online.isOn else { return "Online chat is off" }
+        if online.torOn, online.torPort == nil {
+            return online.torFailed ? "Tor could not connect. Nothing is sent." : "Connecting to Tor · \(online.torProgress)%"
+        }
+        let over = online.torOn ? " · Tor" : ""
         switch online.connected {
-        case 0: return "No relay reached yet. Messages wait and go out when one is."
-        case 1: return "Online through 1 relay" + over
-        default: return "Online through \(online.connected) relays" + over
+        case 0: return "No relay yet · messages wait"
+        case 1: return "Online · 1 relay" + over
+        default: return "Online · \(online.connected) relays" + over
         }
     }
 
@@ -144,10 +158,11 @@ struct ChatView: View {
         var parts: [String] = []
         if !m.room.isEmpty { parts.append("Room \(m.room)") }
         // Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
-        parts.append((m.isOutgoing ? m.recordedAt : m.sentAt).formatted(date: .omitted, time: .shortened))
+        let when = m.isOutgoing ? m.recordedAt : m.sentAt
+        parts.append(when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .abbreviated, time: .shortened))
         if m.isOutgoing {
             switch m.via {
-            case "queued": parts.append("waiting for a connection")
+            case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
             case "online": if let n = m.relays { parts.append(n == 1 ? "on 1 relay" : "on \(n) relays") } else { parts.append("sending") }
             case "nearby": parts.append("sent nearby")
             case "radio": parts.append("sent by radio")
@@ -158,55 +173,74 @@ struct ChatView: View {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: Composer
-
-    private var composer: some View {
-        HStack(alignment: .bottom, spacing: DLSpace.xs) {
-            Button { compose.readOnce.toggle() } label: {
-                Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
-                    .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
-                    .frame(width: DLSize.control, height: DLSize.control)
-            }
-            .accessibilityLabel("Read once")
-            .accessibilityValue(compose.readOnce ? "On" : "Off")
-            .accessibilityIdentifier("chat-read-once")
-            TextField("Message", text: Bindable(compose).text, axis: .vertical)
-                .lineLimit(1...5)
-                .focused($focused)
-                .textInputAutocapitalization(.sentences).autocorrectionDisabled()
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(minHeight: DLSize.control)
-                .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .accessibilityIdentifier("chat-field")
-            Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 34)).foregroundStyle(Color.dlGo)
-                    .frame(width: DLSize.control, height: DLSize.control)
-            }
-            .disabled(compose.count == 0 || sending)
-            .accessibilityLabel("Send")
-            .accessibilityIdentifier("chat-send")
+    /// Returns a problem to show under the field, or nil once the message is on its way. Publishing
+    /// runs in the background so the next message can be typed at once.
+    private func send() -> String? {
+        guard let group, let wire = compose.prepareNearby() else { return nil }
+        // Every carrier drops a frame over this size, so say so before the field is cleared.
+        guard wire.count <= NearbyWire.maxBytes else {
+            return "Too long to send by chat. Shorten it by about \((wire.count - NearbyWire.maxBytes) * 100 / wire.count + 1)%."
         }
-        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
-    }
-
-    private func send() {
-        guard let group, let wire = compose.prepareNearby(),
-              let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == (group.rooms.contains(compose.room) ? compose.room : "") })
-        else { return }
-        sending = true
-        if nearby.peers > 0 { nearby.send(wire) }
+        guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == (group.rooms.contains(compose.room) ? compose.room : "") })
+        else { return "This group's key is missing. Join it again with its phrase." }
+        let byNearby = nearby.peers > 0
+        if byNearby { nearby.send(wire) }
         let byRadio = mesh.send(wire)
         compose.text = ""
         compose.readOnce = false
+        compose.duress = false  // the hidden duress mark applies to one message only
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Task {
-            await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil)
-            sending = false
-        }
+        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : (byNearby ? "nearby" : nil)) }
+        return nil
     }
 
     private func note(_ text: String) -> some View {
         Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
             .frame(maxWidth: .infinity, alignment: .leading).padding(DLSpace.md)
+    }
+}
+
+/// The message box. Its own view, so typing redraws only this, not the conversation above it.
+private struct ChatComposer: View {
+    let compose: ComposeModel
+    let onSend: () -> String?
+    @FocusState private var focused: Bool
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DLSpace.xs) {
+            if let note = problem ?? compose.problem {
+                Label(note, systemImage: "exclamationmark.triangle").font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("chat-problem")
+            }
+            HStack(alignment: .bottom, spacing: DLSpace.xs) {
+                Button { compose.readOnce.toggle() } label: {
+                    Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
+                        .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
+                        .frame(width: DLSize.control, height: DLSize.control)
+                }
+                .accessibilityLabel("Read once")
+                .accessibilityValue(compose.readOnce ? "On" : "Off")
+                .accessibilityIdentifier("chat-read-once")
+                TextField("Message", text: Bindable(compose).text, axis: .vertical)
+                    .lineLimit(1...5)
+                    .focused($focused)
+                    .textInputAutocapitalization(.sentences).autocorrectionDisabled()
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .frame(minHeight: DLSize.control)
+                    .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .accessibilityIdentifier("chat-field")
+                    .onChange(of: compose.text) { problem = nil }
+                Button { problem = onSend() } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.dl(.largeTitle)).foregroundStyle(Color.dlGo)
+                        .frame(width: DLSize.control, height: DLSize.control)
+                }
+                .disabled(compose.count == 0)
+                .accessibilityLabel("Send")
+                .accessibilityIdentifier("chat-send")
+            }
+        }
+        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }
 }

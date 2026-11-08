@@ -43,20 +43,14 @@ struct RootView: View {
         meshModel.onWire = { onlineModel.store(wire: $0) }
         _mesh = State(initialValue: meshModel)
         _lock = State(initialValue: AppLock(vault: model.vault) {
-            composeModel.discard()
-            decodeModel.clear()
-            nearbyModel.wipe()
-            onlineModel.wipe()
-            meshModel.wipe()
-            let wiped = model.wipeEverything()
-            Hygiene.clearAfterWipe()
-            return wiped
+            Self.wipe(compose: composeModel, decode: decodeModel, nearby: nearbyModel, online: onlineModel, mesh: meshModel, groups: model)
         })
     }
 
-    /// Panic wipe: screens holding plaintext are cleared first, then the Vault is erased.
-    /// Returns false when the Vault could not be erased. The PIN is kept then, so the lock still holds.
-    private func wipeEverything() -> Bool {
+    /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
+    /// then the Vault is erased. Returns false when the Vault could not be erased.
+    private static func wipe(compose: ComposeModel, decode: DecodeModel, nearby: NearbyModel,
+                             online: OnlineModel, mesh: MeshtasticModel, groups: GroupModel) -> Bool {
         compose.discard()
         decode.clear()
         nearby.wipe()
@@ -64,6 +58,12 @@ struct RootView: View {
         mesh.wipe()
         let wiped = groups.wipeEverything()
         Hygiene.clearAfterWipe()
+        return wiped
+    }
+
+    /// Panic wipe. The PIN is kept when the Vault could not be erased, so the lock still holds.
+    private func wipeEverything() -> Bool {
+        let wiped = Self.wipe(compose: compose, decode: decode, nearby: nearby, online: online, mesh: mesh, groups: groups)
         if wiped { lock.removePINs() }
         return wiped
     }

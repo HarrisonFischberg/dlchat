@@ -10,7 +10,7 @@ import Observation
 final class PracticeModel {
     enum Step: Equatable { case intro, say, listen, done }
 
-    static let message = "meet at the bridge at noon"
+    nonisolated static let message = "meet at the bridge at noon"
 
     private(set) var step: Step = .intro
     private(set) var words: [String] = []

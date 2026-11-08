@@ -74,6 +74,8 @@ struct PictureInviteView: View {
             let phrase = phrase, name = name, password = password.joined(separator: " ")
             guard let made = try? await Task.detached(operation: { try PictureInvite.render(phrase: phrase, name: name, password: password) }).value
             else { return }
+            // The password changed while this rendered: a newer render owns the picture.
+            guard !Task.isCancelled else { return }
             image = made
             let url = FileManager.default.temporaryDirectory.appending(path: "DLChat invite.png")
             if (try? PictureInvite.pngData(made).write(to: url, options: .completeFileProtection)) != nil { file = url }

@@ -9,11 +9,11 @@ enum Hygiene {
     static let pasteboardLifetime: TimeInterval = 60
 
     /// Digest of the last text this app copied, so a wipe can tell whether the pasteboard still holds it.
-    private static var lastCopied: Data?
+    @MainActor private static var lastCopied: Data?
 
     private static func digest(_ text: String) -> Data { Data(SHA256.hash(data: Data(text.utf8))) }
 
-    static func copyPlaintext(_ text: String, to pasteboard: UIPasteboard = .general, now: Date = Date()) {
+    @MainActor static func copyPlaintext(_ text: String, to pasteboard: UIPasteboard = .general, now: Date = Date()) {
         lastCopied = digest(text)
         pasteboard.setItems(
             [[UTType.utf8PlainText.identifier: text]],
@@ -21,7 +21,7 @@ enum Hygiene {
     }
 
     /// Wipe: removes the text this app copied, if it is still on the pasteboard, and forgets the radio-rules notice.
-    static func clearAfterWipe(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
+    @MainActor static func clearAfterWipe(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         if let copied = lastCopied, let text = pasteboard.string, digest(text) == copied { pasteboard.items = [] }
         lastCopied = nil
         RadioNotice.reset(defaults)

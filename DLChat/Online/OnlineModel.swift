@@ -38,6 +38,9 @@ final class OnlineModel {
     @ObservationIgnored private var active = false
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var torStarting = false
+    /// Bumped whenever Tor is turned off or wiped, so a start that finishes late is ignored.
+    @ObservationIgnored private var torRun = 0
+    @ObservationIgnored private var flushing = false
     @ObservationIgnored private let torStart: TorStart
 
     typealias TorStart = @MainActor (_ progress: @escaping @Sendable (Int) -> Void) async throws -> UInt16
@@ -50,7 +53,13 @@ final class OnlineModel {
         self.groups = groups
         self.defaults = defaults
         self.torStart = torStart ?? { progress in
-            try await Tor.shared.start(dataDirectory: OnlineModel.torDirectory, progress: progress)
+            var dir = OnlineModel.torDirectory
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            // Tor's guard state stays on this phone: not in iCloud or computer backups.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? dir.setResourceValues(values)
+            return try await Tor.shared.start(dataDirectory: dir, progress: progress)
         }
         torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
         let pool = pool ?? RelayPool()
@@ -66,8 +75,7 @@ final class OnlineModel {
         }
         pool.authEvents = { [weak self] challenge, url in
             guard let self else { return [] }
-            let masters = self.groups.groups.compactMap { try? self.groups.keys(for: $0) }
-            return (try? Online.authEvents(challenge: challenge, relay: url, keys: masters)) ?? []
+            return (try? Online.authEvents(challenge: challenge, relay: url, keys: self.masterKeys)) ?? []
         }
         pool.onConnected = { [weak self] count in
             self?.connected = count
@@ -99,7 +107,9 @@ final class OnlineModel {
         defaults.set(on, forKey: Self.torKey)
         torFailed = false
         if !on {
+            torRun += 1
             torPort = nil
+            torProgress = 0
             Task { await Tor.shared.pause() }
         }
         refresh()
@@ -109,18 +119,29 @@ final class OnlineModel {
         guard !torStarting else { return }
         torStarting = true
         torFailed = false
-        Task {
+        torProgress = 0
+        let myRun = torRun
+        Task { [weak self] in
+            guard let self else { return }
             do {
                 let port = try await torStart { [weak self] p in Task { @MainActor in self?.torProgress = p } }
                 torStarting = false
-                guard torOn else { return }
+                // Turned off or wiped while connecting: this start is stale.
+                guard torOn, myRun == torRun else { return }
                 torPort = port
             } catch {
                 torStarting = false
+                guard myRun == torRun else { return }
                 torFailed = true
             }
             refresh()
         }
+    }
+
+    /// Tor failed: clear the failure and connect again.
+    func retryTor() {
+        torFailed = false
+        refresh()
     }
 
     /// Turns the iCloud mailbox on (asking for notification permission first) or off.
@@ -133,8 +154,10 @@ final class OnlineModel {
         refresh()
     }
 
+    private var masterKeys: [Keys] { groups.groups.compactMap { try? groups.keys(for: $0) } }
+
     private var watchedMailboxes: [String] {
-        groups.groups.compactMap { try? groups.keys(for: $0) }.flatMap { Online.mailboxes(for: $0, now: Date()) }
+        masterKeys.flatMap { Online.mailboxes(for: $0, now: Date()) }
     }
 
     private func fetchCloud() {
@@ -159,8 +182,7 @@ final class OnlineModel {
             return
         }
         pool.connect(relays.compactMap(URL.init(string:)), via: torOn ? torPort : nil)
-        let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
-        let mailboxes = masters.flatMap { Online.mailboxes(for: $0, now: Date()) }
+        let mailboxes = watchedMailboxes
         let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
         // Back past the last look by the blur on created_at, so nothing sent while we were away is missed.
         pool.subscribe(Online.filter(mailboxes: mailboxes, since: last.addingTimeInterval(-3 * 86_400)))
@@ -178,9 +200,9 @@ final class OnlineModel {
 
     /// Sends a Nearby wire message for `keySet`'s group online. Returns how many relays took it
     /// (0 means it is queued and goes out when a relay is reachable).
-    @discardableResult
     /// `sentBy`: another carrier already took it (e.g. "radio"), so it is recorded that way rather
     /// than as waiting when no relay does.
+    @discardableResult
     func send(wire: Data, keySet: KeySet, sentBy: String? = nil) async -> Int {
         guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
         if message.readOnce {
@@ -198,8 +220,12 @@ final class OnlineModel {
         return accepted
     }
 
-    /// Re-sends messages that were waiting for a connection, newly sealed.
+    /// Re-sends messages that were waiting for a connection, newly sealed. One flush at a time: each
+    /// relay that connects asks for one, and overlapping flushes would send each message again.
     func flushQueue() async {
+        guard !flushing else { return }
+        flushing = true
+        defer { flushing = false }
         let keySets = groups.keySets()
         for group in groups.groups {
             for stored in groups.chatMessages(groupID: group.id) where stored.isOutgoing && stored.via == "queued" {
@@ -219,10 +245,10 @@ final class OnlineModel {
     // MARK: Receive
 
     private func receive(_ event: Online.Event) {
-        guard seen.insert(event.id).inserted else { return }
-        let keySets = groups.keySets()
-        let masters = groups.groups.compactMap { try? groups.keys(for: $0) }
-        guard let opened = Online.wire(from: event, trying: masters), store(wire: opened.wire, id: event.id) else { return }
+        guard !seen.contains(event.id) else { return }
+        // Marked seen only once it opens, so a forged event reusing a real id cannot block the real one.
+        guard let opened = Online.wire(from: event, trying: masterKeys), store(wire: opened.wire, id: event.id) else { return }
+        seen.insert(event.id)
         defaults.set(Date(), forKey: Self.syncKey)
     }
 
@@ -237,7 +263,7 @@ final class OnlineModel {
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
         } else {
-            groups.record(message, from: keySet)
+            _ = groups.record(message, from: keySet)
         }
         return true
     }
@@ -249,7 +275,9 @@ final class OnlineModel {
         if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
         cloudOn = false
         torOn = true  // back to the default; online itself is off again until asked
+        torRun += 1
         torPort = nil
+        torProgress = 0
         torFailed = false
         // Tor's cache holds which entry relay this phone uses; pause it and erase it (best effort).
         Task {

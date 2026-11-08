@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var exported = ""
     @State private var experimenting = false
     @State private var newRelay = ""
+    @State private var showingProtection = false
     @FocusState private var relayFocused: Bool
 
     var body: some View {
@@ -26,11 +27,6 @@ struct SettingsView: View {
                         Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
-
-                    heading("What is protected")
-                    bullets(SettingsText.protectedList)
-                    heading("What is not")
-                    bullets(SettingsText.notProtectedList)
 
                     heading("Online chat")
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
@@ -48,7 +44,7 @@ struct SettingsView: View {
                                     .accessibilityIdentifier("settings-tor-status")
                                 Spacer()
                                 if online.torFailed {
-                                    Button("Try again") { online.setTor(true) }
+                                    Button("Try again") { online.retryTor() }
                                         .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                                 }
                             }
@@ -130,6 +126,22 @@ struct SettingsView: View {
                     heading("Wipe")
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
                     note(SettingsText.deletionNote)
+
+                    // Controls come first; the explanation is one tap away rather than in front of them.
+                    DisclosureGroup(isExpanded: $showingProtection) {
+                        VStack(alignment: .leading, spacing: DLSpace.sm) {
+                            Text("Protected").font(.dl(.headline)).foregroundStyle(Color.dlText).padding(.top, DLSpace.xs)
+                            bullets(SettingsText.protectedList)
+                            Text("Not protected").font(.dl(.headline)).foregroundStyle(Color.dlText).padding(.top, DLSpace.xs)
+                            bullets(SettingsText.notProtectedList)
+                        }
+                    } label: {
+                        Text("What DLChat protects").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                            .frame(minHeight: DLSize.control)
+                    }
+                    .tint(Color.dlSoft)
+                    .padding(.top, DLSpace.sm)
+                    .accessibilityIdentifier("settings-protection")
 
                     heading("Documents")
                     ForEach(SettingsText.documents) { doc in

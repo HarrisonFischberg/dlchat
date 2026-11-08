@@ -24,7 +24,7 @@ final class HygieneTests: XCTestCase {
         XCTAssertTrue(Hygiene.allowsExtensionPoint(UIApplication.ExtensionPointIdentifier(rawValue: "com.apple.widget-extension")))
     }
 
-    func testPlaintextCopyWritesTheText() {
+    @MainActor func testPlaintextCopyWritesTheText() {
         let board = UIPasteboard.withUniqueName()
         defer { UIPasteboard.remove(withName: board.name) }
         Hygiene.copyPlaintext("meet at the bridge", to: board)
@@ -32,7 +32,7 @@ final class HygieneTests: XCTestCase {
         XCTAssertEqual(board.items.count, 1)
     }
 
-    func testWipeClearsCopiedTextAndTheRadioNoticeFlag() throws {
+    @MainActor func testWipeClearsCopiedTextAndTheRadioNoticeFlag() throws {
         let board = UIPasteboard.withUniqueName()
         defer { UIPasteboard.remove(withName: board.name) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
@@ -43,7 +43,7 @@ final class HygieneTests: XCTestCase {
         XCTAssertFalse(RadioNotice.seen(defaults))
     }
 
-    func testWipeLeavesPasteboardTextThatIsNotOurs() throws {
+    @MainActor func testWipeLeavesPasteboardTextThatIsNotOurs() throws {
         let board = UIPasteboard.withUniqueName()
         defer { UIPasteboard.remove(withName: board.name) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
