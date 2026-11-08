@@ -28,16 +28,26 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "need water at north gate now")
     }
 
-    /// A word outside the dictionary is named under the count, so a cheaper word can be picked.
-    func testSpelledOutWordsAreNamedWhileTyping() throws {
+    /// The word count stays put while typing (no hint pops in, the box does not grow), and the return
+    /// key or the Complete button closes the keyboard without adding a line break.
+    func testCountStaysStillAndReturnClosesTheKeyboard() throws {
         let app = launch()
-        XCTAssertFalse(app.staticTexts["spelled-hint"].exists, "the demo draft uses only dictionary words")
         let field = app.descendants(matching: .any)["compose-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let count = app.staticTexts["words to say"]
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
         field.tap()
-        app.typeText(" zorbly")
-        let hint = app.staticTexts["spelled-hint"]
-        XCTAssertTrue(hint.waitForExistence(timeout: 5))
-        XCTAssertTrue(hint.label.contains("zorbly"))
+        let before = count.frame.minY
+        app.typeText(" zorbly and more words to make a long message that wraps onto several lines of the box")
+        XCTAssertEqual(count.frame.minY, before, accuracy: 0.5)
+        app.typeText("\n")
+        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
+        XCTAssertFalse((field.value as? String ?? "").contains("\n"))
+        field.tap()
+        let complete = app.buttons["compose-complete"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 5))
+        complete.tap()
+        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
     }
 
     /// Same for the 140 pt phrase box on Join group, the first thing a new tester types into.
@@ -116,7 +126,7 @@ final class UXBaselineUITests: XCTestCase {
         try audit(app)
     }
 
-    /// The Mesh Map (demo radios, demo location), in both views.
+    /// The Map tab (demo radios, demo location; no Tor, so the radar), in both views and a radio's details.
     func testAccessibilityAuditOnTheMeshMap() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "meshmap"]
@@ -124,8 +134,14 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mesh map"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.descendants(matching: .any)["meshmap-radar"].waitForExistence(timeout: 10))
         try audit(app)
+        app.buttons["meshmap-units"].tap()
+        try audit(app)
         app.buttons["List"].tap()
         XCTAssertTrue(app.staticTexts["Porch radio"].waitForExistence(timeout: 10))
+        try audit(app)
+        app.staticTexts["Porch radio"].tap()
+        XCTAssertTrue(app.staticTexts["Radio ID"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["!000000a1"].exists)
         try audit(app)
     }
 

@@ -158,10 +158,10 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
+                TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
@@ -231,7 +231,8 @@ struct RootView: View {
             case .tones: showTones()
             case .create: creating = true
             case .groups: picking = true
-            case .practice, .radio, .settings, .meshmap: settings = true
+            case .practice, .radio, .settings: settings = true
+            case .meshmap: mode = 3
             case .notice: afterRadioNotice(showTones)
             case .chat: mode = 2
             case .safety: safety = true
@@ -270,7 +271,21 @@ private struct SendView: View {
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
+                // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
+                .lineLimit(5, reservesSpace: true)
                 .dlField(focused: focused, minHeight: 140) { focused = true }
+                // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
+                .onChange(of: compose.text) { _, text in
+                    guard text.contains(where: \.isNewline) else { return }
+                    compose.text = text.filter { !$0.isNewline }
+                    focused = false
+                }
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Complete") { focused = false }.font(.dl(.headline)).accessibilityIdentifier("compose-complete")
+                    }
+                }
             HStack(alignment: .firstTextBaseline) {
                 Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.dlText).monospacedDigit()
@@ -284,14 +299,6 @@ private struct SendView: View {
             .contentShape(Rectangle())
             .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
             .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
-            // Words outside the dictionary are spelled letter by letter and cost several spoken words each.
-            let spelled = TextCodec.spelledWords(in: compose.text)
-            if !spelled.isEmpty {
-                Text("Spelled out letter by letter, a few words each: \(spelled.prefix(4).joined(separator: ", "))\(spelled.count > 4 ? "…" : ""). A more common word is shorter.")
-                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("spelled-hint")
-            }
             if let group = compose.group, !group.rooms.isEmpty {
                 Picker("Room", selection: Bindable(compose).room) {
                     Text("Main").tag("")

@@ -14,7 +14,6 @@ struct SettingsView: View {
     @State private var experimenting = false
     @State private var newRelay = ""
     @State private var showingProtection = false
-    @State private var showingMap = Launch().screen == .meshmap
     @FocusState private var relayFocused: Bool
 
     var body: some View {
@@ -112,8 +111,6 @@ struct SettingsView: View {
                                 .accessibilityIdentifier("settings-radio-forget")
                         }
                     }
-                    Button("Open mesh map") { showingMap = true }.buttonStyle(.dlSecondary)
-                        .accessibilityIdentifier("settings-meshmap")
                     if mesh.isOn {
                         note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
@@ -178,7 +175,6 @@ struct SettingsView: View {
         .task { groups.loadRetention(); refreshExport() }
         .sheet(isPresented: $practicing) { PracticeView { practicing = false } }
         .sheet(isPresented: $showingRules) { RadioNoticeView { showingRules = false } }
-        .sheet(isPresented: $showingMap) { MeshMapView(mesh: mesh, online: online) { showingMap = false } }
         .sheet(item: $document) { DocumentView(document: $0) { document = nil } }
         .sheet(isPresented: $experimenting) { ExperimentsView { experimenting = false } }
     }
