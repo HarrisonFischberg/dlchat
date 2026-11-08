@@ -23,9 +23,24 @@ enum SettingsText {
 
     static let exportNote = "Export writes your received messages as plain text. Once shared, they are no longer encrypted and no longer erased by retention or wipe. Phrases are never included."
 
-    static let debugLogsNote = "Opens your email app with what you wrote, DLChat's version, and your iPhone model and iOS version. Never your messages, groups, phrases, keys, relays or radio details. Nothing is sent until you tap Send there."
+    /// Both ways send the same report: what was typed, the version, the iPhone model, iOS version and language.
+    private static let reportHolds = "Either way it holds what you wrote, DLChat's version, and your iPhone model, iOS version and language. Never your messages, groups, phrases, keys, relays or radio details."
 
-    static let deletionNote = "There are no accounts and nothing is sent to the developer, so there is nothing to delete elsewhere. Wipe erases everything on this phone."
+    static let debugLogsNote = "Send anonymously seals it so only the developer can read it and posts it through Tor: no email or internet address goes with it, so the developer cannot reply unless you write a contact in it. Send by email opens your email app, which shows your address. " + reportHolds
+
+    static let debugLogsOfflineNote = "To send anonymously, turn on Send and receive online with Hide my internet address (Tor) above. Send by email opens your email app, which shows your address. " + reportHolds
+
+    static let debugLogsNoEmailApp = "No email app opened. The report is copied for a short time: paste it into an email to \(SupportMail.address)."
+
+    static func debugLogsSentAnonymously(_ relays: Int) -> String {
+        "Sent anonymously: \(relays == 1 ? "1 relay" : "\(relays) relays") took it. The developer cannot see who sent it."
+    }
+
+    static let debugLogsAnonymousFailed = "No relay took it. Check your connection and try again, or send by email."
+
+    static let debugLogsTooLong = "Too long to send anonymously. Shorten it, or send by email."
+
+    static let deletionNote = "There are no accounts, and nothing reaches the developer unless you send a bug report. Wipe erases everything on this phone."
 
     struct Document: Identifiable {
         let id: String
@@ -34,7 +49,7 @@ enum SettingsText {
     }
 
     static let privacy = Document(id: "privacy", title: "Privacy", paragraphs: [
-        "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company.",
+        "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company, except a bug report you choose to send from Settings.",
         "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
         "A hosted privacy policy and contact are not published yet.",

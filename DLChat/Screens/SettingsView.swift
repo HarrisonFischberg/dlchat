@@ -18,7 +18,9 @@ struct SettingsView: View {
     /// Send Debug Logs: kept in memory only (no UserDefaults trace), like every other field here.
     @State private var problem = ""
     @State private var sendingLogs = false
-    @State private var logsFailed = false
+    @State private var sendingAnonymously = false
+    /// What happened to the last send; the explanation shows until there is one.
+    @State private var logsStatus: String?
     @FocusState private var problemFocused: Bool
 
     var body: some View {
@@ -131,23 +133,28 @@ struct SettingsView: View {
                     heading("Send Debug Logs to \(SupportMail.address)")
                     TextField("What went wrong?", text: $problem, axis: .vertical)
                         .lineLimit(3...8)
+                        .autocorrectionDisabled()
                         .focused($problemFocused)
                         .dlField(focused: problemFocused) { problemFocused = true }
                         .accessibilityIdentifier("settings-debug-logs-field")
-                    Button(sendingLogs ? "Opening email…" : "Send Debug Logs") {
+                    Button(sendingAnonymously ? "Sending through Tor…" : "Send anonymously", action: sendAnonymously)
+                        .buttonStyle(.dlSecondary)
+                        .disabled(!online.canSendSupport || sendingAnonymously || sendingLogs || problemIsEmpty)
+                        .accessibilityIdentifier("settings-debug-logs-anonymous")
+                    Button(sendingLogs ? "Opening email…" : "Send by email") {
                         Task {
                             sendingLogs = true
-                            logsFailed = !(await SupportMail.send(problem: problem))
-                            if !logsFailed { problem = "" }
+                            let opened = await SupportMail.send(problem: problem)
+                            logsStatus = opened ? nil : SettingsText.debugLogsNoEmailApp
+                            if opened { problem = "" }
                             sendingLogs = false
                         }
                     }
                     .buttonStyle(.dlSecondary)
-                    .disabled(sendingLogs || problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(sendingLogs || sendingAnonymously || problemIsEmpty)
                     .accessibilityIdentifier("settings-debug-logs-send")
-                    note(logsFailed
-                         ? "No email app opened. The report is copied for a short time: paste it into an email to \(SupportMail.address)."
-                         : SettingsText.debugLogsNote)
+                    note(logsStatus ?? (online.canSendSupport ? SettingsText.debugLogsNote : SettingsText.debugLogsOfflineNote))
+                        .accessibilityIdentifier("settings-debug-logs-status")
 
                     heading("Wipe")
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
@@ -179,6 +186,7 @@ struct SettingsView: View {
                 }
                 .padding(DLSpace.md)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .preferredColorScheme(.dark)
         .tint(Color.dlGo)
@@ -199,6 +207,23 @@ struct SettingsView: View {
             .onLongPressGesture { if Experiments.canOverride { experimenting = true } }
             .accessibilityIdentifier("settings-version")
             .modifier(ExperimentsAction(open: { experimenting = true }))
+    }
+
+    private var problemIsEmpty: Bool { problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Sealed to the developer and posted through Tor (OnlineModel.sendSupport); nothing identifies the sender.
+    private func sendAnonymously() {
+        Task {
+            sendingAnonymously = true
+            defer { sendingAnonymously = false }
+            do {
+                let relays = try await online.sendSupport(SupportMail.body(problem: problem))
+                logsStatus = relays > 0 ? SettingsText.debugLogsSentAnonymously(relays) : SettingsText.debugLogsAnonymousFailed
+                if relays > 0 { problem = "" }
+            } catch {
+                logsStatus = SettingsText.debugLogsTooLong
+            }
+        }
     }
 
     private func addRelay() {
