@@ -24,7 +24,6 @@ struct RootView: View {
     @State private var radioNotice = false
     @State private var radioContinue: (() -> Void)?
     @State private var radioAccepted = false
-    @State private var keyboardUp = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(start: Screen?) {
@@ -155,10 +154,11 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
+                TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat"])
+                    .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
+
                 if mode == 2 { ChatView(groups: groups, compose: compose, online: online, nearby: nearby) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }, showNearby: { showingNearby = true }) } else { ReceiveView(decode: decode, groups: groups, nearby: nearby, showNearby: { showingNearby = true }, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
-                // Hidden while typing: with the keyboard up the field and suggestions need the room.
-                if !keyboardUp { ModeSwitch(mode: $mode, labels: ["Send", "Receive", "Chat"]).padding(DLSpace.md) }
             }
         }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
@@ -168,8 +168,6 @@ struct RootView: View {
         }
         .tint(Color.dlGo)
         .preferredColorScheme(.dark)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .fullScreenCover(isPresented: $reading) {
             TeleprompterView(words: compose.words, lock: lock, wipe: wipeEverything) { reading = false; compose.duress = false }
         }

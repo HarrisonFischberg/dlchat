@@ -87,12 +87,10 @@ struct ModeSwitch: View {
             ForEach(labels.indices, id: \.self) { i in
                 Button { withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
                     Text(labels[i])
-                        .font(.dl(labels.count > 2 ? .headline : .title3, .bold))
+                        .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
-                        // Two tabs shrink to fit one line; three get two lines at large text sizes instead.
-                        .minimumScaleFactor(labels.count > 2 ? 1 : 0.7).lineLimit(labels.count > 2 ? 2 : 1)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, labels.count > 2 ? DLSpace.xs : DLSpace.md)
+                        .minimumScaleFactor(0.7).lineLimit(1)
+                        .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.panel())
                         .overlay { if contrast == .increased && mode != i { RoundedRectangle.panel().stroke(Color.dlSoft, lineWidth: 2) } }
@@ -100,6 +98,43 @@ struct ModeSwitch: View {
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
         }
+    }
+}
+
+/// The app's main sections as a slider under the top bar: always on screen, keyboard up or not,
+/// so no section can trap you. The highlight slides to the chosen tab.
+struct TabSlider: View {
+    @Binding var selection: Int
+    let labels: [String]
+    @Namespace private var highlight
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { selection = i }
+                } label: {
+                    Text(labels[i])
+                        .font(.dl(.headline, .bold))
+                        .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
+                        .lineLimit(2).multilineTextAlignment(.center)
+                        .padding(.horizontal, DLSpace.xs)
+                        .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                        .background {
+                            if selection == i {
+                                Capsule().fill(Color.dlText).matchedGeometryEffect(id: "tab", in: highlight)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .accessibilityAddTraits(selection == i ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Color.dlPanel, in: Capsule())
+        .overlay { if contrast == .increased { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
     }
 }
 
