@@ -58,7 +58,7 @@ final class OnlineModelTests: XCTestCase {
 
         let mine = try XCTUnwrap(a.groups.chatMessages(groupID: a.groups.groups[0].id).first)
         XCTAssertTrue(mine.isOutgoing)
-        XCTAssertEqual(mine.via, "online")
+        XCTAssertEqual(mine.via, "online-direct", "relays took it, and these test phones have Tor off")
         XCTAssertEqual(mine.relays, 1)
         XCTAssertTrue(a.groups.messages().isEmpty, "sent messages stay out of History")
     }

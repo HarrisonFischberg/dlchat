@@ -6,6 +6,10 @@ import Observation
 /// on and paired, Chat sends each message to the radio as a private-app broadcast on its primary
 /// channel, and anything the radio hears that opens with one of this phone's groups is stored like
 /// any other message. Never sends while the radio is in licensed (ham) mode, where encryption is not allowed.
+///
+/// Setup on pairing, so the Meshtastic app is not needed: a radio with no region gets one from the phone's
+/// country, after the person confirms (a wrong region is illegal to transmit on); location sharing is turned
+/// off on its own (GPS off, no fixed position, primary channel shares no position).
 @MainActor
 @Observable
 final class MeshtasticModel {
@@ -19,6 +23,12 @@ final class MeshtasticModel {
     /// The radio is set to licensed (ham) mode: DLChat will not send through it.
     private(set) var licensed = false
     private(set) var problem: String?
+    /// The radio said it has no LoRa region, so it cannot transmit yet. False until its settings arrive.
+    private(set) var regionUnset = false
+    /// What DLChat did about the radio's location sharing, to show in Settings.
+    private(set) var locationNote: String?
+    /// A setting change was sent and the radio is applying it (it may restart).
+    private(set) var applying = false
 
     /// Every private-app payload the radio hears; RootView hands it to `OnlineModel.store(wire:)`.
     @ObservationIgnored var onWire: ((Data) -> Void)?
@@ -28,18 +38,38 @@ final class MeshtasticModel {
     @ObservationIgnored private var myNode: UInt32?
     @ObservationIgnored private var configID: UInt32 = 0
     @ObservationIgnored private var seen: Set<Data> = []
+    @ObservationIgnored private var loraRaw: Data?
+    @ObservationIgnored private var positionRaw: Data?
+    @ObservationIgnored private var positionShares = false
+    @ObservationIgnored private var primaryChannel: (raw: Data, precision: UInt64)?
+    /// Location fix tried once per connection run, so a radio that refuses it is reported, not looped on.
+    @ObservationIgnored private var locationTried = false
+    @ObservationIgnored private let country: () -> String?
 
     static let onKey = "mesh.on", radioKey = "mesh.radio"
 
-    init(defaults: UserDefaults = .standard, makeLink: (() -> RadioLink)? = nil) {
+    init(defaults: UserDefaults = .standard, country: @escaping () -> String? = { Locale.current.region?.identifier },
+         makeLink: (() -> RadioLink)? = nil) {
         self.defaults = defaults
+        self.country = country
         self.makeLink = makeLink ?? { MeshtasticLink() }
         isOn = defaults.bool(forKey: Self.onKey)
         if isOn { start() }
     }
 
     var savedRadio: UUID? { defaults.string(forKey: Self.radioKey).flatMap(UUID.init(uuidString:)) }
-    var isReady: Bool { status == .ready && !licensed }
+    var isReady: Bool { status == .ready && !licensed && !regionUnset }
+
+    /// The region DLChat would set from the phone's country, or nil when it will not guess.
+    var suggestedRegion: (code: UInt64, name: String)? { country().flatMap(Meshtastic.region(forCountry:)) }
+
+    /// Sets the suggested region on a radio that has none. The radio restarts to apply it.
+    func setSuggestedRegion() {
+        guard regionUnset, let node = myNode, let raw = loraRaw, let region = suggestedRegion else { return }
+        applying = true
+        link?.write(Meshtastic.adminPacket(Meshtastic.setRegion(region.code, currentLoRa: raw), to: node, id: Self.packetID()))
+        askForConfig()
+    }
 
     func setOn(_ on: Bool) {
         isOn = on
@@ -59,6 +89,7 @@ final class MeshtasticModel {
         radioName = nil
         licensed = false
         myNode = nil
+        resetSettings()
         radios = []
         link?.scan()
     }
@@ -70,8 +101,9 @@ final class MeshtasticModel {
     func send(_ wire: Data) -> Bool {
         guard isOn, status == .ready else { return false }
         guard !licensed else { problem = "The radio is in licensed (ham) mode, where encrypted messages are not allowed. Nothing was sent by radio."; return false }
+        guard !regionUnset else { problem = "Set the radio's region in Settings first. Nothing was sent by radio."; return false }
         guard wire.count <= Meshtastic.maxPayload else { problem = "Too long for the radio. Shorten the message to send it by radio."; return false }
-        guard let packet = try? Meshtastic.broadcastPacket(payload: wire, id: UInt32.random(in: 1...UInt32.max)) else { return false }
+        guard let packet = try? Meshtastic.broadcastPacket(payload: wire, id: Self.packetID()) else { return false }
         seen.insert(wire)
         problem = nil
         link?.write(packet)
@@ -109,10 +141,51 @@ final class MeshtasticModel {
         case .connecting: status = .connecting
         case .disconnected: status = .disconnected
         case .ready:
-            // Ask for the radio's state; it answers with who it is, then config_complete_id.
-            configID = UInt32.random(in: 1...UInt32.max)
-            link?.write(Meshtastic.wantConfig(id: configID))
+            askForConfig()
         }
+    }
+
+    /// Ask for the radio's state; it answers with who it is and its settings, then config_complete_id.
+    private func askForConfig() {
+        configID = Self.packetID()
+        link?.write(Meshtastic.wantConfig(id: configID))
+    }
+
+    private static func packetID() -> UInt32 { UInt32.random(in: 1...UInt32.max) }
+
+    private func resetSettings() {
+        regionUnset = false
+        loraRaw = nil
+        positionRaw = nil
+        positionShares = false
+        primaryChannel = nil
+        locationTried = false
+        locationNote = nil
+        applying = false
+    }
+
+    /// GPS off, no fixed position, and no position on the primary channel, in one saved batch.
+    private func turnOffLocationIfNeeded() {
+        let channelShares = (primaryChannel?.precision ?? 0) != 0
+        guard positionShares || channelShares else {
+            if locationTried { locationNote = "Location sharing turned off on this radio." }
+            return
+        }
+        guard !locationTried else {
+            locationNote = "DLChat could not turn off location sharing on this radio. Turn it off in the Meshtastic app before using it."
+            return
+        }
+        guard let node = myNode else { return }
+        locationTried = true
+        applying = true
+        locationNote = "Turning off location sharing on this radio…"
+        var changes: [Data] = []
+        if positionShares, let raw = positionRaw { changes.append(Meshtastic.locationOff(currentPosition: raw)) }
+        if channelShares, let raw = primaryChannel?.raw, let admin = Meshtastic.channelWithoutPosition(currentChannel: raw) { changes.append(admin) }
+        for admin in [Meshtastic.beginEdit] + changes + [Meshtastic.commitEdit] {
+            link?.write(Meshtastic.adminPacket(admin, to: node, id: Self.packetID()))
+        }
+        askForConfig()  // read the settings back to confirm; a restart asks again on reconnect
     }
 
     private func frame(_ data: Data) {
@@ -122,8 +195,18 @@ final class MeshtasticModel {
         case .nodeInfo(let num, let longName, _, let isLicensed) where num == myNode:
             if !longName.isEmpty { radioName = longName }
             licensed = isLicensed
+        case .loraConfig(let raw, let region):
+            loraRaw = raw
+            regionUnset = region == 0
+        case .positionConfig(let raw, let shares):
+            positionRaw = raw
+            positionShares = shares
+        case .channel(let raw, 0, let precision):
+            primaryChannel = (raw, precision)
         case .configComplete(let id) where id == configID:
             status = .ready
+            applying = false
+            turnOffLocationIfNeeded()
         case .rebooted:
             status = .connecting
             if let saved = savedRadio { link?.connect(saved) }
@@ -147,6 +230,7 @@ final class MeshtasticModel {
         radioName = nil
         licensed = false
         myNode = nil
+        resetSettings()
         seen = []
     }
 }

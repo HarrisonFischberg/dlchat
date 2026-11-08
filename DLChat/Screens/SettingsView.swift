@@ -93,10 +93,24 @@ struct SettingsView: View {
                                 Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
                             }
                         } else {
+                            if mesh.regionUnset, mesh.status == .ready, !mesh.applying {
+                                if let region = mesh.suggestedRegion {
+                                    note("This radio has no region yet, so it cannot send. Set it to \(region.name), from your phone's country? Only pick a region where you are: radio frequencies are set by law.")
+                                    Button("Set region: \(region.name)") { mesh.setSuggestedRegion() }
+                                        .buttonStyle(.dlPrimary).accessibilityIdentifier("settings-radio-region")
+                                } else {
+                                    note("This radio has no region yet, so it cannot send. DLChat does not know the right one for your country: set it once in the Meshtastic app.")
+                                }
+                            }
+                            if let location = mesh.locationNote {
+                                Text(location).font(.dl(.footnote))
+                                    .foregroundStyle(location.contains("could not") ? Color.dlWarn : Color.dlSoft)
+                                    .accessibilityIdentifier("settings-radio-location")
+                            }
                             Button("Forget this radio") { mesh.forget() }.buttonStyle(.dlSecondary)
                                 .accessibilityIdentifier("settings-radio-forget")
                         }
-                        note("In the Meshtastic app, turn off position sharing on this radio: by default it broadcasts its location. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
+                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
                     heading("Keep messages for")
