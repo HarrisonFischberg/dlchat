@@ -9,10 +9,11 @@ import UIKit
 @MainActor
 @Observable
 final class OnlineModel {
-    /// Proposed to the owner 2026-11-07 and proven end to end by the real-relay test that day.
-    /// Damus was dropped: it requires NIP-42 sign-in to read gift wraps, then refuses every sign-in
-    /// ("relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
-    static let defaultRelays = ["wss://nos.lol", "wss://relay.primal.net"]
+    /// Chosen 2026-11-07 (owner asked for Tor-friendly relays); each passed a real sealed round trip
+    /// both through Tor and directly. Dropped: nos.lol (unreachable from Tor exits), Damus and
+    /// relay.nostr.net (require NIP-42 sign-in to read gift wraps, then refuse every sign-in:
+    /// "relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
+    static let defaultRelays = ["wss://relay.primal.net", "wss://nostr.bitcoiner.social", "wss://relay.nostrhub.fr"]
 
     /// nil until the person has been asked.
     private(set) var enabled: Bool?

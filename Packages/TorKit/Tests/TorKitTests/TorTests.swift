@@ -40,6 +40,12 @@ final class TorTests: XCTestCase {
         let text = String(decoding: data, as: UTF8.self)
         print("TOR check:", text)
         XCTAssertTrue(text.contains("\"IsTor\":true"))
+        // Off and on again (the Settings switch): the new port works too.
+        await Tor.shared.pause()
+        let again = try await Tor.shared.start(dataDirectory: dir)
+        config.connectionProxyDictionary?["SOCKSPort"] = Int(again)
+        let (data2, _) = try await URLSession(configuration: config).data(from: URL(string: "https://check.torproject.org/api/ip")!)
+        XCTAssertTrue(String(decoding: data2, as: UTF8.self).contains("\"IsTor\":true"), "Tor works after off and on")
         await Tor.shared.pause()
     }
 }

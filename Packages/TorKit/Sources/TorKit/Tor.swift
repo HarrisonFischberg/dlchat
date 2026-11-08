@@ -12,7 +12,6 @@ public final class Tor: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "dlchat.tor.control")
     private var control: Int32 = -1
-    private var socksPort: UInt16?
 
     /// Starts tor (or wakes it), waits until it has built a circuit, and returns the local SOCKS port.
     /// `progress` gets the bootstrap percentage on the way.
@@ -22,20 +21,20 @@ public final class Tor: @unchecked Sendable {
         try await run { try self.expectOK("SETCONF DisableNetwork=0") }
         let deadline = ContinuousClock.now + timeout
         while true {
-            let reply = try await run { try self.command("GETINFO status/bootstrap-phase") }
+            // After a pause, bootstrap still reads 100 while no circuit exists yet, so wait for both.
+            let reply = try await run { try self.command("GETINFO status/bootstrap-phase status/circuit-established") }
             if let p = Self.progress(in: reply) {
                 progress(p)
-                if p >= 100 { break }
+                if p >= 100, reply.contains("250-status/circuit-established=1") { break }
             }
             if ContinuousClock.now > deadline { throw TorError.timedOut }
             try await Task.sleep(for: .milliseconds(500))
         }
+        // Asked every time: pausing closes the listener, and "auto" picks a new port on the way back.
         return try await run {
-            if let port = self.socksPort { return port }
             guard let port = Self.socksPort(in: try self.command("GETINFO net/listeners/socks")) else {
                 throw TorError.failed("no SOCKS listener")
             }
-            self.socksPort = port
             return port
         }
     }
