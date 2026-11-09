@@ -8,6 +8,7 @@ struct TonePlayView: View {
     let done: () -> Void
     @State private var player = TonePlayer()
     @State private var safety = false
+    @State private var soundFile: URL?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -32,6 +33,16 @@ struct TonePlayView: View {
                         ProgressView(value: player.progress).tint(Color.dlGo).accessibilityLabel("Playback progress")
                         status
                         ForEach(player.warnings, id: \.self) { RouteWarning(text: $0) }
+                        if let file = soundFile {
+                            ShareLink(item: file, preview: SharePreview("DLChat message")) {
+                                Label("Share as a sound file", systemImage: "square.and.arrow.up")
+                                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                            }
+                            .buttonStyle(.dlSecondary)
+                            .accessibilityIdentifier("tones-share")
+                            Text("Send it in any chat. The other person saves it to Files, then opens it in Receive > Open a sound file. Send it as a file, not a voice message: voice messages are squeezed and may not decode.")
+                                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                        }
                         Text("Only phones in this group can read it. Radio tones can be heard by anyone, and they cannot be decoded without the phrase.")
                             .font(.footnote).foregroundStyle(Color.dlSoft)
                     }
@@ -46,7 +57,11 @@ struct TonePlayView: View {
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { player.stop(); let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
-        .onDisappear { player.stop() }
+        .onAppear { soundFile = SoundFile.write(samples) }
+        .onDisappear {
+            player.stop()
+            if let soundFile { try? FileManager.default.removeItem(at: soundFile) }
+        }
     }
 
     @ViewBuilder private var status: some View {
