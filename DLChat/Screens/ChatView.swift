@@ -100,7 +100,7 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(spacing: DLSpace.sm) {
                     if messages.isEmpty {
-                        note("No messages yet. Say hello, or open one on Receive.")
+                        note("No messages yet. Say hello.")
                     }
                     ForEach(messages) { bubble($0).id($0.id).transition(.move(edge: .bottom).combined(with: .opacity)) }
                 }
@@ -124,6 +124,11 @@ struct ChatView: View {
             let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 if let carried {
                     carriedLabel(carried, mine: mine)
+                } else if m.text == DecodeModel.acknowledgedText {
+                    // Receive > Acknowledged: only this note, never the decrypted words.
+                    Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
+                        .font(.dl(.body, .semibold)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
+                        .accessibilityIdentifier("chat-decrypted")
                 } else {
                     Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
                         .fixedSize(horizontal: false, vertical: true)

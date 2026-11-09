@@ -146,10 +146,11 @@ final class GroupModel {
         retention = value
     }
 
-    func record(_ message: ReadMessage, from keySet: KeySet) -> RecordResult {
+    /// `opened`: decrypted in Receive. Kept for History, never shown in Chat.
+    func record(_ message: ReadMessage, from keySet: KeySet, opened: Bool = false) -> RecordResult {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
         defer { chatVersion += 1 }
-        return (try? book.record(message, group: group, room: keySet.room)) ?? .new
+        return (try? book.record(message, group: group, room: keySet.room, opened: opened)) ?? .new
     }
 
     /// Deleted, purged or already read once: a relay's copy is not shown again.
@@ -170,9 +171,10 @@ final class GroupModel {
 
     func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
 
-    /// Sent and received for one group, oldest first.
+    /// Sent and received by chat for one group, oldest first. Messages decrypted in Receive are left out:
+    /// their words never show in Chat.
     func chatMessages(groupID: UUID) -> [StoredMessage] {
-        ((try? book.messages(groupID: groupID)) ?? []).sorted { $0.recordedAt < $1.recordedAt }
+        ((try? book.messages(groupID: groupID)) ?? []).filter { !$0.isOpenedInReceive }.sorted { $0.recordedAt < $1.recordedAt }
     }
 
     func recordSent(_ message: ReadMessage, from keySet: KeySet, via: String, relays: Int?) {

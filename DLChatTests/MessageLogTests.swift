@@ -48,6 +48,26 @@ final class MessageLogTests: XCTestCase {
         XCTAssertEqual(kept[0].text, "need water at north gate")
     }
 
+    /// Opened in Receive: kept (History, repeats) but marked, so Chat leaves it out. If the same message
+    /// later comes by chat itself it is a chat message after all.
+    func testOpenedInReceiveIsMarkedAndAChatCopyClearsIt() throws {
+        let (book, group) = try makeBook()
+        let message = try read("need water at north gate", book: book, group: group)
+        XCTAssertEqual(try book.record(message, group: group, room: "", opened: true), .new)
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true])
+        _ = try book.record(message, group: group, room: "", opened: true)
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true], "heard again in Receive: still kept out of Chat")
+        _ = try book.record(message, group: group, room: "")
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [false])
+    }
+
+    /// Stores written before this field existed read as ordinary chat messages.
+    func testOlderStoredMessagesAreNotOpened() throws {
+        let json = #"{"id":"x","groupID":"\#(UUID().uuidString)","room":"","text":"hi","sentAt":0,"recordedAt":0,"duress":false,"timesHeard":1}"#
+        let stored = try JSONDecoder().decode(StoredMessage.self, from: Data(json.utf8))
+        XCTAssertFalse(stored.isOpenedInReceive)
+    }
+
     func testDifferentMessagesAreNotDuplicates() throws {
         let (book, group) = try makeBook()
         let a = try read("need water at the north gate", book: book, group: group)

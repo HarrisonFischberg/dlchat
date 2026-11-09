@@ -138,21 +138,24 @@ final class GroupBook {
     }
 
     /// Keeps a received message, or says it was heard before. With retention off nothing is kept
-    /// and a repeat cannot be told.
+    /// and a repeat cannot be told. `opened`: decrypted in Receive, so kept for History only, never shown in Chat.
     @discardableResult
-    func record(_ message: ReadMessage, group: ChatGroup, room: String, now: Date = Date()) throws -> RecordResult {
+    func record(_ message: ReadMessage, group: ChatGroup, room: String, opened: Bool = false, now: Date = Date()) throws -> RecordResult {
         var file = try loadStore()
         file.purge(now: now)
         let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
         defer { if file.retention != .off { try? saveStore(file) } }
         if let i = file.messages.firstIndex(where: { $0.id == id }) {
             file.messages[i].timesHeard += 1
+            // The same message also came by chat itself (relays or radio): it belongs in Chat after all.
+            if !opened { file.messages[i].opened = nil }
             return .repeated(firstHeard: file.messages[i].recordedAt)
         }
         guard file.retention != .off else { return .new }
         file.messages.append(StoredMessage(
             id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
-            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1))
+            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
+            opened: opened ? true : nil))
         return .new
     }
 
