@@ -34,6 +34,8 @@ struct RootView: View {
     @State private var radioContinue: (() -> Void)?
     @State private var radioAccepted = false
     @Environment(\.scenePhase) private var scenePhase
+    /// DLChat went inactive only because the Face ID sheet came up (see the scene phase handler).
+    @State private var faceIDSheetUp = false
 
     init(start: Screen?) {
         LaunchTiming.mark("root.init.begin")
@@ -384,8 +386,16 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             LaunchTiming.mark("scene.\(phase)")
+            // Locked with Face ID on: ask before anything else here, so the sheet is not kept waiting.
+            if phase == .active { lock.askForBiometricsIfDue() }
             if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
+            // The Face ID sheet makes DLChat inactive while it is up. That is not leaving the app, so relays,
+            // Internet Messages and the radio are not stopped and restarted around it (which made unlocking slow).
+            // Going to the background while the sheet is up still runs everything below.
+            if phase == .inactive, lock.biometricPromptOpen { faceIDSheetUp = true; return }
+            if phase == .active, faceIDSheetUp { faceIDSheetUp = false; return }
+            faceIDSheetUp = false
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             direct.setActive(phase == .active)

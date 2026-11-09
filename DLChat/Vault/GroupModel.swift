@@ -46,6 +46,7 @@ final class GroupModel {
     /// reset any screen state that holds plaintext before calling this.
     @discardableResult
     func wipeEverything() -> Bool {
+        book.dropCache()
         do {
             try vault.wipe()
             wipeFailed = false

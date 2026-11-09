@@ -89,7 +89,7 @@ final class GroupBook {
 
     /// Chooses the group Send, History and rooms follow. Unknown ids are ignored.
     func setActive(_ id: UUID) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard file.groups.contains(where: { $0.id == id }), file.activeGroupID != id else { return }
         file.activeGroupID = id
         try saveStore(file)
@@ -97,7 +97,7 @@ final class GroupBook {
 
     /// Moves groups the way `Array.move(fromOffsets:toOffset:)` does, then renumbers `sortIndex`.
     func moveGroups(from source: IndexSet, to destination: Int) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         var all = file.groups.sorted { $0.sortIndex < $1.sortIndex }
         all.move(fromOffsets: source, toOffset: destination)
         for i in all.indices { all[i].sortIndex = i }
@@ -108,7 +108,7 @@ final class GroupBook {
     /// Deletes the group's phrase and key from the Keychain, then its messages, draft and place in the list.
     /// Keychain items go first: if that fails nothing else is touched and the group stays whole.
     func removeGroup(_ group: ChatGroup) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard file.groups.contains(where: { $0.id == group.id }) else { return }
         try vault.removeSecret(account: Self.phraseAccount(group.id))
         try vault.removeSecret(account: Self.masterAccount(group.id))
@@ -126,7 +126,7 @@ final class GroupBook {
     @discardableResult
     func addRoom(_ name: String, to group: ChatGroup) throws -> ChatGroup {
         let room = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        var file = try loadStore()
+        var file = try loadForChange()
         guard !room.isEmpty, let i = file.groups.firstIndex(where: { $0.id == group.id }) else { return group }
         if !file.groups[i].rooms.contains(room) {
             file.groups[i].rooms.append(room)
@@ -140,7 +140,7 @@ final class GroupBook {
     func retention() throws -> Retention { try loadStore().retention }
 
     func setRetention(_ value: Retention, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.retention = value
         file.purge(now: now)
         try saveStore(file)
@@ -153,7 +153,7 @@ final class GroupBook {
     /// message decrypted on Receive: that is acknowledged only by hand ("Decrypted").
     @discardableResult
     func record(_ message: ReadMessage, group: ChatGroup, room: String, opened: Bool = false, chat: Bool = false, now: Date = Date()) throws -> RecordResult {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.purge(now: now)
         let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
         defer { if file.retention != .off { try? saveStore(file) } }
@@ -181,7 +181,7 @@ final class GroupBook {
     /// Keeps a message this phone sent, for the chat. Its id is the same identity a received copy
     /// would get, so our own message echoed back by a relay is recognised, not shown twice.
     func recordSent(_ message: ReadMessage, group: ChatGroup, room: String, via: String, relays: Int?, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.purge(now: now)
         // With retention off a sent message is not kept, except one still waiting to go out: dropping it would lose it.
         guard file.retention != .off || via == "queued" else { return }
@@ -209,7 +209,7 @@ final class GroupBook {
     }
 
     func deleteMessage(id: String, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         let before = file.messages.count
         file.messages.removeAll { $0.id == id }
         guard file.messages.count != before else { return }
@@ -225,7 +225,7 @@ final class GroupBook {
     }
 
     func forget(id: String, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.forgotten[id] = now.addingTimeInterval(StoreFile.forgetFor)
         try saveStore(file)
     }
@@ -233,7 +233,12 @@ final class GroupBook {
     /// Removes messages older than the retention period. Returns how many went.
     @discardableResult
     func purgeExpired(now: Date = Date()) throws -> Int {
-        var file = try loadStore()
+        // Most of the time nothing is due: answer from the cached copy (runs on every return to the app).
+        var peek = try loadStore()
+        let due = peek.messages.count
+        peek.purge(now: now)
+        guard peek.messages.count != due else { return 0 }
+        var file = try loadForChange()
         let before = file.messages.count
         file.purge(now: now)
         if file.messages.count != before { try saveStore(file) }
@@ -249,7 +254,7 @@ final class GroupBook {
 
     /// On: a new random reader tag, and only messages received from now on are reported. Off: forgets the tag.
     func setReceipts(_ on: Bool, for groupID: UUID, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard file.groups.contains(where: { $0.id == groupID }), (file.receipts[groupID.uuidString] != nil) != on else { return }
         file.receipts[groupID.uuidString] = on ? ReceiptSetting(reader: UInt16.random(in: 0...UInt16.max), since: now) : nil
         try saveStore(file)
@@ -258,7 +263,7 @@ final class GroupBook {
     /// References of received messages in the group not yet reported read, oldest first, now marked as
     /// reported. Empty when receipts are off. Encrypted words and sounds are left out: "Decrypted" covers those.
     func takeUnreported(groupID: UUID) throws -> [UInt64] {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard let setting = file.receipts[groupID.uuidString] else { return [] }
         var refs: [(Date, UInt64)] = []
         for i in file.messages.indices {
@@ -277,7 +282,7 @@ final class GroupBook {
     /// the group (they go both ways or not at all), and for our own tag. True when anything changed.
     @discardableResult
     func applyReceipt(groupID: UUID, reader: UInt16, refs: [UInt64]) throws -> Bool {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard let setting = file.receipts[groupID.uuidString], reader != setting.reader else { return false }
         let wanted = Set(refs)
         var changed = false
@@ -298,7 +303,8 @@ final class GroupBook {
     /// Erases every draft in the store. The app keeps drafts in memory only (`GroupModel`); builds up
     /// to 15 saved them here, so each launch clears what those left. Writes nothing when there are none.
     func dropDrafts() throws {
-        var file = try loadStore()
+        guard try !loadStore().drafts.isEmpty else { return }
+        var file = try loadForChange()
         guard !file.drafts.isEmpty else { return }
         file.drafts = [:]
         try saveStore(file)
@@ -310,7 +316,7 @@ final class GroupBook {
     }
 
     func setDraft(_ text: String, for groupID: UUID?) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         let key = Self.draftKey(groupID)
         guard (file.drafts[key] ?? "") != text else { return }
         if text.isEmpty { file.drafts[key] = nil } else { file.drafts[key] = text }
@@ -319,7 +325,7 @@ final class GroupBook {
 
     @discardableResult
     func add(name: String, prepared: PreparedGroup, now: Date = Date()) throws -> ChatGroup {
-        var file = try loadStore()
+        var file = try loadForChange()
         var all = file.groups.sorted { $0.sortIndex < $1.sortIndex }
         for existing in all where try phraseText(for: existing) == prepared.phrase.text {
             throw JoinProblem.alreadyJoined(name: existing.name)
@@ -352,7 +358,7 @@ final class GroupBook {
     func callSign() throws -> CallSign? { try loadStore().callSign }
 
     func setCallSign(_ value: CallSign?) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.callSign = value
         try saveStore(file)
     }
@@ -362,7 +368,7 @@ final class GroupBook {
     func relayStore() throws -> RelayStore { try loadStore().relay }
 
     func saveRelay(_ relay: RelayStore) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         file.relay = relay
         try saveStore(file)
     }
@@ -410,20 +416,47 @@ final class GroupBook {
         }
     }
 
+    /// The store as last read or written, while the file on disk is still that one. Each read otherwise
+    /// decrypts and decodes the whole file, message history included, and launch alone reads it many times.
+    /// It holds nothing the app does not already hold in memory, and is dropped as soon as a wipe starts.
+    private var cached: (stamp: Vault.FileStamp, wipes: Int, file: StoreFile)?
+
+    /// For reading only. Anything that changes the store and saves it uses `loadForChange()`.
     private func loadStore() throws -> StoreFile {
-        guard let data = try vault.readStore() else { return StoreFile() }
-        LaunchTiming.mark("store.decode")
-        return try Self.decoder.decode(StoreFile.self, from: data)
+        try load(fresh: false)
     }
 
+    /// Always reads the file itself before a change, as before the cache: if the store cannot be read (the
+    /// iPhone is locked and the file is protected), the change fails instead of being made to a copy that cannot be saved.
+    private func loadForChange() throws -> StoreFile {
+        try load(fresh: true)
+    }
+
+    private func load(fresh: Bool) throws -> StoreFile {
+        // Stamped before reading: a write in between leaves an old stamp behind, so the next load reads again.
+        let stamp = vault.stamp()
+        if !fresh, let cached, let stamp, cached.stamp == stamp, cached.wipes == vault.wipesStarted { return cached.file }
+        cached = nil
+        guard let data = try vault.readStore() else { return StoreFile() }
+        LaunchTiming.mark("store.decode")
+        let file = try Self.decoder.decode(StoreFile.self, from: data)
+        if let stamp { cached = (stamp, vault.wipesStarted, file) }
+        return file
+    }
+
+    /// The next load reads the file back once, so what is cached is exactly what was saved (dates keep whole seconds).
     private func saveStore(_ file: StoreFile) throws {
+        cached = nil
         try vault.writeStore(try Self.encoder.encode(file))
     }
+
+    /// Forgets the decrypted copy (the panic wipe calls this first).
+    func dropCache() { cached = nil }
 
     #if DEBUG
     /// `-seed-history N` (demo vault only): N chat messages in the first group, to measure launch with a long history.
     func seedHistory(_ count: Int, now: Date = Date()) throws {
-        var file = try loadStore()
+        var file = try loadForChange()
         guard let group = file.groups.first, file.messages.count < count else { return }
         for i in file.messages.count..<count {
             let at = now.addingTimeInterval(TimeInterval(i - count) * 60)

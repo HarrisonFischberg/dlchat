@@ -99,6 +99,22 @@ final class GroupBookTests: XCTestCase {
         XCTAssertNil(try book.phraseText(for: group))
     }
 
+    /// Reads come from a decrypted copy kept in memory, but only while the file on disk is the one it came from.
+    func testCachedReadsFollowOtherWritersAndWipes() throws {
+        let (vault, book) = makePhone()
+        let other = GroupBook(vault: vault)
+        _ = try book.add(name: "One", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        XCTAssertEqual(try book.groups().map(\.name), ["One"])
+        XCTAssertEqual(try book.groups().map(\.name), ["One"], "the second read is served from memory")
+        _ = try other.add(name: "Two", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        XCTAssertEqual(try book.groups().map(\.name), ["One", "Two"], "a write by anyone replaces the file, so the copy is not used")
+        try book.setRetention(.week)
+        XCTAssertEqual(try other.retention(), .week)
+        try vault.wipe()
+        XCTAssertEqual(try book.groups(), [], "nothing decrypted outlives a wipe")
+        XCTAssertEqual(try other.groups(), [])
+    }
+
     // MARK: Group list (T023)
 
     private func addThree(_ book: GroupBook) throws -> [ChatGroup] {

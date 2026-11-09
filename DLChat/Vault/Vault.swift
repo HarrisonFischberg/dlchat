@@ -47,6 +47,25 @@ final class Vault {
 
     // MARK: Sealed store
 
+    /// What a sealed file is on disk right now: nil when there is none. Every write replaces the file
+    /// atomically (a new file number), so any write, by this Vault or another, changes the stamp.
+    struct FileStamp: Equatable {
+        let number: Int
+        let modified: Date?
+        let size: Int
+    }
+
+    func stamp(named name: String? = nil) -> FileStamp? {
+        let url = storeURL(named: name ?? fileName)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let number = attributes[.systemFileNumber] as? Int else { return nil }
+        return FileStamp(number: number, modified: attributes[.modificationDate] as? Date,
+                         size: (attributes[.size] as? Int) ?? -1)
+    }
+
+    /// Counts wipes started. Anything decrypted from the store and kept in memory is dropped when this changes.
+    private(set) var wipesStarted = 0
+
     /// Returns nil when no store has been written yet.
     func readStore(named name: String? = nil) throws -> Data? {
         let url = storeURL(named: name ?? fileName)
@@ -108,6 +127,7 @@ final class Vault {
     /// Deletes every Keychain item (the store key first), then the store directory.
     /// Both steps are attempted even if the first fails; the first error is rethrown.
     func wipe() throws {
+        wipesStarted += 1
         var firstError: Error?
         do { try keychain.delete(account: Self.storeKeyAccount) } catch { firstError = error }
         do { try keychain.deleteAll() } catch { firstError = firstError ?? error }
