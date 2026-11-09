@@ -13,7 +13,13 @@ import Observation
 @MainActor
 @Observable
 final class MeshtasticModel {
-    enum Status: Equatable { case off, bluetoothOff, unauthorized, searching, connecting, ready, disconnected }
+    enum Status: Equatable {
+        case off, bluetoothOff, unauthorized, searching, connecting, ready, disconnected
+        /// Another app on this iPhone (usually the Meshtastic app) holds the radio; DLChat waits for it.
+        case busy
+        /// DLChat let go of the radio so another app can use it: on request, or while DLChat is in the background.
+        case released
+    }
 
     private(set) var isOn: Bool
     private(set) var status: Status = .off
@@ -49,13 +55,21 @@ final class MeshtasticModel {
     @ObservationIgnored private var locationTried = false
     @ObservationIgnored private let country: () -> String?
 
-    static let onKey = "mesh.on", radioKey = "mesh.radio"
+    /// The person tapped "Let go of radio": stays let go until they tap "Use radio here" or pick a radio.
+    private(set) var letGoByHand = false
+    /// Let go of the radio while DLChat is in the background, so the Meshtastic app can use it.
+    private(set) var letsGoInBackground: Bool
+    /// Let go because DLChat went to the background; taken back when it returns.
+    @ObservationIgnored private var letGoForBackground = false
+
+    static let onKey = "mesh.on", radioKey = "mesh.radio", backgroundKey = "mesh.letGoInBackground"
 
     init(defaults: UserDefaults = .standard, country: @escaping () -> String? = { Locale.current.region?.identifier },
          makeLink: (() -> RadioLink)? = nil) {
         self.defaults = defaults
         self.country = country
         self.makeLink = makeLink ?? { MeshtasticLink() }
+        letsGoInBackground = defaults.object(forKey: Self.backgroundKey) as? Bool ?? true
         // On by default (owner decision 2026-11-08): once a radio is chosen, DLChat keeps reconnecting to it.
         let chosen = defaults.object(forKey: Self.onKey) != nil
         isOn = chosen ? defaults.bool(forKey: Self.onKey) : Self.onByDefault
@@ -89,13 +103,64 @@ final class MeshtasticModel {
         if on { start() } else { stop() }
     }
 
+    func setLetsGoInBackground(_ on: Bool) {
+        letsGoInBackground = on
+        defaults.set(on, forKey: Self.backgroundKey)
+    }
+
+    // MARK: Sharing the radio with other apps
+
+    /// A radio serves one app at a time. Lets go cleanly (the radio is told first) so the Meshtastic
+    /// app, or anything else, can connect, and stays let go until `useHere()`.
+    func letGo() {
+        guard isOn, savedRadio != nil else { return }
+        letGoByHand = true
+        release()
+    }
+
+    /// Takes the radio back after `letGo()`, or while it is busy. `evenIfBusy` connects although another
+    /// app on this iPhone holds it; both then share it, and each may miss some messages.
+    func useHere(evenIfBusy: Bool = false) {
+        guard isOn, let saved = savedRadio else { return }
+        letGoByHand = false
+        letGoForBackground = false
+        status = .connecting
+        link?.connect(saved, evenIfBusy: evenIfBusy)
+    }
+
+    /// RootView reports when DLChat enters or leaves the background.
+    func setForeground(_ active: Bool) {
+        if active {
+            guard letGoForBackground else { return }
+            letGoForBackground = false
+            if !letGoByHand { useHere() }
+        } else {
+            guard letsGoInBackground, isOn, savedRadio != nil, !letGoByHand, status != .released else { return }
+            letGoForBackground = true
+            release()
+        }
+    }
+
+    private func release() {
+        link?.disconnect()
+        status = .released
+        problem = nil
+        resetSettings()  // read fresh when taken back; another app may have changed them
+    }
+
     func choose(_ radio: RadioLinkRadio) {
+        letGoByHand = false
+        letGoForBackground = false
+        if status == .released { status = .connecting }
         defaults.set(radio.id.uuidString, forKey: Self.radioKey)
         radioName = radio.name
         link?.connect(radio.id)
     }
 
     func forget() {
+        letGoByHand = false
+        letGoForBackground = false
+        if status == .released { status = .searching }
         defaults.removeObject(forKey: Self.radioKey)
         link?.disconnect()
         radioName = nil
@@ -140,6 +205,8 @@ final class MeshtasticModel {
     }
 
     private func stop() {
+        letGoByHand = false
+        letGoForBackground = false
         link?.disconnect()
         link = nil
         status = .off
@@ -148,11 +215,14 @@ final class MeshtasticModel {
     }
 
     private func linkState(_ state: RadioLinkState) {
+        // Let go on purpose: late reports from the old link do not change that.
+        guard status != .released else { return }
         switch state {
         case .bluetoothOff: status = .bluetoothOff
         case .unauthorized: status = .unauthorized
         case .idle, .scanning: status = savedRadio == nil ? .searching : .connecting
         case .connecting: status = .connecting
+        case .busy: status = .busy
         case .disconnected: status = .disconnected
         case .ready:
             askForConfig()
@@ -221,11 +291,12 @@ final class MeshtasticModel {
             positionShares = shares
         case .channel(let raw, 0, let precision):
             primaryChannel = (raw, precision)
-        case .configComplete(let id) where id == configID:
+        case .configComplete(let id) where id == configID && status != .released:
             status = .ready
             applying = false
             turnOffLocationIfNeeded()
         case .rebooted:
+            guard status != .released else { break }
             status = .connecting
             if let saved = savedRadio { link?.connect(saved) }
         case .packet(_, Meshtastic.privateAppPort, let payload):

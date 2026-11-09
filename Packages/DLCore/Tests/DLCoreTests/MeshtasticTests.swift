@@ -7,6 +7,11 @@ final class MeshtasticTests: XCTestCase {
         XCTAssertEqual([UInt8](Meshtastic.wantConfig(id: 300)), [0x18, 0xAC, 0x02])
     }
 
+    /// ToRadio.disconnect is field 4, a bool: tag (4 << 3 | varint) = 0x20, then 1.
+    func testDisconnectBytes() {
+        XCTAssertEqual([UInt8](Meshtastic.disconnect), [0x20, 0x01])
+    }
+
     /// Worked out by hand from the field numbers: ToRadio.packet(1) { to(2) fixed32, decoded(4) {
     /// portnum(1)=256, payload(2) }, id(6) fixed32, hop_limit(9)=3 }.
     func testBroadcastPacketBytes() throws {

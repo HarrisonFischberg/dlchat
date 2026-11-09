@@ -218,6 +218,8 @@ struct RootView: View {
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
+            // Not on .inactive (Control Center, a call banner): only when DLChat really leaves or returns.
+            if phase == .background { mesh.setForeground(false) } else if phase == .active { mesh.setForeground(true) }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
         // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.
