@@ -231,6 +231,9 @@ final class DecryptedStaysOutOfChatTests: XCTestCase {
     /// Acknowledged posts exactly "Decrypted": no word of the message.
     func testAcknowledgedTextIsOnlyDecrypted() {
         XCTAssertEqual(DecodeModel.acknowledgedText, "Decrypted")
+    }
+}
+
 @MainActor
 final class ReceiveLeavesNothingTests: XCTestCase {
     /// Undo past the last word, then again with nothing left, leaves an empty, usable Receive.
