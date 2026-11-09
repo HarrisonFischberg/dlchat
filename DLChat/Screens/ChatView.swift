@@ -393,7 +393,7 @@ private struct ChatComposer: View {
                     .focused($focused)
                     .font(.dl(.body))
                     .foregroundStyle(Color.dlText)
-                    .textInputAutocapitalization(.sentences).autocorrectionDisabled()
+                    .proseKeyboard()
                     .padding(.vertical, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("chat-field")
