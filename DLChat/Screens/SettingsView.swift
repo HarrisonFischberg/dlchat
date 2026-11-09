@@ -105,11 +105,11 @@ struct SettingsView: View {
                     }
 
                     heading("Meshtastic radio")
-                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isOn }, set: { mesh.setOn($0) }))
+                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isActive }, set: { mesh.setOn($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-radio")
                     note("Uses a Meshtastic LoRa radio over Bluetooth to reach other radios kilometres away, with no signal or internet. Messages are sealed before they reach the radio. Listeners can tell which radio sent something and when, never the words. Short messages only.")
-                    if mesh.isOn {
+                    if mesh.isActive {
                         Text(MeshStatus.text(mesh)).font(.dl(.footnote))
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
                             .accessibilityIdentifier("settings-radio-status")
@@ -166,7 +166,7 @@ struct SettingsView: View {
                                 .accessibilityIdentifier("settings-radio-forget")
                         }
                     }
-                    if mesh.isOn {
+                    if mesh.isActive {
                         Toggle("Let go of the radio when I leave DLChat", isOn: Binding(get: { mesh.letsGoInBackground },
                                                                                        set: { mesh.setLetsGoInBackground($0) }))
                             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)

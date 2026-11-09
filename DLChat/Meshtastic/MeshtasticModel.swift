@@ -23,6 +23,11 @@ final class MeshtasticModel {
 
     private(set) var isOn: Bool
     private(set) var status: Status = .off
+    /// The Bluetooth side is running. False while the radio is on by default but still waiting for a first
+    /// group (or a tap in Settings), so Settings can show the switch as it really is.
+    private(set) var isRunning = false
+    /// What Settings and the radio screens show as "on": switched on and actually running.
+    var isActive: Bool { isOn && isRunning }
     private(set) var radios: [RadioLinkRadio] = []
     /// The paired radio's name, once it has said it.
     private(set) var radioName: String?
@@ -310,6 +315,7 @@ final class MeshtasticModel {
         guard link == nil else { return }
         let link = makeLink()
         self.link = link
+        isRunning = true
         link.onFound = { [weak self] radio in
             guard let self else { return }
             if let i = self.radios.firstIndex(where: { $0.id == radio.id }) { self.radios[i] = radio } else { self.radios.append(radio) }
@@ -328,6 +334,7 @@ final class MeshtasticModel {
         autoPicked = nil
         link?.disconnect()
         link = nil
+        isRunning = false
         status = .off
         radios = []
         problem = nil

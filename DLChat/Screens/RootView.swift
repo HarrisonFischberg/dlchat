@@ -20,6 +20,8 @@ struct RootView: View {
     @State private var playingTones = false
     @State private var encryptingWords = false
     @State private var creating = false
+    /// First run, after the PIN: "Create a group for friends or family?" (see `FirstRunView`).
+    @State private var welcoming = false
     @State private var invite: GroupInvite?
     @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
     @State private var picking = false
@@ -157,12 +159,12 @@ struct RootView: View {
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
+        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating || welcoming
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             reading = false; showingQR = false; playingTones = false; encryptingWords = false
-            safety = false; settings = false; radioNotice = false; picking = false; creating = false
+            safety = false; settings = false; radioNotice = false; picking = false; creating = false; welcoming = false
         }
         return open
     }
@@ -276,6 +278,7 @@ struct RootView: View {
                 picking = false
             }) { picking = false }
         }
+        .sheet(isPresented: $welcoming) { FirstRunView(model: groups) { welcoming = false } }
         .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
@@ -307,9 +310,15 @@ struct RootView: View {
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
         .onChange(of: groups.wipes) { _, _ in closeAll() }
+        // After a wipe the next open asks for a new PIN (see AppLock.lock()); once it is made, setup carries on
+        // with the group question, as on first run. The first-run case is already open from `.task` below.
+        .onChange(of: lock.mustCreatePIN) { was, now in
+            guard was, !now, !welcoming, invite == nil, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
+            welcoming = true
+        }
         .task {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe(); mesh.wipe() }
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.
@@ -333,8 +342,10 @@ struct RootView: View {
             case .notice: afterRadioNotice(showTones)
             case .chat: mode = 2
             case .safety: safety = true
-            // First run, or no group yet: start on New group, unless an invite link is already opening Join.
-            default: if groups.groups.isEmpty && invite == nil { creating = true }
+            // First run (or no group and the question never answered): the PIN screen first, then "Create a
+            // group for friends or family?", unless an invite link is already opening Join. Asked once: after
+            // Skip, later launches open on the app with no group.
+            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil { welcoming = true }
             }
         }
     }

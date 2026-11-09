@@ -29,11 +29,13 @@ struct GroupSetupView: View {
 
     /// An invite arrives already checked (`checked`), so the screen opens on its result. Checking after it
     /// appeared lost the result when SwiftUI rebuilt the sheet during the link hand-off.
-    init(model: GroupModel, invite: GroupInvite? = nil, checked: Result<PreparedGroup, JoinProblem>? = nil, done: @escaping () -> Void) {
+    /// `joinFirst` opens on Join (first run, "I have an invite").
+    init(model: GroupModel, invite: GroupInvite? = nil, checked: Result<PreparedGroup, JoinProblem>? = nil,
+         joinFirst: Bool = false, done: @escaping () -> Void) {
         self.model = model
         self.invite = invite
         self.done = done
-        _joining = State(initialValue: invite != nil)
+        _joining = State(initialValue: invite != nil || joinFirst)
         _typed = State(initialValue: invite?.phrase ?? "")
         _name = State(initialValue: invite?.name ?? "")
         switch checked {

@@ -146,11 +146,27 @@ final class MeshtasticModelTests: XCTestCase {
         var made = false
         let mesh = MeshtasticModel(defaults: defaults()) { made = true; return FakeRadio(node: 1) }
         XCTAssertTrue(mesh.isOn)
+        XCTAssertFalse(mesh.isActive, "Settings shows the switch off while nothing is running")
         XCTAssertEqual(mesh.status, .off)
         XCTAssertFalse(made, "no Bluetooth before there is a group")
         XCTAssertFalse(mesh.send(Data([1, 2, 3])))
         mesh.startIfWanted()
         XCTAssertTrue(made)
+        XCTAssertTrue(mesh.isActive)
+    }
+
+    /// First run skipped with no group: turning the radio on in Settings starts it, with no group needed
+    /// (public channel and direct messages), and turning it off shows off again.
+    func testSettingsSwitchStartsTheRadioWithNoGroup() {
+        var made = false
+        let mesh = MeshtasticModel(defaults: defaults()) { made = true; return FakeRadio(node: 1) }
+        XCTAssertFalse(mesh.isActive)
+        mesh.setOn(true)
+        XCTAssertTrue(made)
+        XCTAssertTrue(mesh.isActive)
+        mesh.setOn(false)
+        XCTAssertFalse(mesh.isActive)
+        XCTAssertFalse(mesh.isOn)
     }
 
     func testTurnedOffStaysOffAcrossLaunches() {

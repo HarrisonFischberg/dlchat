@@ -10,7 +10,7 @@ struct MeshSection: View {
 
     var body: some View {
         Section {
-            if !mesh.isOn {
+            if !mesh.isActive {
                 note("Turn on the Meshtastic radio in Settings to use its public channel and message other radios.")
             } else if mesh.channels.isEmpty {
                 note(mesh.status == .ready ? "Your radio has no channels set." : "Your radio's channels and the radios it hears appear here once it connects.")
