@@ -10,6 +10,9 @@ struct ChatView: View {
     let mesh: MeshtasticModel
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
+    /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
+    @State private var route = ChatRoute()
+    @State private var choosingRoute = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var group: ChatGroup? { groups.activeGroup }
@@ -37,10 +40,11 @@ struct ChatView: View {
                 status
                 if mesh.isOn { radioStatus }
                 conversation
-                ChatComposer(compose: compose, onSend: send)
+                ChatComposer(compose: compose, routeLabel: routeSummary, onRoute: { choosingRoute = true }, onSend: send)
             }
         }
         .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count, unkept: online.unkept.count), initial: true) { reload() }
+        .sheet(isPresented: $choosingRoute) { routeSheet }
     }
 
     // MARK: Ask once
@@ -208,13 +212,41 @@ struct ChatView: View {
         }
         guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == (group.rooms.contains(compose.room) ? compose.room : "") })
         else { return "This group's key is missing. Join it again with its phrase." }
-        let byRadio = mesh.send(wire)
+        let relays = online.isOn && route.relays && !relaysAllSkipped
+        let radio = route.radio && mesh.isOn
+        guard radio || relays else { return "Nothing is chosen to send it. Tap ^ and pick the radio or relays." }
+        let byRadio = radio && mesh.send(wire)
+        // Radio only and the radio could not take it: keep the text so nothing is lost.
+        if !relays && !byRadio { return mesh.problem ?? "The radio is not connected. Tap ^ to send by relays instead." }
         compose.text = ""
         compose.readOnce = false
         compose.duress = false  // the hidden duress mark applies to one message only
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil) }
+        let skipped = route.skipped
+        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil, useRelays: relays, skipping: skipped) }
         return nil
+    }
+
+    /// Reads `online.connected` so the view redraws when a relay connects or drops.
+    private var openRelays: [String] { _ = online.connected; return group.map { online.openRelays(for: $0.id) } ?? [] }
+    private var relaysAllSkipped: Bool { !openRelays.isEmpty && openRelays.allSatisfy(route.skipped.contains) }
+
+    /// What the next message uses, on the ^ button: "Radio + 3 relays", "Relays", "Radio only".
+    private var routeSummary: String {
+        let relayCount = online.isOn && route.relays && !relaysAllSkipped ? openRelays.filter { !route.skipped.contains($0) }.count : nil
+        let radio = route.radio && mesh.isOn
+        switch (radio, relayCount) {
+        case (true, let n?): return n == 0 ? "Radio + relays when connected" : "Radio + \(n == 1 ? "1 relay" : "\(n) relays")"
+        case (true, nil): return "Radio only"
+        case (false, let n?): return n == 0 ? "Relays when connected" : (n == 1 ? "1 relay" : "\(n) relays")
+        case (false, nil): return "Nothing chosen"
+        }
+    }
+
+    private var routeSheet: some View {
+        ChatRouteSheet(route: $route, relays: openRelays, onlineOn: online.isOn, tor: online.torOn,
+                       radioOn: mesh.isOn, radioReady: mesh.isReady, radioName: mesh.radioName,
+                       radiosHeard: mesh.nodes.count) { choosingRoute = false }
     }
 
     private func note(_ text: String) -> some View {
@@ -226,6 +258,8 @@ struct ChatView: View {
 /// The message box. Its own view, so typing redraws only this, not the conversation above it.
 private struct ChatComposer: View {
     let compose: ComposeModel
+    let routeLabel: String
+    let onRoute: () -> Void
     let onSend: () -> String?
     @FocusState private var focused: Bool
     @State private var problem: String?
@@ -238,6 +272,13 @@ private struct ChatComposer: View {
                     .accessibilityIdentifier("chat-problem")
             }
             HStack(alignment: .bottom, spacing: DLSpace.xs) {
+                Button(action: onRoute) {
+                    Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
+                        .frame(width: DLSize.control, height: DLSize.control)
+                }
+                .accessibilityLabel("Send by")
+                .accessibilityValue(routeLabel)
+                .accessibilityIdentifier("chat-route")
                 Button { compose.readOnce.toggle() } label: {
                     Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
                         .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
@@ -273,5 +314,103 @@ private struct ChatComposer: View {
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+    }
+}
+
+/// Which ways Chat sends: the radio, and each connected relay. Receiving is not affected.
+struct ChatRoute: Equatable {
+    var radio = true
+    var relays = true
+    /// Relay addresses turned off one by one.
+    var skipped: Set<String> = []
+}
+
+/// The ^ menu: what is connected, and which of it the next messages use.
+private struct ChatRouteSheet: View {
+    @Binding var route: ChatRoute
+    let relays: [String]
+    let onlineOn: Bool
+    let tor: Bool
+    let radioOn: Bool
+    let radioReady: Bool
+    let radioName: String?
+    let radiosHeard: Int
+    let done: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.dlNight.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DLSpace.md) {
+                    HStack {
+                        Text("Send by").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                            .frame(minWidth: DLSize.control, minHeight: DLSize.control)
+                    }
+                    Text(summary).font(.dl(.headline)).foregroundStyle(Color.dlGo)
+                        .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("route-summary")
+
+                    // Shown off while the radio itself is off, so the switch never claims a route that cannot carry.
+                    Toggle(isOn: Binding(get: { route.radio && radioOn }, set: { route.radio = $0 })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Radio").font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
+                            Text(radioLine).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!radioOn)
+                    .accessibilityIdentifier("route-radio")
+
+                    Toggle(isOn: Binding(get: { route.relays && onlineOn }, set: { route.relays = $0 })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Relays (internet)").font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
+                            Text(relayLine).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!onlineOn)
+                    .accessibilityIdentifier("route-relays")
+
+                    if onlineOn && route.relays && !relays.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(relays, id: \.self) { url in
+                                Toggle(isOn: Binding(get: { !route.skipped.contains(url) },
+                                                     set: { on in if on { route.skipped.remove(url) } else { route.skipped.insert(url) } })) {
+                                    Text(url.replacingOccurrences(of: "wss://", with: "")).font(.dl(.subheadline)).foregroundStyle(Color.dlText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .tint(Color.dlGo).padding(.horizontal, DLSpace.md).frame(minHeight: 48)
+                                if url != relays.last { Divider().overlay(Color.dlHairline) }
+                            }
+                        }
+                        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                    }
+                    Text("Your choice applies to the messages you send until you change it. Messages still arrive by every way that is on.")
+                        .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(DLSpace.md)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    /// "3 relays are connected and one radio"
+    private var summary: String {
+        let r = relays.count == 0 ? (onlineOn ? "No relays connected yet" : "Online chat is off")
+                                  : "\(relays.count) \(relays.count == 1 ? "relay is" : "relays are") connected"
+        let radio = radioReady ? "your radio is ready" : (radioOn ? "your radio is not connected" : "the radio is off")
+        let heard = radioReady && radiosHeard > 0 ? ", hearing \(radiosHeard) other \(radiosHeard == 1 ? "radio" : "radios")" : ""
+        return "\(r), and \(radio)\(heard)."
+    }
+
+    private var radioLine: String {
+        if !radioOn { return "Off. Turn it on in Settings > Meshtastic radio." }
+        let name = radioName ?? "Your radio"
+        return radioReady ? "\(name), with no internet. Short messages only." : "\(name) is not connected; DLChat keeps trying."
+    }
+
+    private var relayLine: String {
+        if !onlineOn { return "Off. Turn on online chat in Settings." }
+        return (tor ? "Through Tor. " : "Without Tor. ") + (relays.isEmpty ? "Messages wait until a relay connects." : "Turn off any you don't want to use.")
     }
 }

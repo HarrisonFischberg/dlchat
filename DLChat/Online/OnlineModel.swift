@@ -72,6 +72,9 @@ final class OnlineModel {
         HygieneAppDelegate.onPush = { [weak self] in await self?.fetchCloud() ?? false }
     }
 
+    /// The relays connected for a group right now, for Chat's ^ menu.
+    func openRelays(for groupID: UUID) -> [String] { pools[groupID]?.openRelays ?? [] }
+
     private func pool(for groupID: UUID) -> RelayPool {
         if let existing = pools[groupID] { return existing }
         let pool = RelayPool()
@@ -240,7 +243,8 @@ final class OnlineModel {
     /// `sentBy`: another carrier already took it (e.g. "radio"), so it is recorded that way rather
     /// than as waiting when no relay does.
     @discardableResult
-    func send(wire: Data, keySet: KeySet, sentBy: String? = nil) async -> Int {
+    /// `useRelays` false: the person chose the radio only (Chat's ^ menu), so nothing goes online.
+    func send(wire: Data, keySet: KeySet, sentBy: String? = nil, useRelays: Bool = true, skipping: Set<String> = []) async -> Int {
         guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
         let keep = groups.retention != .off
         if message.readOnce {
@@ -248,14 +252,14 @@ final class OnlineModel {
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
                                            timesHeard: 1, outgoing: true, via: "online"))
         } else if keep {
-            groups.recordSent(message, from: keySet, via: isOn ? "online" : (sentBy ?? "queued"), relays: nil)
+            groups.recordSent(message, from: keySet, via: isOn && useRelays ? "online" : (sentBy ?? "queued"), relays: nil)
         }
-        guard isOn, let event = try? Online.event(wire: wire, keys: keySet.keys) else {
+        guard isOn, useRelays, let event = try? Online.event(wire: wire, keys: keySet.keys) else {
             if !keep, !message.readOnce { showUnkept(message, keySet, via: sentBy, relays: nil) }
             return 0
         }
         seen.insert(event.id)
-        var accepted = await pool(for: keySet.groupID).publish(event)
+        var accepted = await pool(for: keySet.groupID).publish(event, skipping: skipping)
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
         if !message.readOnce {
             if keep {
