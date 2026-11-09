@@ -1,7 +1,8 @@
 import DLCore
 import SwiftUI
 
-/// Receive: result on top, a real entry field with suggestions, and the words typed so far.
+/// Receive: paste the encrypted words at the top and Decrypt; or Decrypt Word by Word, with suggestions and
+/// the words typed so far. A decrypted message fills the page until Acknowledged or Clear.
 struct ReceiveView: View {
     let decode: DecodeModel
     let groups: GroupModel
@@ -9,7 +10,6 @@ struct ReceiveView: View {
     /// Acknowledged: posts "Decrypted" in the given group and room's chat and opens Chat. Returns the problem to show, or nil once sent.
     var acknowledge: ((UUID, String) -> String?)?
     @FocusState private var focused: Bool
-    @State private var showingHistory = false
     @State private var ackProblem: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scanning = Launch().screen == .scan
@@ -23,84 +23,29 @@ struct ReceiveView: View {
     @State private var soundPlayer = TonePlayer()
     @Environment(\.scenePhase) private var scenePhase
 
+    /// A message is open: the page shows it, Acknowledged and Clear, and nothing else.
+    private var showingMessage: Bool {
+        if case .message = decode.outcome { return true }
+        return false
+    }
+
+    /// Words are being put in one at a time (Decrypt Word by Word), or pasted words did not open on their own.
+    private var enteringWords: Bool { decode.wordByWord || !decode.entered.isEmpty }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
-                result
-                if let sound = decode.pendingSound { soundFromChat(sound) }
-                // Short placeholder: a one-line field must not clip at the largest text sizes.
-                TextField("Type a word", text: Bindable(decode).typed)
-                    .focused($focused).submitLabel(.next)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .keyboardType(.asciiCapable)
-                    .onChange(of: decode.typed) { decode.ingestTyped() }
-                    .onSubmit { decode.submit(); focused = true }
-                    .dlField(focused: focused) { focused = true }
-                    .accessibilityIdentifier("word-field")
-                if !decode.suggestions.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: DLSpace.xs) {
-                            ForEach(decode.suggestions, id: \.self) { s in
-                                Button { Haptics.tap(); decode.add(s); focused = true } label: {
-                                    Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
-                                        .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                                        .background(Color.dlPanel, in: Capsule())
-                                }
-                            }
-                        }
-                    }
-                }
-                // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
-                if decode.entered.isEmpty {
-                    TextField("Paste encrypted words", text: $pasted, axis: .vertical)
-                        .focused($pasteFocused)
-                        .lineLimit(2...6)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .dlField(focused: pasteFocused, minHeight: 88) { pasteFocused = true }
-                        .accessibilityIdentifier("paste-field")
-                    Button("Decrypt") {
-                        pasteFocused = false
-                        decode.paste(pasted)
-                        pasted = ""
-                    }
-                    .buttonStyle(.dlPrimary)
-                    .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("paste-decrypt")
-                }
-                ButtonPair {
-                    Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
-                } second: {
-                    Button("Undo") { decode.undo() }.buttonStyle(.dlSecondary).disabled(decode.entered.isEmpty)
-                }
-                if decode.canRepair {
-                    Button("Try to repair") { focused = false; decode.repair() }.buttonStyle(.dlSecondary)
-                }
-                if !decode.entered.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DLSpace.xs)], spacing: DLSpace.xs) {
-                        ForEach(decode.entered.indices, id: \.self) { i in
-                            let word = decode.entered[i]
-                            WordChip(word: word, missing: word == Repair.missingMarker || WordList.index(of: word) == nil)
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    Button("Start over") { Haptics.tap(); decode.clear() }
-                        .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
-                }
-                // Typing heard words is the main job here; the other ways a message arrives sit below it.
-                if !focused {
-                    ButtonPair {
-                        Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
-                    } second: {
-                        Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
-                    }
-                    .padding(.top, DLSpace.sm)
-                    Button("Open a sound file") { openingSound = true }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("open-sound")
-                    if let soundNote {
-                        Text(soundNote).font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
-                    }
-                    Button("Received messages and rooms") { showingHistory = true }
-                        .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
+                if !decode.hasGroup {
+                    result
+                } else if showingMessage {
+                    result
+                    clearButton
+                } else if let sound = decode.pendingSound {
+                    soundFromChat(sound)
+                } else if enteringWords {
+                    wordByWord
+                } else {
+                    pasteFirst
                 }
             }
             .padding(DLSpace.md)
@@ -132,7 +77,99 @@ struct ReceiveView: View {
         .fullScreenCover(isPresented: $listening) {
             ToneListenView(onHeard: { decode.readHeard($0) }) { listening = false }
         }
-        .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
+    }
+
+    /// The usual page: paste the encrypted words at the top and Decrypt, like typing a message on Send.
+    @ViewBuilder private var pasteFirst: some View {
+        // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
+        TextField("Paste encrypted words", text: $pasted, axis: .vertical)
+            .focused($pasteFocused)
+            .lineLimit(4, reservesSpace: true)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .dlField(focused: pasteFocused, minHeight: 140) { pasteFocused = true }
+            .accessibilityIdentifier("paste-field")
+        Button("Decrypt") {
+            pasteFocused = false
+            decode.paste(pasted)
+            pasted = ""
+        }
+        .buttonStyle(.dlPrimary)
+        .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .accessibilityIdentifier("paste-decrypt")
+        // Words read out on a call or over a radio: put them in one at a time.
+        Button("Decrypt Word by Word") { pasteFocused = false; pasted = ""; decode.wordByWord = true; focused = true }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-word-by-word")
+        ButtonPair {
+            Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
+        } second: {
+            Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
+        }
+        .padding(.top, DLSpace.sm)
+        Button("Open a sound file") { openingSound = true }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("open-sound")
+        if let soundNote {
+            Text(soundNote).font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+        }
+    }
+
+    /// Decrypt Word by Word: how far along it is, a field for the next word, and the words so far.
+    @ViewBuilder private var wordByWord: some View {
+        result
+        // Short placeholder: a one-line field must not clip at the largest text sizes.
+        TextField("Next word", text: Bindable(decode).typed)
+            .focused($focused).submitLabel(.next)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .keyboardType(.asciiCapable)
+            .onChange(of: decode.typed) { decode.ingestTyped() }
+            .onSubmit { decode.submit(); focused = true }
+            .dlField(focused: focused) { focused = true }
+            .accessibilityIdentifier("word-field")
+        if !decode.suggestions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DLSpace.xs) {
+                    ForEach(decode.suggestions, id: \.self) { s in
+                        Button { Haptics.tap(); decode.add(s); focused = true } label: {
+                            Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                                .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
+                                .background(Color.dlPanel, in: Capsule())
+                        }
+                    }
+                }
+            }
+        }
+        ButtonPair {
+            Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
+        } second: {
+            Button("Undo") { decode.undo() }.buttonStyle(.dlSecondary).disabled(decode.entered.isEmpty)
+        }
+        if decode.canRepair {
+            Button("Try to repair") { focused = false; decode.repair() }.buttonStyle(.dlSecondary)
+        }
+        if !decode.entered.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DLSpace.xs)], spacing: DLSpace.xs) {
+                ForEach(decode.entered.indices, id: \.self) { i in
+                    let word = decode.entered[i]
+                    WordChip(word: word, missing: word == Repair.missingMarker || WordList.index(of: word) == nil)
+                }
+            }
+            .accessibilityElement(children: .contain)
+        }
+        clearButton
+    }
+
+    /// Clear: forgets the words and the message on screen and puts the page back to paste-first.
+    private var clearButton: some View {
+        Button("Clear") {
+            Haptics.tap()
+            focused = false
+            pasteFocused = false
+            soundPlayer.stop()
+            pasted = ""
+            soundNote = nil
+            ackProblem = nil
+            decode.clear()
+        }
+        .buttonStyle(.dlSecondary).accessibilityIdentifier("receive-clear")
     }
 
     /// An encrypted sound tapped in Chat: Decrypt Sound plays it, then the message shows above.
@@ -252,7 +289,7 @@ struct ReceiveView: View {
                 .accessibilityIdentifier("already-received")
         }
         if message.readOnce {
-            Label("Read once: the sender asked that this not be kept. It is not in History.", systemImage: "eye.slash")
+            Label("Read once: the sender asked that this not be kept. Nothing of it is saved on this phone.", systemImage: "eye.slash")
                 .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                 .accessibilityIdentifier("read-once-note")
         }

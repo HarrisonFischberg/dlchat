@@ -440,3 +440,10 @@
 - Receive's result card: "Copy text" and "Reply: got it" are gone (owner's choice). The only action is **Acknowledged**, which sends the single word "Decrypted" by the chat's usual routes (radio, relays) to the group and room the message was sealed for, then opens that chat. Chat draws it as "Decrypted" with an open-lock symbol. Not acknowledged, nothing is posted. Older builds show it as the plain word "Decrypted".
 - No new vendor or data flow: the note goes by the existing Chat routes and holds no word of the message.
 - Decrypt Sound (Receive): plays at 75% of the earlier level (Send's tones stay at full level for radios) and has a Mute / Unmute button under it, usable before or during playback; muted, it still plays through silently and the message still opens. The tone player already uses the `.playback` audio session, so it plays with the silent switch on (now checked by a test).
+
+## 2026-11-09 Send/Receive layout (owner request)
+
+- Encrypt Sound: Play, Send in <group> and Share as a sound file sit together at the bottom of one scroll.
+- Encrypt Words: two buttons, Share in <group> and Copy to clipboard; nothing is copied until asked.
+- Receive: Paste encrypted words + Decrypt at the top; Decrypt Word by Word opens the one-word field (no "Type a word" on the main page); a decrypted message fills the page with Acknowledged and Clear.
+- "Received messages and rooms" removed from Receive (rooms live in group details, retention in Settings, messages in Chat). Receive now keeps only a message's fingerprint (for "Already received"), never its words. Per-message delete/search went with History (UndoDeleteUITests removed with it).

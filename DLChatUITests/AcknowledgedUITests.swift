@@ -28,6 +28,9 @@ final class AcknowledgedUITests: XCTestCase {
         }
         app.buttons["Close"].tap()
         app.buttons["Receive"].tap()
+        let byWord = app.buttons["decrypt-word-by-word"]
+        XCTAssertTrue(byWord.waitForExistence(timeout: 10))
+        byWord.tap()
         let field = app.textFields["word-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()

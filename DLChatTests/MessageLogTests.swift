@@ -48,17 +48,19 @@ final class MessageLogTests: XCTestCase {
         XCTAssertEqual(kept[0].text, "need water at north gate")
     }
 
-    /// Opened in Receive: kept (History, repeats) but marked, so Chat leaves it out. If the same message
-    /// later comes by chat itself it is a chat message after all.
+    /// Opened in Receive: only its fingerprint is kept (repeats), with no words, and marked so Chat leaves it
+    /// out. If the same message later comes by chat itself it is a chat message after all, words included.
     func testOpenedInReceiveIsMarkedAndAChatCopyClearsIt() throws {
         let (book, group) = try makeBook()
         let message = try read("need water at north gate", book: book, group: group)
         XCTAssertEqual(try book.record(message, group: group, room: "", opened: true), .new)
         XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true])
-        _ = try book.record(message, group: group, room: "", opened: true)
+        XCTAssertEqual(try book.messages().map(\.text), [""], "no words kept from Receive")
+        XCTAssertEqual(try book.record(message, group: group, room: "", opened: true), .repeated(firstHeard: try book.messages()[0].recordedAt))
         XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true], "heard again in Receive: still kept out of Chat")
         _ = try book.record(message, group: group, room: "")
         XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [false])
+        XCTAssertEqual(try book.messages().map(\.text), ["need water at north gate"])
     }
 
     /// Stores written before this field existed read as ordinary chat messages.
