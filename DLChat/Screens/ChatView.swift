@@ -151,7 +151,8 @@ struct ChatView: View {
                 if m.replyTo != nil { quote(of: m, mine: mine, proxy: proxy) }
                 if let carried {
                     carriedLabel(carried, mine: mine)
-                } else if m.text == DecodeModel.acknowledgedText {
+                // Words travel lowercase, so the note comes back (sent or received) as "decrypted".
+                } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame {
                     // Receive > Acknowledged: only this note, never the decrypted words.
                     Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
                         .font(.dl(.body, .semibold)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
@@ -265,7 +266,7 @@ struct ChatView: View {
         switch carried?.kind {
         case .words?: return "Encrypted words, \(carried?.words.count ?? 0) words"
         case .sound?: return "Encrypted sound"
-        case nil: return text
+        case nil: return text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame ? DecodeModel.acknowledgedText : text
         }
     }
 
