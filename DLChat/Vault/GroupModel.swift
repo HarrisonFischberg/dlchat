@@ -128,6 +128,7 @@ final class GroupModel {
 
     func deleteMessage(_ message: StoredMessage) {
         try? book.deleteMessage(id: message.id)
+        chatVersion += 1  // Chat reloads, so a bubble deleted there disappears at once
     }
 
     func phrase(of group: ChatGroup) -> String? { (try? book.phraseText(for: group)) ?? nil }
