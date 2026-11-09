@@ -139,7 +139,7 @@ struct GroupSetupView: View {
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.done)
-                .proseKeyboard(.words)
+                .textInputAutocapitalization(.words).autocorrectionDisabled()
                 .dlField(focused: focused) { focused = true }
                 .accessibilityHint("Shown to friends when they open the picture")
             PictureInviteSteps(phrase: prepared.phrase, name: name)
@@ -213,7 +213,7 @@ struct GroupSetupView: View {
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.next)
-                .proseKeyboard(.words)
+                .textInputAutocapitalization(.words).autocorrectionDisabled()
                 .onSubmit { phraseFocused = true }
                 .dlField(focused: focused) { focused = true }
             TextField("The phrase", text: $typed, axis: .vertical)
