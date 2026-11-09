@@ -151,4 +151,50 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.buttons["hold-reveal"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["picture-password"].exists, "hidden until held")
     }
+
+    /// Join, after a picture invite is opened: one numbered box per password word (5 by default, 6 on
+    /// request), words in the wrong boxes do not open it, the right boxes do.
+    func testPictureInvitePasswordGoesInNumberedBoxes() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create", "-demo-picture-invite"]
+        app.launch()
+        let first = app.textFields["picture-password-slot-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 30))
+        for n in 1...5 { XCTAssertTrue(app.textFields["picture-password-slot-\(n)"].exists, "box \(n)") }
+        XCTAssertFalse(app.textFields["picture-password-slot-6"].exists, "five boxes unless six are asked for")
+        XCTAssertEqual(first.label, "Word 1 of 5")
+
+        app.segmentedControls["picture-password-length"].buttons["6 words"].tap()
+        XCTAssertTrue(app.textFields["picture-password-slot-6"].waitForExistence(timeout: 5))
+        app.segmentedControls["picture-password-length"].buttons["5 words"].tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.textFields["picture-password-slot-6"])
+        waitForExpectations(timeout: 5)
+
+        func fill(_ words: [String]) {
+            for (i, word) in words.enumerated() {
+                let box = app.textFields["picture-password-slot-\(i + 1)"]
+                box.tap()
+                if let old = box.value as? String, !old.isEmpty, old != "Word \(i + 1)" {
+                    box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+                }
+                box.typeText(word)
+            }
+        }
+        let unlock = app.buttons["Unlock the picture"]
+        // Words 1 and 2 swapped: the picture stays locked.
+        fill(["river", "maple", "stone", "owl", "badge"])
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "picture-password-boxes"; shot.lifetime = .keepAlways
+        add(shot)
+        for _ in 0..<3 where !unlock.isHittable { app.swipeUp() }
+        unlock.tap()
+        let wrong = app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS %@", "Those words do not open this picture")).firstMatch
+        XCTAssertTrue(wrong.waitForExistence(timeout: 20))
+
+        for _ in 0..<3 where !first.isHittable { app.swipeDown() }
+        fill(["maple", "river", "stone", "owl", "badge"])
+        for _ in 0..<3 where !unlock.isHittable { app.swipeUp() }
+        unlock.tap()
+        let accepted = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Phrase accepted")).firstMatch
+        XCTAssertTrue(accepted.waitForExistence(timeout: 30))
+    }
 }
