@@ -28,6 +28,11 @@ loop, Impeccable. Verify each before claiming use: `docs/tool-environment.md`.
 | lint | None; compile with warnings as errors in DLCore |
 | build | `xcodebuild -project DLChat.xcodeproj -scheme DLChat -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build` |
 | e2e | `xcodebuild test -project DLChat.xcodeproj -scheme DLChat -destination 'platform=iOS Simulator,name=iPhone 18 Pro'` |
+| app tests (unit + UI) | `sh scripts/test-app.sh` (own throwaway simulator; add `-only-testing:DLChatTests` for unit only) |
+
+Never run app tests on a simulator another run may be using (for example the shared
+"iPhone 18 Pro" from two worktrees at once): a UI test starting there kills the other run's
+test app with no crash log. `scripts/test-app.sh` gives each run its own simulator.
 
 ## Artifacts
 
