@@ -3,7 +3,9 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// App PIN and duress PIN. Both are stored as a salted PBKDF2 hash in the Keychain, next to the
+/// App PIN and duress PIN. The PIN is required: a phone with no PIN (first launch, or an install from
+/// before the PIN was required) is asked to create one before anything else shows, and the app locks
+/// every time it goes to the background. Both are stored as a salted PBKDF2 hash in the Keychain, next to the
 /// secrets they guard, so a wipe removes them too. Wrong guesses are counted in the Keychain and
 /// delay the next try, so a kill and relaunch does not reset the delay.
 ///
@@ -42,6 +44,12 @@ final class AppLock {
 
     private(set) var isLocked: Bool
     private(set) var hasPIN: Bool
+    /// No PIN yet: the create-a-PIN screen covers the app until one is saved. After a wipe this waits until
+    /// the app is next left or relaunched, so a duress unlock looks the same as a normal one in the moment.
+    private(set) var mustCreatePIN: Bool
+
+    /// Whether the lock window (enter or create a PIN) covers the app.
+    var coversApp: Bool { isLocked || mustCreatePIN }
 
     @ObservationIgnored private let vault: Vault
     @ObservationIgnored private let rounds: UInt32
@@ -89,6 +97,7 @@ final class AppLock {
         let pin = Self.present(Self.pinAccount, read)
         hasPIN = pin ?? true
         isLocked = pin ?? true
+        mustCreatePIN = pin == false
         unreadable = pin == nil
         if pin == true, Self.present(Self.duressAccount, read) == false { fillDuressSlot() }
     }
@@ -116,7 +125,7 @@ final class AppLock {
         guard unreadable, let pin = Self.present(Self.pinAccount, readSecret) else { return }
         unreadable = false
         hasPIN = pin
-        if !pin { isLocked = false }
+        if !pin { isLocked = false; mustCreatePIN = true }
     }
 
     // MARK: Delay
@@ -129,14 +138,17 @@ final class AppLock {
 
     // MARK: Unlock
 
-    /// Locks again when the app goes to the background. Does nothing without a PIN.
+    /// Locks again when the app goes to the background. Without a PIN (only possible right after a wipe)
+    /// it asks for a new one instead.
     func lock() {
-        if hasPIN { isLocked = true }
+        if hasPIN { isLocked = true } else if !unreadable { mustCreatePIN = true }
     }
 
     func enter(_ pin: String) -> Entry {
         refreshIfUnreadable()
         if unreadable { return .waiting(seconds: 5) }
+        // The Keychain became readable and holds no PIN: nothing to check; the screen moves on to creating one.
+        guard hasPIN else { return .unlocked }
         var failures = loadFailures()
         // Both hashes are always computed, so timing does not tell the duress PIN from the real one. The
         // duress PIN is checked before the wait: it is the one PIN someone under pressure must be able to use.
@@ -194,6 +206,7 @@ final class AppLock {
         if matches(pin, account: Self.duressAccount) { return .sameAsPIN }
         guard store(pin, account: Self.pinAccount) else { return .tooShort }
         hasPIN = true
+        mustCreatePIN = false
         if Self.present(Self.duressAccount, readSecret) == false { fillDuressSlot() }
         return nil
     }
@@ -206,16 +219,18 @@ final class AppLock {
         return nil
     }
 
-    /// Removes the PIN and the duress PIN. The person is already past the lock screen.
+    /// Removes the PIN and the duress PIN, only after a panic wipe. A new PIN is asked for the next time
+    /// the app is left or launched.
     func removePINs() {
         for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount] + Self.legacyAccounts.map(\.0) {
             try? vault.removeSecret(account: account)
         }
         hasPIN = false
         isLocked = false
+        mustCreatePIN = false
     }
 
-    private static func check(_ pin: String) -> SetupProblem? {
+    static func check(_ pin: String) -> SetupProblem? {
         if !pin.allSatisfy({ $0.isASCII && $0.isNumber }) { return .notDigits }
         if pin.count < minimumLength { return .tooShort }
         return nil
