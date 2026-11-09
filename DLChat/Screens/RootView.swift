@@ -468,8 +468,7 @@ private struct SendView: View {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
-                // Words are sent lowercase, so no capitals; autocorrect helps (real words cost fewer words).
-                .proseKeyboard(.never)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
                 // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
                 .lineLimit(5, reservesSpace: true)
                 .dlField(focused: focused, minHeight: 140) { focused = true }

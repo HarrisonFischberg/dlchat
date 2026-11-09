@@ -116,7 +116,7 @@ struct DirectChatView: View {
             HStack(alignment: .bottom, spacing: DLSpace.sm) {
                 TextField("Message", text: $text, axis: .vertical)
                     .focused($focused).lineLimit(1...5)
-                    .proseKeyboard()
+                    .chatKeyboard()
                     .dlField(focused: focused) { focused = true }
                     .accessibilityIdentifier("direct-field")
                 Button { send() } label: {
