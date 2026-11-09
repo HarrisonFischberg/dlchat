@@ -138,6 +138,42 @@ final class ChatUITests: XCTestCase {
         shot(app, "settings-radio")
     }
 
+    /// Swipe a bubble to the right to reply: a "Replying to" bar shows above the box, the sent reply
+    /// quotes the original, and the bar can be cancelled.
+    func testSwipeToReplyQuotesTheOriginal() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("bring water")
+        app.buttons["chat-send"].tap()
+        let original = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: bring water.'")).firstMatch
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+
+        // Swipe, then cancel: nothing changes.
+        original.swipeRight()
+        let replying = app.descendants(matching: .any)["chat-replying"]
+        XCTAssertTrue(replying.waitForExistence(timeout: 5))
+        app.buttons["chat-reply-cancel"].tap()
+        XCTAssertFalse(replying.waitForExistence(timeout: 2))
+
+        // Swipe again and answer.
+        original.swipeRight()
+        XCTAssertTrue(replying.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Replying to your message"].exists)
+        shot(app, "chat-replying")
+        field.tap()
+        field.typeText("how much")
+        app.buttons["chat-send"].tap()
+        let reply = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'You: how much.' AND label CONTAINS 'Reply to you: bring water'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10))
+        XCTAssertFalse(replying.exists, "the reply bar closes once the reply is on its way")
+        shot(app, "chat-reply-sent")
+    }
+
     /// Chat stays at the newest message: after sending, even when scrolled up to read history; when the
     /// keyboard closes; and when the tab is opened again.
     func testChatStaysAtTheNewestMessage() throws {

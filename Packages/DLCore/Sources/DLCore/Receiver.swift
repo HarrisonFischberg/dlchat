@@ -13,6 +13,8 @@ public struct ReadMessage: Equatable {
     public let repair: Repaired?
     /// The sender's call sign, when their Chat message carried one (see `CallSign`).
     public var callSign: CallSign? = nil
+    /// The earlier Chat message this one answers, when the sender swiped to reply (see `ReplyTo`).
+    public var replyTo: ReplyTo? = nil
 
     /// Bit 0 of the flags: the sender marked the message as sent under pressure (blueprint section 7).
     public var duress: Bool { flags & 1 != 0 }
@@ -98,7 +100,7 @@ public enum Receiver {
         var end = 0
         guard var text = try? TextCodec.decode(opened.body, end: &end) else { return nil }
         // Encrypted words or sound posted in Chat: shown as their marker and words (see `ChatCarry`).
-        // Trailers after END, in order: punctuation (plain text only), then the call sign.
+        // Trailers after END, in order: punctuation (plain text only), a reply reference, the call sign.
         // Older senders send none; each is found by its own marker, so a missing one is skipped.
         var after = end
         if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) {
@@ -113,8 +115,10 @@ public enum Receiver {
                 after = end + Punctuation.trailerBits(count: marks.count)
             }
         }
+        let replyTo = ReplyTo.read(opened.body, from: after)
+        if replyTo != nil { after += ReplyTo.bitCount }
         return ReadMessage(
             text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
-            keysIndex: opened.keysIndex, repair: repair, callSign: CallSign.read(opened.body, from: after))
+            keysIndex: opened.keysIndex, repair: repair, callSign: CallSign.read(opened.body, from: after), replyTo: replyTo)
     }
 }
