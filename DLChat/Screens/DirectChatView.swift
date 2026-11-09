@@ -10,6 +10,9 @@ struct DirectChatView: View {
     @State private var problem: String?
     @State private var details = false
     @FocusState private var focused: Bool
+    /// A new box after each send, and the sent text kept out of it: voice typing writes it back.
+    @State private var field = 0
+    @State private var echo = SentEcho()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,35 +111,58 @@ struct DirectChatView: View {
         }
     }
 
+    /// The same box as group Chat: one line, grows to five as you type, then scrolls inside.
     private var composer: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
             if let problem {
-                Text(problem).font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
+                Label(problem, systemImage: "exclamationmark.triangle").font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .bottom, spacing: DLSpace.sm) {
+            HStack(alignment: .bottom, spacing: DLSpace.xs) {
                 TextField("Message", text: $text, axis: .vertical)
-                    .focused($focused).lineLimit(1...5)
+                    .focused($focused)
                     .chatKeyboard()
-                    .dlField(focused: focused) { focused = true }
+                    .chatBox()
+                    .padding(.leading, 12)
                     .accessibilityIdentifier("direct-field")
+                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+                    .task(id: field) {
+                        guard field > 0 else { return }
+                        try? await Task.sleep(for: .milliseconds(100))
+                        focused = true
+                    }
+                    .id(field)
+                    .onChange(of: text) {
+                        problem = nil
+                        if echo.isEcho(text) { text = "" }
+                    }
                 Button { send() } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 34)).foregroundStyle(Color.dlGo)
+                    Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
+                        .background(Color.dlGo, in: Circle())
                 }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(isEmpty)
+                .opacity(isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Send")
                 .accessibilityIdentifier("direct-send")
             }
+            .padding(4)
+            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }
+
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func send() {
         Haptics.tap()
         do {
             try direct.send(text, to: contactID)
+            echo.sent(text)
             text = ""
             problem = nil
+            field += 1
         } catch DirectError.tooLarge {
             problem = "That message is too long. Split it in two."
         } catch {
