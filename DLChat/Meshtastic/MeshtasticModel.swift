@@ -33,6 +33,21 @@ final class MeshtasticModel {
     private(set) var nodes: [UInt32: MeshNode] = [:]
     static let maxNodes = 1000
 
+    // MARK: Meshtastic chats (plain Meshtastic text, not sealed with a DLChat phrase)
+
+    /// The radio's channels in use (primary first), for the Meshtastic section under the group pill.
+    private(set) var channels: [Meshtastic.ChannelInfo] = []
+    /// The modem preset's name ("LongFast"), which Meshtastic apps use as a default primary channel's name.
+    private(set) var presetName: String?
+    /// Text messages by conversation. Memory only: gone when the app closes, on forget and on wipe.
+    private(set) var texts: [MeshConversation: [MeshText]] = [:]
+    private(set) var unread: [MeshConversation: Int] = [:]
+    /// The Meshtastic conversation Chat shows instead of the active group's chat; nil for the group.
+    var open: MeshConversation?
+    /// Chat is on screen showing `open`, so messages there count as read.
+    var viewing = false
+    static let maxTexts = 500
+
     /// Every private-app payload the radio hears; RootView hands it to `OnlineModel.store(wire:)`.
     @ObservationIgnored var onWire: ((Data) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -41,6 +56,8 @@ final class MeshtasticModel {
     @ObservationIgnored private var myNode: UInt32?
     @ObservationIgnored private var configID: UInt32 = 0
     @ObservationIgnored private var seen: Set<Data> = []
+    /// (from, packet id) of text messages already shown: the mesh repeats packets.
+    @ObservationIgnored private var seenTexts: Set<UInt64> = []
     @ObservationIgnored private var loraRaw: Data?
     @ObservationIgnored private var positionRaw: Data?
     @ObservationIgnored private var positionShares = false
@@ -103,6 +120,7 @@ final class MeshtasticModel {
         myNode = nil
         resetSettings()
         nodes = [:]
+        clearTexts()
         radios = []
         link?.scan()
     }
@@ -173,6 +191,8 @@ final class MeshtasticModel {
         positionRaw = nil
         positionShares = false
         primaryChannel = nil
+        channels = []
+        presetName = nil
         locationTried = false
         locationNote = nil
         applying = false
@@ -216,11 +236,13 @@ final class MeshtasticModel {
         case .loraConfig(let raw, let region):
             loraRaw = raw
             regionUnset = region == 0
+            presetName = Meshtastic.presetName(currentLoRa: raw)
         case .positionConfig(let raw, let shares):
             positionRaw = raw
             positionShares = shares
-        case .channel(let raw, 0, let precision):
-            primaryChannel = (raw, precision)
+        case .channel(let raw, let index, let precision):
+            if index == 0 { primaryChannel = (raw, precision) }
+            noteChannel(raw, index: UInt32(truncatingIfNeeded: index))
         case .configComplete(let id) where id == configID:
             status = .ready
             applying = false
@@ -230,6 +252,10 @@ final class MeshtasticModel {
             if let saved = savedRadio { link?.connect(saved) }
         case .packet(_, Meshtastic.privateAppPort, let payload):
             receive(payload)
+        case .packet(_, Meshtastic.textPort, _):
+            if let packet = Meshtastic.packet(fromRadio: data) { receiveText(packet) }
+        case .packet(_, Meshtastic.routingPort, _):
+            if let packet = Meshtastic.packet(fromRadio: data) { receiveRouting(packet) }
         case .packet(let from, Meshtastic.positionPort, let payload) where from != myNode && from != 0:
             // A radio broadcast where it is: update or add it.
             let (lat, lon) = Meshtastic.coordinates(Meshtastic.Reader.fields(payload) ?? [])
@@ -241,7 +267,8 @@ final class MeshtasticModel {
             let user = Meshtastic.Reader.fields(payload) ?? []
             var node = nodes[from] ?? MeshNode(num: from, source: .radio)
             node = MeshNode(num: from, longName: user.string(2) ?? node.longName, shortName: user.string(3) ?? node.shortName,
-                            latitude: node.latitude, longitude: node.longitude, lastHeard: Date(), hops: node.hops, source: .radio)
+                            latitude: node.latitude, longitude: node.longitude, lastHeard: Date(), hops: node.hops,
+                            publicKey: user.lastBytes(8) ?? node.publicKey, source: .radio)
             remember(node)
         default:
             break
@@ -269,6 +296,135 @@ final class MeshtasticModel {
         myNode = nil
         resetSettings()
         nodes = [:]
+        clearTexts()
         seen = []
+    }
+}
+
+// MARK: Meshtastic chats
+
+extension MeshtasticModel {
+    /// The radios this phone can direct-message: heard by its own radio, ones with a conversation first, then most recently heard.
+    var directNodes: [MeshNode] {
+        nodes.values.filter { $0.source == .radio }.sorted { a, b in
+            let ca = texts[.direct(a.num)]?.last?.at, cb = texts[.direct(b.num)]?.last?.at
+            if (ca != nil) != (cb != nil) { return ca != nil }
+            if let ca, let cb, ca != cb { return ca > cb }
+            return (a.lastHeard ?? .distantPast) > (b.lastHeard ?? .distantPast)
+        }
+    }
+
+    func title(of conversation: MeshConversation) -> String {
+        switch conversation {
+        case .channel(let index):
+            return channels.first { $0.index == index }?.title(preset: presetName) ?? "Channel \(index)"
+        case .direct(let num):
+            return nodes[num]?.displayName ?? MeshNode(num: num, source: .radio).displayName
+        }
+    }
+
+    func channel(_ index: UInt32) -> Meshtastic.ChannelInfo? { channels.first { $0.index == index } }
+
+    var unreadDirect: Int { unread.filter { $0.key.isDirect }.values.reduce(0, +) }
+
+    /// Shows a conversation in Chat and marks it read.
+    func openConversation(_ conversation: MeshConversation?) {
+        open = conversation
+        if let conversation { unread[conversation] = nil }
+    }
+
+    func setViewing(_ on: Bool) {
+        viewing = on
+        if on, let open { unread[open] = nil }
+    }
+
+    /// Sends a plain Meshtastic text. Returns a problem to show, or nil once the radio has it.
+    func sendText(_ text: String, in conversation: MeshConversation) -> String? {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return nil }
+        guard isOn else { return "The radio is off. Turn it on in Settings > Meshtastic radio." }
+        guard status == .ready, let me = myNode else { return "The radio is not connected yet. Nothing was sent." }
+        guard !regionUnset else { return "Set the radio's region in Settings first. Nothing was sent." }
+        let bytes = body.utf8.count
+        guard bytes <= Meshtastic.maxTextBytes else {
+            return "Too long for Meshtastic: \(bytes) of \(Meshtastic.maxTextBytes) bytes. Shorten it to send."
+        }
+        let id = Self.packetID()
+        let packet: Data?
+        switch conversation {
+        case .channel(let index):
+            guard channel(index) != nil else { return "The radio no longer has this channel." }
+            packet = try? Meshtastic.textPacket(body, to: Meshtastic.broadcast, channel: index, id: id, hops: Meshtastic.hopLimit(currentLoRa: loraRaw))
+        case .direct(let num):
+            guard !licensed else { return "The radio is in licensed (ham) mode, where private messages are not allowed. Nothing was sent." }
+            guard num != me else { return "That is your own radio." }
+            packet = try? Meshtastic.textPacket(body, to: num, id: id, hops: Meshtastic.hopLimit(currentLoRa: loraRaw),
+                                                publicKey: nodes[num]?.publicKey)
+        }
+        guard let packet else { return "The radio could not take this message." }
+        link?.write(packet)
+        append(MeshText(packetID: id, from: me, text: body, at: Date(), outgoing: true, isPrivate: conversation.isDirect, hops: nil,
+                        state: .sending), to: conversation, unread: false)
+        return nil
+    }
+
+    func receiveText(_ p: Meshtastic.Packet) {
+        guard let me = myNode, p.from != me, p.from != 0 else { return }
+        let conversation: MeshConversation
+        if p.isBroadcast {
+            guard channel(p.channel) != nil else { return }
+            conversation = .channel(p.channel)
+        } else if p.to == me {
+            conversation = .direct(p.from)
+        } else {
+            return  // addressed to another radio
+        }
+        guard seenTexts.insert(UInt64(p.from) << 32 | UInt64(p.id)).inserted || p.id == 0 else { return }
+        let text = Meshtastic.cleanText(p.payload)
+        guard !text.isEmpty else { return }
+        if nodes[p.from] == nil { remember(MeshNode(num: p.from, lastHeard: Date(), source: .radio)) } else { nodes[p.from]?.lastHeard = Date() }
+        let message = MeshText(packetID: p.id, from: p.from, text: text, at: Date(), outgoing: false,
+                               isPrivate: p.pkiEncrypted, hops: p.hops, state: .received)
+        append(message, to: conversation, unread: !(viewing && open == conversation))
+    }
+
+    /// An acknowledgement or delivery error for something this phone sent.
+    func receiveRouting(_ p: Meshtastic.Packet) {
+        guard p.requestID != 0 else { return }
+        for (conversation, list) in texts {
+            guard let i = list.lastIndex(where: { $0.outgoing && $0.packetID == p.requestID }) else { continue }
+            let error = Meshtastic.routingError(p.payload)
+            let state: MeshText.State
+            if error != 0 {
+                state = .failed(Meshtastic.routingProblem(error))
+            } else if case .direct(let num) = conversation {
+                state = p.from == num ? .delivered : (list[i].state == .delivered ? .delivered : .relayed)
+            } else {
+                state = .relayed
+            }
+            texts[conversation]?[i].state = state
+            return
+        }
+    }
+
+    private func noteChannel(_ raw: Data, index: UInt32) {
+        channels.removeAll { $0.index == index }
+        if let info = Meshtastic.channelInfo(raw) { channels.append(info) }
+        channels.sort { $0.index < $1.index }
+    }
+
+    private func append(_ message: MeshText, to conversation: MeshConversation, unread isUnread: Bool) {
+        var list = texts[conversation] ?? []
+        list.append(message)
+        if list.count > Self.maxTexts { list.removeFirst(list.count - Self.maxTexts) }
+        texts[conversation] = list
+        if isUnread { unread[conversation, default: 0] += 1 }
+    }
+
+    private func clearTexts() {
+        texts = [:]
+        unread = [:]
+        open = nil
+        seenTexts = []
     }
 }
