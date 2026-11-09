@@ -55,10 +55,12 @@ final class GroupModel {
         do {
             groups = try book.groups()
             activeID = try book.activeGroupID()
+            callSign = try book.callSign()
             loadFailed = false
         } catch {
             groups = []
             activeID = nil
+            callSign = nil
             loadFailed = true
         }
     }
@@ -138,6 +140,14 @@ final class GroupModel {
     }
 
     private(set) var retention = Retention.standard
+
+    /// What friends see on this phone's Chat messages (Settings > Call sign). Sealed inside each message.
+    private(set) var callSign: CallSign?
+
+    func setCallSign(_ value: CallSign?) {
+        try? book.setCallSign(value)
+        callSign = value
+    }
 
     func loadRetention() { retention = (try? book.retention()) ?? .standard }
 

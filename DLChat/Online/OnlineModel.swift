@@ -333,7 +333,7 @@ final class OnlineModel {
         for group in groups.groups {
             for stored in groups.chatMessages(groupID: group.id) where stored.isOutgoing && stored.via == "queued" {
                 guard let keySet = keySets.first(where: { $0.groupID == group.id && $0.room == stored.room }),
-                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0),
+                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0, callSign: groups.callSign),
                       let event = try? Online.event(wire: NearbyWire.wire(frame: frame, ttl: 0), keys: keySet.keys) else { continue }
                 seen.insert(event.id)
                 let accepted = await pool(for: group.id).publish(event)
@@ -394,7 +394,8 @@ final class OnlineModel {
         if message.readOnce {
             groups.forget(message, from: keySet)
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
-                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1,
+                                           callSign: message.callSign))
             arrivals += 1
             Notifier.newMessage()
         } else if groups.record(message, from: keySet) == .new {

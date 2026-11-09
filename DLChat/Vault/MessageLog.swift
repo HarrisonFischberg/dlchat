@@ -50,6 +50,8 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var via: String? = nil
     /// How many relays accepted it, when it went online.
     var relays: Int? = nil
+    /// Received chat: the sender's call sign, when their message carried one.
+    var callSign: CallSign? = nil
 
     var isOutgoing: Bool { outgoing == true }
 

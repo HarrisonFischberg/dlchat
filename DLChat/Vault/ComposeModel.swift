@@ -160,7 +160,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return nil }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
-            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags)
+            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags, callSign: groups.callSign)
             problem = nil
             return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
         } catch {
