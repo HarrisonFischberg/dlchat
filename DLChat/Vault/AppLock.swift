@@ -26,21 +26,23 @@ final class AppLock {
 
     enum SetupProblem: Equatable {
         case notDigits
-        case tooShort
+        case wrongLength
         case sameAsPIN
         case needsPIN
 
         var message: String {
             switch self {
             case .notDigits: return "Use digits only."
-            case .tooShort: return "Use at least \(AppLock.minimumLength) digits."
+            case .wrongLength: return "Use 4, 6 or 8 digits."
             case .sameAsPIN: return "The duress PIN must differ from the PIN."
             case .needsPIN: return "Set a PIN first."
             }
         }
     }
 
-    nonisolated static let minimumLength = 6
+    /// The person picks the PIN length when creating it. 6 is the default; 4 is allowed but easier to guess.
+    nonisolated static let allowedLengths = [4, 6, 8]
+    nonisolated static let defaultLength = 6
 
     private(set) var isLocked: Bool
     private(set) var hasPIN: Bool
@@ -204,7 +206,7 @@ final class AppLock {
     func setPIN(_ pin: String) -> SetupProblem? {
         if let problem = Self.check(pin) { return problem }
         if matches(pin, account: Self.duressAccount) { return .sameAsPIN }
-        guard store(pin, account: Self.pinAccount) else { return .tooShort }
+        guard store(pin, account: Self.pinAccount) else { return .wrongLength }
         hasPIN = true
         mustCreatePIN = false
         if Self.present(Self.duressAccount, readSecret) == false { fillDuressSlot() }
@@ -215,7 +217,7 @@ final class AppLock {
         guard hasPIN else { return .needsPIN }
         if let problem = Self.check(pin) { return problem }
         if matches(pin, account: Self.pinAccount) { return .sameAsPIN }
-        guard store(pin, account: Self.duressAccount) else { return .tooShort }
+        guard store(pin, account: Self.duressAccount) else { return .wrongLength }
         return nil
     }
 
@@ -232,7 +234,7 @@ final class AppLock {
 
     static func check(_ pin: String) -> SetupProblem? {
         if !pin.allSatisfy({ $0.isASCII && $0.isNumber }) { return .notDigits }
-        if pin.count < minimumLength { return .tooShort }
+        if !allowedLengths.contains(pin.count) { return .wrongLength }
         return nil
     }
 

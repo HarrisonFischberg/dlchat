@@ -33,7 +33,7 @@ final class AppLockTests: XCTestCase {
         let lock = makeLock(vault)
         XCTAssertFalse(lock.isLocked)
         XCTAssertTrue(lock.mustCreatePIN, "a phone with no PIN must create one first")
-        XCTAssertEqual(lock.setPIN("12345"), .tooShort)
+        XCTAssertEqual(lock.setPIN("12345"), .wrongLength)
         XCTAssertEqual(lock.setPIN("12345a"), .notDigits)
         XCTAssertNil(lock.setPIN("246810"))
         XCTAssertTrue(lock.hasPIN)
@@ -134,6 +134,19 @@ final class AppLockTests: XCTestCase {
         XCTAssertFalse(relaunched.isLocked)
     }
 
+    func testPINCanBeFourSixOrEightDigits() {
+        let vault = makeVault()
+        let lock = makeLock(vault)
+        for bad in ["123", "12345", "1234567", "123456789"] { XCTAssertEqual(lock.setPIN(bad), .wrongLength, bad) }
+        for good in ["1357", "135790", "13579024"] {
+            XCTAssertNil(lock.setPIN(good), good)
+            let relaunched = makeLock(vault)
+            XCTAssertEqual(relaunched.enter(good), .unlocked, good)
+        }
+        XCTAssertEqual(lock.setDuressPIN("99999"), .wrongLength)
+        XCTAssertNil(lock.setDuressPIN("9999"))
+    }
+
     func testNewInstallCannotUseTheAppUntilAPINIsSet() {
         let vault = makeVault()
         let lock = makeLock(vault)
@@ -143,7 +156,7 @@ final class AppLockTests: XCTestCase {
         lock.lock()
         XCTAssertTrue(lock.mustCreatePIN)
         XCTAssertTrue(makeLock(vault).mustCreatePIN, "a relaunch still asks")
-        XCTAssertEqual(lock.setPIN("1234"), .tooShort)
+        XCTAssertEqual(lock.setPIN("12345"), .wrongLength)
         XCTAssertTrue(lock.coversApp)
         XCTAssertNil(lock.setPIN("246810"))
         XCTAssertFalse(lock.coversApp)

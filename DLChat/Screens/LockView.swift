@@ -11,6 +11,8 @@ struct LockView: View {
     @State private var note = ""
     /// Create mode: the first entry, waiting to be typed again.
     @State private var firstEntry: String?
+    /// Create mode: the PIN length the person picked.
+    @State private var length = AppLock.defaultLength
 
     private var creating: Bool { lock.mustCreatePIN && !lock.isLocked }
 
@@ -29,9 +31,19 @@ struct LockView: View {
                         .padding(.top, DLSpace.lg)
                         .accessibilityIdentifier("lock-title")
                     if creating && firstEntry == nil {
-                        Text("DLChat asks for this PIN every time you open it. Use \(AppLock.minimumLength) or more digits. A forgotten PIN cannot be recovered: the only way back in is to wipe everything.")
+                        Text("DLChat asks for this PIN every time you open it. A forgotten PIN cannot be recovered: the only way back in is to wipe everything.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
+                        Picker("PIN length", selection: $length) {
+                            ForEach(AppLock.allowedLengths, id: \.self) { Text("\($0) digits").tag($0) }
+                        }
+                        .pickerStyle(.segmented).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("lock-length")
+                        .onChange(of: length) { _, _ in digits = ""; note = "" }
+                        if length == 4 {
+                            Text("4 digits is quicker to type but easier to guess.")
+                                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
+                        }
                     }
                     Text(digits.isEmpty ? "No digits yet" : String(repeating: "• ", count: digits.count))
                         .font(.dl(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
@@ -58,7 +70,7 @@ struct LockView: View {
                     }
                     if creating {
                         Button(firstEntry == nil ? "Next" : "Save PIN", action: create).buttonStyle(.dlPrimary)
-                            .disabled(digits.count < AppLock.minimumLength).accessibilityIdentifier("lock-create")
+                            .disabled(digits.count != length).accessibilityIdentifier("lock-create")
                     } else {
                         Button("Unlock", action: submit).buttonStyle(.dlPrimary)
                             .disabled(digits.isEmpty).accessibilityIdentifier("lock-unlock")
@@ -72,7 +84,7 @@ struct LockView: View {
     }
 
     private func key(_ digit: String) -> some View {
-        Button { if digits.count < 32 { digits.append(digit) } } label: {
+        Button { if digits.count < (creating ? length : 32) { digits.append(digit) } } label: {
             Text(digit).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.dlPanel, in: RoundedRectangle.panel())
