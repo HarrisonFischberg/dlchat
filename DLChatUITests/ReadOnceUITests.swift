@@ -16,6 +16,7 @@ final class ReadOnceUITests: XCTestCase {
         let app = launch([])
         XCTAssertFalse(app.switches["read-once"].exists, "no Read once switch on Send")
         app.buttons["Chat"].tap()
+        app.openDemoGroupFromDrawer()
         let on = app.buttons["online-on"]
         if on.waitForExistence(timeout: 10) { on.tap() }
         let eye = app.buttons["chat-read-once"]

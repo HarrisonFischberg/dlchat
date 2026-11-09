@@ -5,6 +5,7 @@ struct SettingsView: View {
     let groups: GroupModel
     let online: OnlineModel
     let mesh: MeshtasticModel
+    let direct: DirectModel
     let wipe: () -> Bool
     let done: () -> Void
     @State private var notifyOn = Notifier.isOn()
@@ -16,6 +17,7 @@ struct SettingsView: View {
     @State private var experimenting = false
     @State private var newRelay = ""
     @State private var showingProtection = false
+    @State private var showingInternet = false
     @FocusState private var relayFocused: Bool
     /// Send Debug Logs: kept in memory only (no UserDefaults trace), like every other field here.
     @State private var problem = ""
@@ -41,6 +43,24 @@ struct SettingsView: View {
                     heading("Call sign")
                     CallSignEditor(groups: groups)
                     note("Up to 4 letters or numbers and a colour. Friends see it on your Chat messages so they know who wrote what. It's sealed inside each message, so relays and radios never see it. Anyone in a group can pick any call sign, so it isn't proof of who sent something. Wipe removes it.")
+
+                    heading("Internet Messaging")
+                    Button { Haptics.tap(); showingInternet = true } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("How messages reach you").font(.dl(.body)).foregroundStyle(Color.dlText)
+                                Text(direct.route == .privateRelays ? "Private relays" : direct.route == .publicRelays ? "Public relays" : "Private and public relays")
+                                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Color.dlSoft)
+                        }
+                        .frame(minHeight: DLSize.control).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings-internet-messaging")
+                    .sheet(isPresented: $showingInternet) { InternetMessagingSettingsView(direct: direct) { showingInternet = false } }
+                    note("One-to-one chats with anyone who has DLChat, no phone number. Post-quantum end-to-end encryption, only over Tor. Add contacts under Chat.")
 
                     heading("Online chat")
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))

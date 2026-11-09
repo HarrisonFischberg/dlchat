@@ -177,6 +177,12 @@ final class OnlineModel {
         }
     }
 
+    /// Internet Messages run only over Tor, even with no group or group online chat off: starts it if needed.
+    func requestTor() {
+        guard torOn, torPort == nil, !torFailed else { return }
+        startTor()
+    }
+
     /// Tor failed: clear the failure and connect again.
     func retryTor() {
         torFailed = false
