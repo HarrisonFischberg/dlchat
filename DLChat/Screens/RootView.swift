@@ -30,6 +30,9 @@ struct RootView: View {
 
     init(start: Screen?) {
         self.start = start
+        // Nothing from Send or Receive survives a crash or kill: drafts live in memory only (GroupModel
+        // also erases any an older build saved), and shared files left in the temporary folder go now.
+        Hygiene.removeLeftoverFiles()
         let model = GroupModel.make()
         _groups = State(initialValue: model)
         let decodeModel = DecodeModel(groups: model)

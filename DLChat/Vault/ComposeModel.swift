@@ -2,8 +2,9 @@ import DLCore
 import Foundation
 import Observation
 
-/// The message being written. The text is autosaved to the sealed store per group, so a kill or
-/// relaunch brings it back. The spoken words are made only when the person asks to read them.
+/// The message being written. The text is kept per group in memory only, so switching groups keeps
+/// it but a crash, kill or relaunch does not bring it back. The spoken words are made only when the
+/// person asks to read them.
 @MainActor
 @Observable
 final class ComposeModel {
@@ -57,7 +58,7 @@ final class ComposeModel {
         if saved.isEmpty, !carried.isEmpty { flush() }
     }
 
-    /// Writes the draft now. Used on backgrounding, where a delayed save might not run.
+    /// Keeps the draft (in memory) now. Used on backgrounding, where a delayed save might not run.
     func flush() {
         saveTask?.cancel()
         guard loaded else { return }

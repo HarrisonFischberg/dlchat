@@ -151,6 +151,81 @@ final class DecodeModelTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ReceiveLeavesNothingTests: XCTestCase {
+    /// Undo past the last word, then again with nothing left, leaves an empty, usable Receive.
+    func testUndoToZeroWordsAndBeyond() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-undo-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        defer { try? vault.wipe() }
+        _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        let groups = GroupModel(vault: vault)
+        let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+        decode.refreshKeys()
+        compose.syncGroup()
+        compose.text = "meet at the bridge"
+        XCTAssertTrue(compose.prepareWords())
+        for word in compose.words { decode.add(word) }
+        guard case .message = decode.outcome else { return XCTFail("not decoded") }
+        for _ in compose.words { decode.undo() }
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.outcome, .typing)
+        decode.undo()
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.gaps, 0)
+        decode.add(compose.words[0])
+        XCTAssertEqual(decode.entered, [compose.words[0]])
+    }
+
+    /// A relaunch builds new models on the same vault: Send and Receive start empty.
+    func testRelaunchShowsEmptySendAndReceive() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-relaunch-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        defer { try? vault.wipe() }
+        _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        do {
+            let groups = GroupModel(vault: vault)
+            let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+            decode.refreshKeys()
+            compose.syncGroup()
+            compose.text = "meet at the bridge"
+            XCTAssertTrue(compose.prepareWords())
+            decode.typed = "half"
+            decode.pendingSound = Data([1, 2, 3])
+            for word in compose.words.prefix(3) { decode.add(word) }
+            compose.text = "a second secret draft"
+            compose.flush()
+        }
+        let groups = GroupModel(vault: vault)
+        let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+        decode.refreshKeys()
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "")
+        XCTAssertTrue(compose.words.isEmpty)
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.typed, "")
+        XCTAssertNil(decode.pendingSound)
+        XCTAssertEqual(decode.outcome, .typing)
+    }
+
+    /// A sound file or picture invite left in the temporary folder by a crash is removed at launch.
+    func testLeftoverSharedFilesAreRemoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "dlchat-left-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let other = folder.appending(path: "keep.txt")
+        try Data("x".utf8).write(to: other)
+        for name in Hygiene.leftoverFiles { try Data("tones".utf8).write(to: folder.appending(path: name)) }
+
+        Hygiene.removeLeftoverFiles(in: folder)
+
+        for name in Hygiene.leftoverFiles {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: name).path), name)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path), "only DLChat's own files go")
+    }
+}
+
 final class GotItTextTests: XCTestCase {
     func testQuotesAtMostThreeWords() {
         XCTAssertEqual(DecodeModel.gotItText(for: "need water at north gate"), "Got it: need water at...")

@@ -218,6 +218,15 @@ final class GroupBook {
 
     // MARK: Drafts
 
+    /// Erases every draft in the store. The app keeps drafts in memory only (`GroupModel`); builds up
+    /// to 15 saved them here, so each launch clears what those left. Writes nothing when there are none.
+    func dropDrafts() throws {
+        var file = try loadStore()
+        guard !file.drafts.isEmpty else { return }
+        file.drafts = [:]
+        try saveStore(file)
+    }
+
     /// Unsent message text for a group (`nil` key: no group yet). Empty when none was saved.
     func draft(for groupID: UUID?) throws -> String {
         try loadStore().drafts[Self.draftKey(groupID)] ?? ""

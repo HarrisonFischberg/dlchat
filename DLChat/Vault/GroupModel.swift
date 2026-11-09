@@ -28,10 +28,15 @@ final class GroupModel {
 
     let vault: Vault
     private let book: GroupBook
+    /// Unsent Send text per group (`nil` key: no group yet). Memory only: a crash, kill or relaunch
+    /// leaves no draft behind (Harold's rule: nothing from Send or Receive survives the app closing).
+    @ObservationIgnored private var drafts: [UUID?: String] = [:]
 
     init(vault: Vault = Vault()) {
         self.vault = vault
         book = GroupBook(vault: vault)
+        // Builds up to 15 saved drafts in the store; erase any left there.
+        try? book.dropDrafts()
         reload()
     }
 
@@ -47,6 +52,7 @@ final class GroupModel {
             wipeFailed = true
         }
         retention = .standard
+        drafts = [:]
         reload()
         return !wipeFailed
     }
@@ -111,7 +117,7 @@ final class GroupModel {
     @discardableResult
     func remove(_ group: ChatGroup) -> Bool {
         defer { reload() }
-        do { try book.removeGroup(group); return true } catch { return false }
+        do { try book.removeGroup(group); drafts[group.id] = nil; return true } catch { return false }
     }
 
     func deleteMessage(_ message: StoredMessage) {
@@ -122,12 +128,11 @@ final class GroupModel {
 
     func safetyWords(of group: ChatGroup) -> [String] { ((try? book.keys(for: group)) ?? nil)?.safetyWords ?? [] }
 
-    func draft(for groupID: UUID?) -> String {
-        (try? book.draft(for: groupID)) ?? ""
-    }
+    func draft(for groupID: UUID?) -> String { drafts[groupID] ?? "" }
 
+    /// Keeps the draft in memory only; nothing is written to the store.
     func setDraft(_ text: String, for groupID: UUID?) throws {
-        try book.setDraft(text, for: groupID)
+        drafts[groupID] = text.isEmpty ? nil : text
     }
 
     // MARK: Rooms, received messages, retention
@@ -193,7 +198,7 @@ final class GroupModel {
 #if DEBUG
 extension GroupModel {
     /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
-    /// Only seeds when that vault is empty, so a relaunch shows what was saved. Add `-reset-demo` for a clean start.
+    /// Only seeds when that vault is empty. Add `-reset-demo` for a clean start.
     static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
         guard arguments.contains("-seed-demo") else {
             let vault = Vault()

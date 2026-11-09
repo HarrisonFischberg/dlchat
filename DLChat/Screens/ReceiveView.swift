@@ -78,8 +78,9 @@ struct ReceiveView: View {
                 }
                 if !decode.entered.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: DLSpace.xs)], spacing: DLSpace.xs) {
-                        ForEach(decode.entered.indices, id: \.self) { i in
-                            let word = decode.entered[i]
+                        // Each chip carries its own word. Looking it up by index (`entered[i]`) crashed when
+                        // Undo emptied the list: the grid could still ask for a chip whose index was gone.
+                        ForEach(Array(decode.entered.enumerated()), id: \.offset) { _, word in
                             WordChip(word: word, missing: word == Repair.missingMarker || WordList.index(of: word) == nil)
                         }
                     }

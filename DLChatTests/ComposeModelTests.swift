@@ -22,7 +22,8 @@ final class ComposeModelTests: XCTestCase {
         _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
     }
 
-    func testDraftSurvivesRelaunch() throws {
+    /// Harold's rule: if the app crashes or is killed, nothing typed in Send remains.
+    func testDraftDoesNotSurviveRelaunch() throws {
         let vault = makeVault()
         try addGroup(vault)
 
@@ -30,13 +31,49 @@ final class ComposeModelTests: XCTestCase {
         first.syncGroup()
         first.text = "need water at north gate"
         first.flush()
+        XCTAssertEqual(first.text, "need water at north gate")
 
         // A new model on the same vault is what a killed and relaunched app builds.
         let second = ComposeModel(groups: GroupModel(vault: vault))
         second.syncGroup()
-        XCTAssertEqual(second.text, "need water at north gate")
-        XCTAssertEqual(second.count, Composer.wordCount(text: "need water at north gate"))
-        XCTAssertGreaterThan(second.count, 0)
+        XCTAssertEqual(second.text, "")
+        XCTAssertEqual(second.count, 0)
+        let id = try XCTUnwrap(try GroupBook(vault: vault).groups().first?.id)
+        XCTAssertEqual(try GroupBook(vault: vault).draft(for: id), "", "no draft reaches the store")
+    }
+
+    /// Builds up to 15 saved drafts in the store; the first launch of this build erases them.
+    func testDraftSavedByAnOlderBuildIsErasedAtLaunch() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        let book = GroupBook(vault: vault)
+        let id = try XCTUnwrap(try book.groups().first?.id)
+        try book.setDraft("left by build 15", for: id)
+        try book.setDraft("typed before a group", for: nil)
+
+        let compose = ComposeModel(groups: GroupModel(vault: vault))
+        compose.syncGroup()
+
+        XCTAssertEqual(compose.text, "")
+        XCTAssertEqual(try book.draft(for: id), "")
+        XCTAssertEqual(try book.draft(for: nil), "")
+    }
+
+    func testDraftIsKeptWhenSwitchingGroups() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        try addGroup(vault)
+        let model = GroupModel(vault: vault)
+        let compose = ComposeModel(groups: model)
+        compose.syncGroup()
+        compose.text = "meet at the old barn"
+
+        model.setActive(try XCTUnwrap(model.groups.last))
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "")
+        model.setActive(try XCTUnwrap(model.groups.first))
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "meet at the old barn")
     }
 
     func testDraftIsPerGroupAndNotInTheStoreInPlaintext() throws {
@@ -63,9 +100,8 @@ final class ComposeModelTests: XCTestCase {
         groups.reload()
         model.syncGroup()
         XCTAssertEqual(model.text, "meet at the church")
-        let book = GroupBook(vault: vault)
-        XCTAssertEqual(try book.draft(for: groups.groups.first?.id), "meet at the church")
-        XCTAssertEqual(try book.draft(for: nil), "")
+        XCTAssertEqual(groups.draft(for: groups.groups.first?.id), "meet at the church")
+        XCTAssertEqual(groups.draft(for: nil), "")
     }
 
     func testRemovingTheActiveGroupDoesNotWriteItsDraftBack() throws {
