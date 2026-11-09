@@ -3,10 +3,15 @@ import SwiftUI
 import UIKit
 
 /// The group pill's screen: choose the active group, reorder, remove, and open a group's phrase and rooms.
-/// Create and join live here too, so the pill is the one place groups are managed.
+/// Create and join live here too, so the pill is the one place groups are managed. Below the groups, the
+/// Meshtastic section opens the radio's own channels and direct messages in Chat.
 struct GroupListView: View {
     let groups: GroupModel
+    let mesh: MeshtasticModel
+    /// Shows a Meshtastic conversation in Chat and closes this screen.
+    let openMesh: (MeshConversation) -> Void
     let done: () -> Void
+    @State private var showingNodes = false
     @State private var creating = false
     @State private var removing: ChatGroup?
     @State private var removeFailed = false
@@ -29,7 +34,8 @@ struct GroupListView: View {
                         ForEach(groups.groups) { group in row(group) }
                             .onMove { groups.move(from: $0, to: $1); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     } footer: {
-                        Text("Send, History and rooms use the group with the check mark.")
+                        Text(mesh.open == nil ? "Send, History and rooms use the group with the check mark."
+                                          : "Send, History and rooms use the group with the check mark. Tap it to show its chat again.")
                             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     }
                 }
@@ -44,6 +50,9 @@ struct GroupListView: View {
                             .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                     }
                     .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
+                }
+                if !groups.groups.isEmpty {
+                    MeshSection(mesh: mesh, openChat: openMesh) { showingNodes = true }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -60,6 +69,7 @@ struct GroupListView: View {
             .navigationDestination(isPresented: Binding(get: { detailID != nil }, set: { if !$0 { detailID = nil } })) {
                 if let detailID { GroupDetailView(groups: groups, groupID: detailID) }
             }
+            .navigationDestination(isPresented: $showingNodes) { MeshNodeListView(mesh: mesh, openChat: openMesh) }
             .confirmationDialog(
                 "Remove \(removing?.name ?? "group")?",
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -122,6 +132,7 @@ struct GroupListView: View {
     }
 
     private func choose(_ group: ChatGroup) {
+        mesh.openConversation(nil)  // Chat goes back to the group's own chat
         guard group.id != groups.activeGroup?.id else { return }
         groups.setActive(group)
         UISelectionFeedbackGenerator().selectionChanged()

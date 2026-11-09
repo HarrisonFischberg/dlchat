@@ -133,7 +133,9 @@ struct RootView: View {
     }
 
     private func pill(oneLine: Bool) -> some View {
-        GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
+        // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
+        let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
+        return GroupPill(name: meshName ?? groups.activeGroup?.name ?? "New group") { picking = true }
             .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
     }
 
@@ -203,7 +205,13 @@ struct RootView: View {
             RadioNoticeView(onContinue: { RadioNotice.markSeen(); radioAccepted = true; radioNotice = false }) { radioNotice = false }
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $picking) { GroupListView(groups: groups) { picking = false } }
+        .sheet(isPresented: $picking) {
+            GroupListView(groups: groups, mesh: mesh, openMesh: { conversation in
+                mesh.openConversation(conversation)
+                mode = 2
+                picking = false
+            }) { picking = false }
+        }
         .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
