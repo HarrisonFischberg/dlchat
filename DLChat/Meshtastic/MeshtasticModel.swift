@@ -45,14 +45,18 @@ final class MeshtasticModel {
     private(set) var channels: [Meshtastic.ChannelInfo] = []
     /// The modem preset's name ("LongFast"), which Meshtastic apps use as a default primary channel's name.
     private(set) var presetName: String?
-    /// Text messages by conversation. Memory only: gone when the app closes, on forget and on wipe.
-    private(set) var texts: [MeshConversation: [MeshText]] = [:]
+    /// Text messages by conversation and hourly channel counts. Memory only by default: gone when the app
+    /// closes, on forget and on wipe. Kept longer only when the person picks a period (`setKeep`), and then
+    /// only in the sealed Vault store, which Wipe erases.
+    private(set) var archive = MeshArchive()
+    var texts: [MeshConversation: [MeshText]] { archive.texts }
+    /// How long Meshtastic chats are kept. `.off`: until DLChat closes (the default).
+    var keep: Retention { archive.keep }
     private(set) var unread: [MeshConversation: Int] = [:]
     /// The Meshtastic conversation Chat shows instead of the active group's chat; nil for the group.
     var open: MeshConversation?
     /// Chat is on screen showing `open`, so messages there count as read.
     var viewing = false
-    static let maxTexts = 500
 
     /// Every private-app payload the radio hears; RootView hands it to `OnlineModel.store(wire:)`.
     @ObservationIgnored var onWire: ((Data) -> Void)?
@@ -64,6 +68,12 @@ final class MeshtasticModel {
     @ObservationIgnored private var seen: Set<Data> = []
     /// (from, packet id) of text messages already shown: the mesh repeats packets.
     @ObservationIgnored private var seenTexts: Set<UInt64> = []
+    @ObservationIgnored private var archiveStore: MeshArchiveStore?
+    /// False until the saved archive has been read (it cannot be while the iPhone is locked); nothing is
+    /// saved before then, so a failed read never overwrites what was kept.
+    @ObservationIgnored private var archiveLoaded = false
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private let saveDelay: Duration
     @ObservationIgnored private var loraRaw: Data?
     @ObservationIgnored private var positionRaw: Data?
     @ObservationIgnored private var positionShares = false
@@ -112,8 +122,10 @@ final class MeshtasticModel {
     }
 
     init(defaults: UserDefaults = .standard, country: @escaping () -> String? = { Locale.current.region?.identifier },
-         pickDelay: Duration = .seconds(3), pickTimeout: Duration = .seconds(90), makeLink: (() -> RadioLink)? = nil) {
+         pickDelay: Duration = .seconds(3), pickTimeout: Duration = .seconds(90), saveDelay: Duration = .seconds(5),
+         makeLink: (() -> RadioLink)? = nil) {
         self.defaults = defaults
+        self.saveDelay = saveDelay
         self.country = country
         self.pickDelay = pickDelay
         self.pickTimeout = pickTimeout
@@ -268,7 +280,9 @@ final class MeshtasticModel {
         myNode = nil
         resetSettings()
         nodes = [:]
-        clearTexts()
+        // Kept chats stay when the radio is forgotten: the person chose to keep them, and only Wipe or a
+        // shorter setting erases them. Memory-only chats go, as before.
+        if archive.keep == .off { clearTexts() } else { unread = [:]; open = nil; seenTexts = [] }
         radios = []
         link?.scan()
     }
@@ -381,6 +395,7 @@ final class MeshtasticModel {
 
     private func frame(_ data: Data) {
         let parsed = Meshtastic.parse(data)
+        if status == .ready { noteListening() }
         if case .nodeInfo(let num, _, _, _) = parsed, num != myNode, let node = Meshtastic.meshNode(fromNodeInfo: data) {
             remember(node)
         }
@@ -460,6 +475,9 @@ final class MeshtasticModel {
         myNode = nil
         resetSettings()
         nodes = [:]
+        // Before the Vault is erased: no save may be pending, and the setting is back to memory only.
+        saveTask?.cancel(); saveTask = nil
+        archive = MeshArchive()
         clearTexts()
         seen = []
     }
@@ -566,7 +584,8 @@ extension MeshtasticModel {
             } else {
                 state = .relayed
             }
-            texts[conversation]?[i].state = state
+            archive.texts[conversation]?[i].state = state
+            changed()
             return
         }
     }
@@ -578,17 +597,105 @@ extension MeshtasticModel {
     }
 
     private func append(_ message: MeshText, to conversation: MeshConversation, unread isUnread: Bool) {
-        var list = texts[conversation] ?? []
-        list.append(message)
-        if list.count > Self.maxTexts { list.removeFirst(list.count - Self.maxTexts) }
-        texts[conversation] = list
+        archive.append(message, to: conversation)
+        if !message.outgoing, case .channel(let index) = conversation { archive.counted(channel: index, at: message.at) }
         if isUnread { unread[conversation, default: 0] += 1 }
+        changed()
     }
 
     private func clearTexts() {
-        texts = [:]
+        archive.texts = [:]
+        archive.hours = []
         unread = [:]
         open = nil
         seenTexts = []
+    }
+}
+
+// MARK: Keeping Meshtastic chats
+
+/// Where kept Meshtastic chats are saved: a sealed file in the Vault (`MeshArchiveFile`), or a fake in tests.
+@MainActor
+protocol MeshArchiveStore: AnyObject {
+    func load() throws -> MeshArchive?
+    func save(_ archive: MeshArchive) throws
+    func delete()
+}
+
+extension MeshtasticModel {
+    /// Reads what was kept, once. Called at launch and again on returning to the app if the read failed
+    /// (the store cannot be read while the iPhone is locked).
+    func useArchive(_ store: MeshArchiveStore) {
+        archiveStore = store
+        loadArchive()
+    }
+
+    func loadArchive() {
+        guard !archiveLoaded, let archiveStore else { return }
+        let saved: MeshArchive?
+        do { saved = try archiveStore.load() } catch { return }  // try again later, and save nothing until then
+        archiveLoaded = true
+        guard var merged = saved else { return }  // no file: nothing was kept
+        merged.restored()
+        // Anything heard since launch, before the read, comes after what was kept.
+        for (conversation, list) in archive.texts { for m in list { merged.append(m, to: conversation) } }
+        for hour in archive.hours {
+            if let i = merged.hours.firstIndex(where: { $0.start == hour.start }) {
+                merged.hours[i].counts.merge(hour.counts, uniquingKeysWith: +)
+            } else {
+                merged.hours.append(hour)
+            }
+        }
+        merged.hours.sort { $0.start < $1.start }
+        merged.purge(now: Date())
+        archive = merged
+        for list in archive.texts.values { for m in list where !m.outgoing { seenTexts.insert(UInt64(m.from) << 32 | UInt64(m.packetID)) } }
+    }
+
+    /// Picks how long Meshtastic chats are kept. `.off` deletes the saved file at once; a shorter period
+    /// drops what is older straight away.
+    func setKeep(_ value: Retention) {
+        loadArchive()
+        archive.keep = value
+        archive.purge(now: Date())
+        if value == .off {
+            saveTask?.cancel(); saveTask = nil
+            archiveStore?.delete()
+        } else {
+            saveNow()
+        }
+    }
+
+    /// Drops what has outlived the setting. Called on returning to the app.
+    func purgeExpired() {
+        loadArchive()
+        let before = archive
+        archive.purge(now: Date())
+        if archive != before { changed() }
+    }
+
+    /// Saves at once (going to the background), instead of waiting for the next scheduled save.
+    func saveNow() {
+        saveTask?.cancel(); saveTask = nil
+        guard archive.keep != .off, archiveLoaded, let archiveStore else { return }
+        try? archiveStore.save(archive)
+    }
+
+    /// Marks this hour as listened to. Checked before changing anything: frames arrive many times a minute.
+    private func noteListening() {
+        let now = Date()
+        guard archive.hours.last?.start != MeshHour.start(of: now) else { return }
+        archive.listened(at: now)
+        changed()
+    }
+
+    /// Something kept changed: save a few seconds later, so a busy channel does not rewrite the file per message.
+    private func changed() {
+        guard archive.keep != .off, archiveLoaded, archiveStore != nil, saveTask == nil else { return }
+        saveTask = Task { [weak self, saveDelay] in
+            try? await Task.sleep(for: saveDelay)
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
     }
 }

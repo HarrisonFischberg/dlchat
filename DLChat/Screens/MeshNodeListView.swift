@@ -6,6 +6,7 @@ struct MeshSection: View {
     let mesh: MeshtasticModel
     let openChat: (MeshConversation) -> Void
     let showNodes: () -> Void
+    var showHistory: () -> Void = {}
 
     var body: some View {
         Section {
@@ -29,10 +30,16 @@ struct MeshSection: View {
                     warn: false, unread: mesh.unreadDirect, chevron: true, action: showNodes)
                     .accessibilityIdentifier("mesh-direct")
             }
+            // Shown even with the radio off, so how long chats are kept can be set (or erased) at any time.
+            row(icon: "chart.bar", title: "History and activity",
+                subtitle: "Kept " + MeshHistoryView.phrase(mesh.keep) + " · messages per hour and day",
+                warn: false, unread: 0, chevron: true, action: showHistory)
+                .accessibilityIdentifier("mesh-history")
         } header: {
             Text("Meshtastic").font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft)
         } footer: {
-            Text("Plain Meshtastic messages, so people on the Meshtastic app can read them. They are not sealed with a group's phrase and are not saved.")
+            Text("Plain Meshtastic messages, so people on the Meshtastic app can read them. They are not sealed with a group's phrase"
+                 + (mesh.keep == .off ? " and are not saved." : ". You keep them \(MeshHistoryView.phrase(mesh.keep)), sealed on this iPhone."))
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
         }
     }

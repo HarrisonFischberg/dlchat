@@ -43,6 +43,7 @@ struct RootView: View {
         _online = State(initialValue: onlineModel)
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
+        meshModel.useArchive(MeshArchiveFile(vault: model.vault))  // kept Meshtastic chats, only if the person chose to keep them
         _mesh = State(initialValue: meshModel)
         let appLock = AppLock(vault: model.vault) {
             Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
@@ -295,7 +296,7 @@ struct RootView: View {
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
             // Not on .inactive (Control Center, a call banner): only when DLChat really leaves or returns.
-            if phase == .background { mesh.setForeground(false) } else if phase == .active { mesh.setForeground(true) }
+            if phase == .background { mesh.setForeground(false); mesh.saveNow() } else if phase == .active { mesh.setForeground(true); mesh.purgeExpired() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
         // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.

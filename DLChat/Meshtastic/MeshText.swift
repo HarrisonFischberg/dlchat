@@ -1,16 +1,17 @@
 import Foundation
 
 /// A Meshtastic chat Chat can show besides the DLChat groups: one of the radio's channels, or one radio directly.
-enum MeshConversation: Hashable {
+enum MeshConversation: Hashable, Codable {
     case channel(UInt32)
     case direct(UInt32)
 
     var isDirect: Bool { if case .direct = self { true } else { false } }
 }
 
-/// One plain Meshtastic text message. Memory only.
-struct MeshText: Identifiable, Equatable {
-    enum State: Equatable {
+/// One plain Meshtastic text message. Memory only, unless the person chose to keep Meshtastic chats
+/// (`MeshArchive`): then also in the sealed Vault store.
+struct MeshText: Identifiable, Equatable, Codable {
+    enum State: Equatable, Codable {
         case received
         /// The radio has it and is sending.
         case sending
@@ -21,7 +22,7 @@ struct MeshText: Identifiable, Equatable {
         case failed(String)
     }
 
-    let id = UUID()
+    var id = UUID()
     let packetID: UInt32
     let from: UInt32
     let text: String

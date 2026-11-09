@@ -24,7 +24,10 @@ final class Vault {
     /// The Keychain service every secret of this vault lives under.
     var service: String { keychain.service }
 
-    var storeURL: URL { directory.appending(path: fileName, directoryHint: .notDirectory) }
+    var storeURL: URL { storeURL(named: fileName) }
+
+    /// Another sealed file beside the store, under the same store key, so Wipe's crypto-erase covers it too.
+    func storeURL(named name: String) -> URL { directory.appending(path: name, directoryHint: .notDirectory) }
 
     // MARK: Secrets
 
@@ -45,10 +48,11 @@ final class Vault {
     // MARK: Sealed store
 
     /// Returns nil when no store has been written yet.
-    func readStore() throws -> Data? {
-        guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
+    func readStore(named name: String? = nil) throws -> Data? {
+        let url = storeURL(named: name ?? fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         guard let keyData = try keychain.get(account: Self.storeKeyAccount) else { throw VaultError.keyMissing }
-        let blob = try Data(contentsOf: storeURL)
+        let blob = try Data(contentsOf: url)
         do {
             let box = try ChaChaPoly.SealedBox(combined: blob)
             return try ChaChaPoly.open(box, using: SymmetricKey(data: keyData))
@@ -57,7 +61,8 @@ final class Vault {
         }
     }
 
-    func writeStore(_ plaintext: Data) throws {
+    func writeStore(_ plaintext: Data, named name: String? = nil) throws {
+        let url = storeURL(named: name ?? fileName)
         let key = try storeKey()
         let sealed = try ChaChaPoly.seal(plaintext, using: key).combined
         try FileManager.default.createDirectory(
@@ -67,9 +72,13 @@ final class Vault {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try dir.setResourceValues(values)
-        try sealed.write(to: storeURL, options: [.atomic, .completeFileProtection])
-        var file = storeURL
+        try sealed.write(to: url, options: [.atomic, .completeFileProtection])
+        var file = url
         try file.setResourceValues(values)
+    }
+
+    func removeStore(named name: String) {
+        try? FileManager.default.removeItem(at: storeURL(named: name))
     }
 
     private func storeKey() throws -> SymmetricKey {

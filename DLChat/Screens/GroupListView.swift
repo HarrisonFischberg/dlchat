@@ -12,6 +12,7 @@ struct GroupListView: View {
     let openMesh: (MeshConversation) -> Void
     let done: () -> Void
     @State private var showingNodes = false
+    @State private var showingHistory = false
     @State private var creating = false
     @State private var removing: ChatGroup?
     @State private var removeFailed = false
@@ -52,7 +53,7 @@ struct GroupListView: View {
                     .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
                 }
                 if !groups.groups.isEmpty {
-                    MeshSection(mesh: mesh, openChat: openMesh) { showingNodes = true }
+                    MeshSection(mesh: mesh, openChat: openMesh, showNodes: { showingNodes = true }, showHistory: { showingHistory = true })
                 }
             }
             .scrollContentBackground(.hidden)
@@ -70,6 +71,7 @@ struct GroupListView: View {
                 if let detailID { GroupDetailView(groups: groups, groupID: detailID) }
             }
             .navigationDestination(isPresented: $showingNodes) { MeshNodeListView(mesh: mesh, openChat: openMesh) }
+            .navigationDestination(isPresented: $showingHistory) { MeshHistoryView(mesh: mesh) }
             .confirmationDialog(
                 "Remove \(removing?.name ?? "group")?",
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

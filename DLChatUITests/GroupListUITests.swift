@@ -32,6 +32,34 @@ final class GroupListUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["group-phrase"].exists, "letting go hides it again")
     }
 
+    /// Meshtastic history: memory only by default; picking a period says it is kept and sealed;
+    /// going back to "Until DLChat closes" asks first, since it erases what was kept.
+    func testMeshtasticHistoryIsOptInAndShowsActivity() throws {
+        let app = launch()
+        app.buttons["Group Demo group. Open group details"].tap()
+        let history = app.buttons["mesh-history"]
+        for _ in 0..<6 where !history.isHittable { app.swipeUp() }
+        XCTAssertTrue(history.waitForExistence(timeout: 10))
+        XCTAssertTrue(history.label.contains("until DLChat closes"), history.label)
+        history.tap()
+        XCTAssertTrue(app.staticTexts["mesh-activity-total"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["mesh-activity-total"].label, "0 messages heard")
+        let note = app.staticTexts["mesh-keep-note"]
+        XCTAssertTrue(note.label.hasPrefix("Nothing is saved."), note.label)
+
+        app.buttons["mesh-keep"].tap()
+        app.buttons["7 days"].tap()
+        expectation(for: NSPredicate(format: "label BEGINSWITH '0 messages kept'"), evaluatedWith: note)
+        waitForExpectations(timeout: 10)
+
+        app.buttons["mesh-keep"].tap()
+        app.buttons["Until DLChat closes"].tap()
+        XCTAssertTrue(app.buttons["Erase kept chats"].waitForExistence(timeout: 10))
+        app.buttons["Erase kept chats"].tap()
+        expectation(for: NSPredicate(format: "label BEGINSWITH 'Nothing is saved.'"), evaluatedWith: note)
+        waitForExpectations(timeout: 10)
+    }
+
     func testRemovingTheGroupErasesItAndSendIsDisabled() throws {
         let app = launch()
         app.buttons["Group Demo group. Open group details"].tap()
