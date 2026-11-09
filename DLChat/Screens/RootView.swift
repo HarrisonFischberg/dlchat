@@ -251,6 +251,7 @@ private struct SendView: View {
     let show: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
+    @State private var copiedWords = false
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -315,6 +316,16 @@ private struct SendView: View {
             Spacer(minLength: 0)
             Button("Show the words") { focused = false; show() }
                 .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
+            // For a chat app: paste the words there; the other person copies them into Receive > Paste words.
+            Button(copiedWords ? "Copied. Paste into your chat" : "Copy the words") {
+                focused = false
+                guard compose.prepareWords() else { return }
+                Hygiene.copyPlaintext(compose.words.joined(separator: " "))
+                copiedWords = true
+                Task { try? await Task.sleep(for: .seconds(3)); copiedWords = false }
+            }
+            .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+            .accessibilityIdentifier("copy-words")
             ButtonPair {
                 Button("Play as sound") { focused = false; showTones() }
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)

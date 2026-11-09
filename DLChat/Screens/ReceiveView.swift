@@ -42,6 +42,15 @@ struct ReceiveView: View {
                         }
                     }
                 }
+                // Words copied out of a chat app (Send > Copy the words on the other phone).
+                if decode.entered.isEmpty {
+                    PasteButton(payloadType: String.self) { strings in
+                        Task { @MainActor in decode.paste(strings.joined(separator: " ")) }
+                    }
+                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color.dlPanel)
+                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                    .accessibilityIdentifier("paste-words")
+                }
                 ButtonPair {
                     Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
                 } second: {

@@ -122,6 +122,12 @@ final class DecodeModel {
 
     /// Pasted or dictated text with several words: every finished word is added, the rest stays typed.
     /// Called by the view when the field changes.
+    /// Words pasted from a chat: every word is entered, as if typed with spaces between them.
+    func paste(_ text: String) {
+        typed = text.trimmingCharacters(in: .whitespacesAndNewlines) + " "
+        ingestTyped()
+    }
+
     func ingestTyped() {
         guard typed.contains(where: { $0.isWhitespace || $0 == "," }) else { return }
         let parts = typed.split(omittingEmptySubsequences: false, whereSeparator: { $0.isWhitespace || $0 == "," })
