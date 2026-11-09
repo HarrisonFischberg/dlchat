@@ -195,7 +195,8 @@ final class ChatUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reply"].exists)
         shot(app, "chat-long-press")
         delete.tap()
-        let confirm = app.buttons["chat-delete-confirm"]
+        // The dialog shows as a popover, which lists its button twice (same frame): either is the one button.
+        let confirm = app.buttons["chat-delete-confirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         shot(app, "chat-delete-confirm")
         confirm.tap()
