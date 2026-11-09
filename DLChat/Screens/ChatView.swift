@@ -512,7 +512,12 @@ private struct ChatComposer: View {
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("chat-field")
                     // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
-                    .task(id: field) { if field > 0 { focused = true } }
+                    // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.
+                    .task(id: field) {
+                        guard field > 0 else { return }
+                        try? await Task.sleep(for: .milliseconds(100))
+                        focused = true
+                    }
                     .id(field)
                     .onChange(of: compose.text) { problem = nil }
                 Button {
