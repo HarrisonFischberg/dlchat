@@ -41,6 +41,47 @@ final class DirectTests: XCTestCase {
         XCTAssertNil(DirectInvite(text: "dlchat://contact#AAAA"))
     }
 
+    func testShortLinkIsShortAndFindsTheSameInvite() throws {
+        let pending = try PendingInvite.make(name: "Ana", route: .publicRelays, queue: nil, now: now)
+        let full = pending.invite.url.absoluteString
+        let short = pending.invite.link.url.absoluteString
+        XCTAssertGreaterThan(full.count, 1600)
+        XCTAssertLessThan(short.count, 64)
+        let link = try XCTUnwrap(DirectInviteLink(text: short))
+        XCTAssertEqual(link, pending.invite.link)
+        // Each form parses as itself only, and the full link still works.
+        XCTAssertNil(DirectInvite(text: short))
+        XCTAssertNil(DirectInviteLink(text: full))
+        XCTAssertEqual(DirectInviteText(text: full), .full(pending.invite))
+        XCTAssertEqual(DirectInviteText(text: short), .short(link))
+        XCTAssertNil(DirectInviteText(text: "dlchat://contact#AAAA"))
+
+        // The sealed invite is in one of the mailboxes the other phone looks in, a day later too.
+        let event = try Direct.linkEvent(for: pending.invite, now: now)
+        let mailbox = try XCTUnwrap(event.tags.first { $0.first == "p" }?.last)
+        XCTAssertTrue(Direct.linkMailboxes(link, now: now).contains(mailbox))
+        XCTAssertTrue(Direct.linkMailboxes(link, now: now.addingTimeInterval(86_000)).contains(mailbox))
+        XCTAssertFalse(event.content.contains("Ana"))
+        let found = try XCTUnwrap(Direct.invite(from: event, link: link))
+        XCTAssertEqual(found, pending.invite)
+
+        // And the handshake from the fetched invite is the usual one.
+        let (ben, hello) = try Direct.accept(found, myName: "Ben", myRoute: .publicRelays, myQueue: nil, now: now)
+        let (ana, _) = try Direct.openHello(hello, pending: pending, now: now)
+        XCTAssertEqual(ana.safetyWords, ben.safetyWords)
+    }
+
+    func testShortLinkOpensOnlyItsOwnInvite() throws {
+        let mine = try PendingInvite.make(name: "Ana", route: .publicRelays, queue: nil, now: now)
+        let other = try PendingInvite.make(name: "Eve", route: .publicRelays, queue: nil, now: now)
+        let event = try Direct.linkEvent(for: other.invite, now: now)
+        XCTAssertNil(Direct.invite(from: event, link: mine.invite.link))
+        XCTAssertNotEqual(Direct.linkMailboxes(mine.invite.link, now: now), Direct.linkMailboxes(other.invite.link, now: now))
+        // Different sizes of name pad to the same sealed size.
+        let long = try PendingInvite.make(name: String(repeating: "x", count: 40), route: .publicRelays, queue: nil, now: now)
+        XCTAssertEqual(try Direct.linkEvent(for: long.invite, now: now).content.count, event.content.count)
+    }
+
     func testHandshakeGivesBothSidesTheSameSafetyWordsAndRoutes() throws {
         let (ana, ben, pending) = try pair()
         XCTAssertEqual(ana.safetyWords, ben.safetyWords)

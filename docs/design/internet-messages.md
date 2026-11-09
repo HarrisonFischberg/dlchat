@@ -17,6 +17,16 @@ returns to the drawer. Sections collapse (remembered in UserDefaults, no content
 - **Invite** `dlchat://contact#<base64url>`: magic `DLC1`, X25519 identity (32), ML-KEM-768 public key
   (1184), random secret (32), route flag, optional onion queue (relay URL, send id), name. One use,
   24 hours. A fresh identity per contact, so contacts cannot link two people's chats to one phone.
+- **Short invite link** (build 17) `dlchat://contact#<base64url(0x01 + invite secret)>`, about 60
+  characters instead of about 1,700 (the ML-KEM key is random and does not compress). When the invite's
+  route uses public relays, the inviter seals the full invite (outer seal, 4 KB bucket) with
+  `HKDF(secret, "invite-link-seal")` and posts it as a kind-1059 gift wrap through Tor to a daily
+  mailbox from `HKDF(secret, "invite-link-mailbox")`, expiring with the invite. The accepter fetches it,
+  opens it, checks it holds the same secret, then accepts the full invite as before: same keys, same
+  post-quantum first step. The share sheet sends the short link once a relay took the sealed invite,
+  else the full one. The QR code keeps the full invite, so accepting in person needs no fetch.
+  A private-relays-only invite keeps the full link (posting it would touch public relays). Full links
+  still open.
 - **Handshake**: the accepter makes its own identity, `SK = HKDF(X25519(idB, idA), salt: invite secret)`,
   and starts the ratchet as initiator with a KEM encapsulation to the invite's ML-KEM key. Its first
   message (a hello carrying its identity, route, queue and name) is sealed with a key from the invite
