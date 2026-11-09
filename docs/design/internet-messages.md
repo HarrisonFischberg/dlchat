@@ -36,7 +36,8 @@ returns to the drawer. Sections collapse (remembered in UserDefaults, no content
   queue with an Ed25519 key, gets a receive id and a send id, gives the send id to one contact.
   Reads, acknowledgements and deletes are signed. Relays run only as onion services; clients long-poll
   through Tor, one Tor isolation per queue.
-- **Routes**: each person picks how messages reach them (private, public, both). A sender always uses
+- **Routes**: each person picks how messages reach them (private, public, both). Default: public
+  relays (owner decision 2026-11-09) until a DLChat relay runs; the owner plans one on a home computer. A sender always uses
   the receiver's pick. Private without a reachable relay falls back to public for that contact. The
   same envelope sent by two routes is one message (fingerprint).
 - **No push**: messages arrive while DLChat is open (owner decision: nothing that tells Apple about

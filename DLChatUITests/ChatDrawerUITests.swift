@@ -81,8 +81,12 @@ final class ChatDrawerUITests: XCTestCase {
         for id in ["im-route-privateRelays", "im-route-publicRelays", "im-route-both"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), id)
         }
-        // No private relays are set up in this build yet, and the screen says so.
-        XCTAssertTrue(app.descendants(matching: .any)["im-private-unavailable"].exists)
+        // Public relays are the default until DLChat has a private relay running.
+        XCTAssertTrue(app.buttons["im-route-publicRelays"].isSelected)
+        XCTAssertFalse(app.descendants(matching: .any)["im-private-unavailable"].exists)
+        // Picking private relays with none set up says that messages come by public relays meanwhile.
+        app.buttons["im-route-privateRelays"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["im-private-unavailable"].waitForExistence(timeout: 5))
         app.buttons["im-route-both"].tap()
         XCTAssertTrue(app.buttons["im-route-both"].isSelected)
     }

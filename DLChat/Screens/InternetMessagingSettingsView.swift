@@ -14,9 +14,9 @@ struct InternetMessagingSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DLSpace.md) {
                     Text("How messages reach you").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
-                    choice(.privateRelays, title: "Private relays", badge: "Recommended",
-                           text: "Strongest. DLChat's own servers, reachable only as Tor onion services. They never see your internet address, delete each message once it's delivered, and can't link the two ends of a chat. If they're down, messages wait.")
-                    choice(.publicRelays, title: "Public relays", badge: nil,
+                    choice(.privateRelays, title: "Private relays", badge: "Strongest",
+                           text: "DLChat's own servers, reachable only as Tor onion services. They never see your internet address, delete each message once it's delivered, and can't link the two ends of a chat. If they're down, messages wait.")
+                    choice(.publicRelays, title: "Public relays", badge: "Default",
                            text: "No DLChat servers involved. Uses community Nostr relays, the same ones group chats use. Run by strangers: they may keep sealed messages for weeks, can see when your mailbox gets posts, and may drop some.")
                     choice(.both, title: "Both", badge: nil,
                            text: "Most reliable. Messages come by both routes and the second copy is dropped. The public relays then see your timing too.")

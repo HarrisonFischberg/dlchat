@@ -44,7 +44,8 @@ struct DirectStore: Codable, Equatable {
     /// Envelopes already opened or refused (fingerprints), so a copy from the other route is skipped.
     var seen: [String] = []
     var myName = ""
-    var route: DirectRoute = .privateRelays
+    /// Public relays by default (owner decision 2026-11-09) until DLChat has a private relay running.
+    var route: DirectRoute = .publicRelays
     var privateRelays: [String] = DirectModel.defaultPrivateRelays
     /// Disappearing messages: 7 days by default (owner decision 2026-11-09).
     var keep: Retention = .week
