@@ -24,6 +24,7 @@ struct SettingsView: View {
     /// What happened to the last send; the explanation shows until there is one.
     @State private var logsStatus: String?
     @FocusState private var problemFocused: Bool
+    @AppStorage(KeyboardPrivacy.autocorrectKey) private var autocorrect = KeyboardPrivacy.autocorrectDefault
 
     var body: some View {
         ZStack {
@@ -172,6 +173,14 @@ struct SettingsView: View {
                         note("Once a radio is yours (chosen by hand, or confirmed), DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
+                    heading("Keyboard")
+                    Toggle("Autocorrect in messages", isOn: $autocorrect)
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-autocorrect")
+                    note(autocorrect
+                         ? "The iPhone keyboard now remembers words you type in messages, group names and search, outside DLChat, and Wipe cannot erase them. To clear them: Settings > General > Transfer or Reset iPhone > Reset > Reset Keyboard Dictionary."
+                         : "Off, so the iPhone keyboard does not learn the words of your messages. The phrase, PINs, encrypted words, room words and relay addresses never use autocorrect.")
+
                     heading("Keep messages for")
                     RetentionPicker(groups: groups, changed: refreshExport)
                     .accessibilityIdentifier("settings-retention")
@@ -199,7 +208,7 @@ struct SettingsView: View {
                     heading("Send Debug Logs to \(SupportMail.address)")
                     TextField("What went wrong?", text: $problem, axis: .vertical)
                         .lineLimit(3...8)
-                        .autocorrectionDisabled()
+                        .proseKeyboard()
                         .focused($problemFocused)
                         .dlField(focused: problemFocused) { problemFocused = true }
                         .accessibilityIdentifier("settings-debug-logs-field")

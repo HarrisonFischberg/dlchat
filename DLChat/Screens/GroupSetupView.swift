@@ -102,7 +102,7 @@ struct GroupSetupView: View {
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.done)
-                .textInputAutocapitalization(.words).autocorrectionDisabled()
+                .proseKeyboard(.words)
                 .dlField(focused: focused) { focused = true }
             ModeSwitch(
                 mode: Binding(get: { [10, 15, 20].firstIndex(of: wordCount) ?? 1 }, set: { wordCount = [10, 15, 20][$0] }),
@@ -118,7 +118,7 @@ struct GroupSetupView: View {
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             TextField("Group name (optional)", text: $name)
                 .focused($focused).submitLabel(.next)
-                .textInputAutocapitalization(.words).autocorrectionDisabled()
+                .proseKeyboard(.words)
                 .onSubmit { phraseFocused = true }
                 .dlField(focused: focused) { focused = true }
             TextField("The phrase", text: $typed, axis: .vertical)

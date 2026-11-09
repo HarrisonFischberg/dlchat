@@ -20,11 +20,13 @@ enum Hygiene {
             options: [.localOnly: true, .expirationDate: now.addingTimeInterval(pasteboardLifetime)])
     }
 
-    /// Wipe: removes the text this app copied, if it is still on the pasteboard, and forgets the radio-rules notice.
+    /// Wipe: removes the text this app copied, if it is still on the pasteboard, forgets the radio-rules notice
+    /// and turns keyboard autocorrect back off.
     @MainActor static func clearAfterWipe(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         if let copied = lastCopied, let text = pasteboard.string, digest(text) == copied { pasteboard.items = [] }
         lastCopied = nil
         RadioNotice.reset(defaults)
+        KeyboardPrivacy.reset(defaults)
     }
 
     /// True while the screen is being recorded, mirrored or shared (AirPlay, QuickTime, screen recording).

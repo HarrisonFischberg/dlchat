@@ -53,16 +53,62 @@ final class HygieneTests: XCTestCase {
         XCTAssertEqual(board.string, "copied from another app")
     }
 
-    func testEveryTextEntryTurnsAutocorrectOff() throws {
-        let all = try sources(under: ["DLChat/Screens"])
+    /// Every field either keeps autocorrect off or is a natural-language field that follows the
+    /// Settings switch (`proseKeyboard`, off by default). Nothing turns autocorrect on unconditionally.
+    func testEveryTextEntryTurnsAutocorrectOffOrFollowsTheSwitch() throws {
+        let all = try sources(under: ["DLChat/Screens", "DLChat/Shared"])
         XCTAssertFalse(all.isEmpty)
         for (path, text) in all {
             let lines = text.components(separatedBy: "\n")
-            for (i, line) in lines.enumerated() where line.contains("TextField(") || line.contains("TextEditor(") || line.contains("SecureField(") {
+            // UITextField() in ScreenShield is never shown or typed in.
+            for (i, line) in lines.enumerated() where (line.contains("TextField(") && !line.contains("UITextField(")) || line.contains("TextEditor(") || line.contains("SecureField(") {
                 let window = lines[i..<min(i + 6, lines.count)].joined(separator: "\n")
-                XCTAssertTrue(window.contains("autocorrectionDisabled()"), "\(path):\(i + 1) leaves autocorrect on")
+                XCTAssertTrue(window.contains("autocorrectionDisabled()") || window.contains(".proseKeyboard("),
+                              "\(path):\(i + 1) leaves autocorrect on")
+            }
+            // A search bar autocorrects unless told not to (History search did, until the switch).
+            for (i, line) in lines.enumerated() where line.contains(".searchable(") {
+                let window = lines[i..<min(i + 3, lines.count)].joined(separator: "\n")
+                XCTAssertTrue(window.contains("autocorrectionDisabled()") || window.contains(".proseKeyboard("),
+                              "\(path):\(i + 1) search leaves autocorrect on")
+            }
+            for (i, line) in lines.enumerated() where line.contains("autocorrectionDisabled(") && !line.contains("autocorrectionDisabled()") {
+                XCTAssertTrue(path.hasSuffix("DLChat/Shared/KeyboardPrivacy.swift"), "\(path):\(i + 1) sets autocorrect outside KeyboardPrivacy")
             }
         }
+    }
+
+    /// Exact strings and secrets never autocorrect, whatever the switch says: a "fix" would corrupt
+    /// them, and the keyboard would learn the phrase or a PIN.
+    func testSecretAndExactFieldsNeverAutocorrect() throws {
+        let ids = ["join-phrase", "backup-check-field", "picture-password-field", "word-field", "paste-field",
+                   "practice-field", "room-field", "group-room-field", "settings-relay-field", "safety-\\("]
+        let all = try sources(under: ["DLChat/Screens", "DLChat/Shared"])
+        var seen = Set<String>()
+        for (path, text) in all {
+            let lines = text.components(separatedBy: "\n")
+            for id in ids {
+                for (i, line) in lines.enumerated() where line.contains("accessibilityIdentifier(\"\(id)") {
+                    guard let start = lines[..<i].lastIndex(where: { $0.contains("TextField(") || $0.contains("SecureField(") }) else { continue }
+                    let block = lines[start...i].joined(separator: "\n")
+                    XCTAssertTrue(block.contains("autocorrectionDisabled()"), "\(path): \(id) must keep autocorrect off")
+                    XCTAssertFalse(block.contains(".proseKeyboard("), "\(path): \(id) must not follow the autocorrect switch")
+                    seen.insert(id)
+                }
+            }
+        }
+        XCTAssertEqual(seen, Set(ids), "every exact-string field was found")
+    }
+
+    @MainActor func testAutocorrectIsOffByDefaultAndWipeTurnsItOff() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
+        XCTAssertFalse(KeyboardPrivacy.autocorrectOn(defaults))
+        defaults.set(true, forKey: KeyboardPrivacy.autocorrectKey)
+        XCTAssertTrue(KeyboardPrivacy.autocorrectOn(defaults))
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        Hygiene.clearAfterWipe(pasteboard: board, defaults: defaults)
+        XCTAssertFalse(KeyboardPrivacy.autocorrectOn(defaults))
     }
 
     /// Notifications show one fixed sentence, never a group, sender or message text (owner decision 2026-11-08).

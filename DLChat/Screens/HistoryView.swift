@@ -59,6 +59,7 @@ struct HistoryView: View {
             .scrollContentBackground(.hidden)
             .background(Color.dlNight)
             .searchable(text: $query, prompt: "Search messages")
+            .proseKeyboard(.never)
             .navigationTitle("Received")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { Haptics.tap(); done() } } }
