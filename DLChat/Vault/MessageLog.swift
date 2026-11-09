@@ -50,6 +50,11 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var via: String? = nil
     /// How many relays accepted it, when it went online.
     var relays: Int? = nil
+    /// Read receipts: the message's reference, the same on every phone (`ReadReceipt.ref`).
+    var receiptRef: UInt64? = nil
+    /// Received: this phone already said it read it. Sent: the readers' tags that said so.
+    var receiptSent: Bool? = nil
+    var readBy: [UInt16]? = nil
 
     var isOutgoing: Bool { outgoing == true }
 

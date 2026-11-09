@@ -433,3 +433,9 @@
 - After a wipe (duress PIN or panic wipe) the new-PIN screen waits until the app is next left or launched, so a duress unlock still looks like a normal unlock in the moment.
 - No Face ID (a face can be forced and would bypass the duress PIN). Wrong tries keep the existing growing wait (30 s doubling, capped at 1 h); no auto-wipe. Meshtastic radio pairing PIN untouched.
 - DEBUG: `-seed-demo` vault gets the demo PIN 246810 so UI tests and screenshots skip setup; `-fresh-lock` leaves it out. New UI test FirstLaunchPINUITests; unit tests for the new state.
+
+## 2026-11-09 Opt-in read receipts per group (owner: "read receipts enabled on the chat if the group accepts it")
+- Design: docs/design/read-receipts.md. No member list exists, so each person accepts for themselves: Group details > Read receipts, off by default, both ways or not at all. "Read by N" counts only others who turned it on.
+- DLCore `ReadReceipt`: sealed frame under the group master with an untypeable room word, so older builds cannot open it and show nothing; reader tag (16 bits, random per turn-on) + up to 15 40-bit message refs, about 100 bytes (radio limit 233). New DLCore tests ReadReceiptTests.
+- App: refs set only for chat arrivals (radio, relays) and our own sent messages; never for messages decrypted on Receive or Encrypt Words/Sound bubbles ("Decrypted" covers those by hand). Sent from ChatView 2 s after it shows the group chat, app active and unlocked; by radio and relays, never queued. Shown in the line under a sent message. All state in the sealed store (wipe/Remove group erase it). New unit tests ReadReceiptBookTests.
+- Privacy costs stated in the app and data inventory: reveals when you read; one more sealed post per receipt; radio transmits with its node ID in the clear.

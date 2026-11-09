@@ -12,6 +12,9 @@ struct ChatView: View {
     var openWords: (([String]) -> Void)?
     /// An encrypted sound posted here, tapped: Receive plays it, then shows the message.
     var openSound: ((Data) -> Void)?
+    /// Read receipts: called (after a short pause) while this chat is on screen and the app is open and unlocked.
+    var markRead: ((ChatGroup) -> Void)?
+    var canRead = false
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
     /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
@@ -23,6 +26,9 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var group: ChatGroup? { groups.activeGroup }
+
+    /// The group's own conversation is what is on screen (not a Meshtastic chat or the ask-once card).
+    private var showsGroupChat: Bool { mesh.open == nil && online.enabled != nil }
 
     private struct ReloadKey: Equatable { let group: UUID?, version: Int, transient: Int, unkept: Int }
 
@@ -59,6 +65,12 @@ struct ChatView: View {
             }
         }
         .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count, unkept: online.unkept.count), initial: true) { reload() }
+        // Waits a moment, so a burst of arrivals is one receipt and a glance past the tab is none.
+        .task(id: [AnyHashable(groups.chatVersion), AnyHashable(group?.id), AnyHashable(canRead && showsGroupChat)]) {
+            guard canRead, showsGroupChat, let group, let markRead else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { markRead(group) }
+        }
         .sheet(isPresented: $choosingRoute) { routeSheet }
         .confirmationDialog("Encrypted words", isPresented: Binding(get: { wordsMenu != nil }, set: { if !$0 { wordsMenu = nil } }),
                             titleVisibility: .visible, presenting: wordsMenu) { carried in
@@ -276,6 +288,7 @@ struct ChatView: View {
             case nil: break
             }
         }
+        if let read = ReadReceipts.label(m, on: groups.receiptGroups.contains(m.groupID)) { parts.append(read) }
         if online.transient.contains(where: { $0.id == m.id }) { parts.append("not saved on either phone") }
         if online.unkept.contains(where: { $0.id == m.id }) { parts.append("not kept on this phone") }
         return parts.joined(separator: " · ")
