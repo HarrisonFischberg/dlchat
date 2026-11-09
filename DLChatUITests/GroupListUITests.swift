@@ -90,7 +90,7 @@ final class GroupListUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
         app.launch()
-        XCTAssertTrue(app.buttons["Make the phrase"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["share-qr"].waitForExistence(timeout: 20))
         app.open(URL(string: "dlchat://join?name=Porch#badge-foam-chunk-kingdom-spoil-wages-denim-taxi-vixen-flag")!)
 
         XCTAssertTrue(app.staticTexts["This came from a link, which anyone can make. Join only if the person you expect reads you these same three safety words aloud."].waitForExistence(timeout: 15))
@@ -105,19 +105,13 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
 
-    /// Create can make a picture invite: the painted picture and a five-word password, ready to share.
+    /// Create opens straight on the picture invite: the painted picture and a five-word password,
+    /// ready to share, with no other tap first.
     func testCreateMakesAPictureInvite() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create", "-reveal-held"]
         app.launch()
-        let make = app.buttons["Make the phrase"]
-        XCTAssertTrue(make.waitForExistence(timeout: 20))
-        make.tap()
-        let picture = app.buttons["make-picture"]
-        XCTAssertTrue(picture.waitForExistence(timeout: 20))
-        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
-        picture.tap()
-        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 10))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "picture-invite"; shot.lifetime = .keepAlways
@@ -129,7 +123,9 @@ final class GroupListUITests: XCTestCase {
         let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
         add(words)
         // Six words: a new password and a new picture.
-        app.segmentedControls["password-length"].buttons["6 words"].tap()
+        let six = app.segmentedControls["password-length"].buttons["6 words"]
+        for _ in 0..<4 where !six.isHittable { app.swipeUp() }
+        six.tap()
         expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
         waitForExpectations(timeout: 20)
         XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 20))
@@ -140,16 +136,38 @@ final class GroupListUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
         app.launch()
-        let make = app.buttons["Make the phrase"]
-        XCTAssertTrue(make.waitForExistence(timeout: 20))
-        make.tap()
-        let picture = app.buttons["make-picture"]
-        XCTAssertTrue(picture.waitForExistence(timeout: 20))
-        for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
-        picture.tap()
-        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["hold-reveal"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["hold-reveal"].label, "Hold for your Picture Password")
         XCTAssertFalse(app.descendants(matching: .any)["picture-password"].exists, "hidden until held")
+    }
+
+    /// New group puts the picture walkthrough first and keeps the QR code and the full phrase behind
+    /// Share group via QR. The 3 safety words are step 3, apart from the Picture Password.
+    func testCreateKeepsQRBehindShareButton() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-screen", "create"]
+        app.launch()
+        XCTAssertTrue(app.images["picture-invite"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.descendants(matching: .any)["phrase-qr"].exists, "QR waits behind Share group via QR")
+        XCTAssertFalse(app.descendants(matching: .any)["phrase-words"].exists, "phrase waits behind Share group via QR")
+        let safety = app.descendants(matching: .any)["safety-words"].firstMatch
+        XCTAssertTrue(safety.exists)
+        XCTAssertTrue(safety.label.hasPrefix("Safety words:"))
+        let share = app.buttons["share-qr"]
+        for _ in 0..<6 where !share.isHittable { app.swipeUp() }
+        share.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["phrase-qr"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["phrase-words"].firstMatch.exists)
+        let qrShot = XCTAttachment(screenshot: app.screenshot()); qrShot.name = "share-group-qr"; qrShot.lifetime = .keepAlways
+        add(qrShot)
+        app.buttons["qr-done"].tap()
+        XCTAssertTrue(app.buttons["share-qr"].waitForExistence(timeout: 10))
+        // Closing before Save asks first: a friend may already be in the group.
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Keep going"].waitForExistence(timeout: 5))
+        app.buttons["Keep going"].tap()
+        XCTAssertTrue(app.buttons["share-qr"].exists)
     }
 
     /// Join, after a picture invite is opened: one numbered box per password word (5 by default, 6 on
@@ -194,7 +212,7 @@ final class GroupListUITests: XCTestCase {
         fill(["maple", "river", "stone", "owl", "badge"])
         for _ in 0..<3 where !unlock.isHittable { app.swipeUp() }
         unlock.tap()
-        let accepted = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Phrase accepted")).firstMatch
+        let accepted = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Picture unlocked")).firstMatch
         XCTAssertTrue(accepted.waitForExistence(timeout: 30))
     }
 }
