@@ -33,7 +33,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Settings").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
 
@@ -53,7 +53,7 @@ struct SettingsView: View {
                                     .accessibilityIdentifier("settings-tor-status")
                                 Spacer()
                                 if online.torFailed {
-                                    Button("Try again") { online.retryTor() }
+                                    Button("Try again") { Haptics.tap(); online.retryTor() }
                                         .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                                 }
                             }
@@ -63,7 +63,7 @@ struct SettingsView: View {
                             HStack {
                                 Text(relay).font(.dl(.body)).foregroundStyle(Color.dlText).lineLimit(1).truncationMode(.middle)
                                 Spacer()
-                                Button("Remove") { online.setRelays(online.relays.filter { $0 != relay }) }
+                                Button("Remove") { Haptics.tap(); online.setRelays(online.relays.filter { $0 != relay }) }
                                     .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                                     .frame(minHeight: DLSize.control)
                                     .disabled(online.relays.count == 1)
@@ -335,7 +335,7 @@ struct DocumentView: View {
                         Text(document.title).font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     ForEach(document.paragraphs, id: \.self) {
@@ -354,7 +354,7 @@ struct SettingsButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())

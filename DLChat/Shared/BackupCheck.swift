@@ -47,7 +47,7 @@ struct BackupCheckView: View {
                         Text("Check my written copy").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     Text("Type the words from your paper. DLChat says whether they match, without showing the phrase.")

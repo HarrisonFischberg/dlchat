@@ -104,10 +104,10 @@ struct ChatView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DLSpace.xs)
             if !online.isOn {
-                Button("Turn on") { online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                Button("Turn on") { Haptics.tap(); online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("online-turn-on")
             } else if online.torOn, online.torFailed {
-                Button("Try again") { online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                Button("Try again") { Haptics.tap(); online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("tor-retry")
             }
         }
@@ -372,14 +372,14 @@ private struct ChatComposer: View {
                     .accessibilityIdentifier("chat-problem")
             }
             HStack(alignment: .bottom, spacing: DLSpace.xs) {
-                Button(action: onRoute) {
+                Button(action: { Haptics.tap(); onRoute() }) {
                     Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
                         .frame(width: DLSize.control, height: DLSize.control)
                 }
                 .accessibilityLabel("Send by")
                 .accessibilityValue(routeLabel)
                 .accessibilityIdentifier("chat-route")
-                Button { compose.readOnce.toggle() } label: {
+                Button { Haptics.tap(); compose.readOnce.toggle() } label: {
                     Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
                         .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
                         .frame(width: DLSize.control, height: DLSize.control)
@@ -397,7 +397,7 @@ private struct ChatComposer: View {
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("chat-field")
                     .onChange(of: compose.text) { problem = nil }
-                Button { problem = onSend() } label: {
+                Button { problem = onSend(); if problem != nil { Haptics.warn() } } label: {
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: Circle())
@@ -445,7 +445,7 @@ private struct ChatRouteSheet: View {
                     HStack {
                         Text("Send by").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     Text(summary).font(.dl(.headline)).foregroundStyle(Color.dlGo)

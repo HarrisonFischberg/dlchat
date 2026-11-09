@@ -45,7 +45,7 @@ struct GroupListView: View {
                         .listRowBackground(Color.dlPanel).accessibilityIdentifier("remove-failed")
                 }
                 Section {
-                    Button { creating = true } label: {
+                    Button { Haptics.tap(); creating = true } label: {
                         Label("Create or join a group", systemImage: "plus.circle.fill")
                             .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                     }
@@ -63,7 +63,7 @@ struct GroupListView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if groups.groups.count > 1 { EditButton().accessibilityIdentifier("reorder-groups") }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", action: done).accessibilityIdentifier("groups-done") }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { Haptics.tap(); done() }.accessibilityIdentifier("groups-done") }
             }
             .environment(\.editMode, $editing)
             .navigationDestination(isPresented: Binding(get: { detailID != nil }, set: { if !$0 { detailID = nil } })) {
@@ -76,7 +76,7 @@ struct GroupListView: View {
                 titleVisibility: .visible, presenting: removing
             ) { group in
                 Button("Remove and erase", role: .destructive) { remove(group) }
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { Haptics.tap() }
             } message: { _ in
                 Text(Self.removeNote)
             }
@@ -102,7 +102,7 @@ struct GroupListView: View {
             }
             .accessibilityLabel(active ? "\(group.name), active group" : "Make \(group.name) the active group")
             .accessibilityIdentifier("choose-\(group.name)")
-            Button { detailID = group.id } label: {
+            Button { Haptics.tap(); detailID = group.id } label: {
                 Image(systemName: "info.circle").font(.dl(.title3)).foregroundStyle(Color.dlSoft)
                     .frame(width: DLSize.control, height: DLSize.control)
             }
@@ -115,11 +115,11 @@ struct GroupListView: View {
             if !active { Button { choose(group) } label: { Label("Use", systemImage: "checkmark.circle") }.tint(Color.dlGo) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) { removing = group } label: { Label("Remove", systemImage: "trash") }
+            Button(role: .destructive) { Haptics.tap(); removing = group } label: { Label("Remove", systemImage: "trash") }
         }
         .contextMenu {
             if !active { Button { choose(group) } label: { Label("Use this group", systemImage: "checkmark.circle") } }
-            Button(role: .destructive) { removing = group } label: { Label("Remove group", systemImage: "trash") }
+            Button(role: .destructive) { Haptics.tap(); removing = group } label: { Label("Remove group", systemImage: "trash") }
         }
         .accessibilityAction(named: "Remove group") { removing = group }
         .accessibilityAction(named: "Move up") { shift(group, by: -1) }
@@ -224,8 +224,8 @@ struct GroupDetailView: View {
             .navigationTitle(group.name)
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Remove \(group.name)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Remove and erase", role: .destructive) { if groups.remove(group) { dismiss() } else { removeFailed = true } }
-                Button("Cancel", role: .cancel) {}
+                Button("Remove and erase", role: .destructive) { Haptics.tap(); if groups.remove(group) { dismiss() } else { removeFailed = true } }
+                Button("Cancel", role: .cancel) { Haptics.tap() }
             } message: {
                 Text("Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper.")
             }

@@ -449,7 +449,7 @@ private struct TeleprompterView: View {
                 let controls = Group {
                     Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
                     SafetyButton { safety = true }
-                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                    Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                 }
                 // At accessibility sizes the controls fill the row, so the bar gets its own.
@@ -496,7 +496,7 @@ private struct NewMessageBanner: View {
     var body: some View {
         ZStack {
             if visible {
-                Button(action: open) {
+                Button(action: { Haptics.tap(); open() }) {
                     HStack(spacing: DLSpace.sm) {
                         Circle().fill(Color.dlGo).frame(width: 8, height: 8).accessibilityHidden(true)
                         Text("New message").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
