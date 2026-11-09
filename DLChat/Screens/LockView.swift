@@ -13,6 +13,8 @@ struct LockView: View {
     @State private var firstEntry: String?
     /// Create mode: the PIN length the person picked.
     @State private var length = AppLock.defaultLength
+    /// "Face ID" or "Touch ID", read once when the screen appears.
+    @State private var biometryName = "Face ID"
 
     private var creating: Bool { lock.mustCreatePIN && !lock.isLocked }
 
@@ -50,6 +52,12 @@ struct LockView: View {
                         .frame(minHeight: DLSize.control)
                         .accessibilityLabel("\(digits.count) digits entered")
                         .accessibilityIdentifier("lock-digits")
+                    if !creating && lock.biometricsInvalidated && note.isEmpty {
+                        Text("\(biometryName) changed on this iPhone, so DLChat needs your PIN. Turn \(biometryName) on again in Safety.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("lock-biometrics-changed")
+                    }
                     Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
                         .frame(maxWidth: .infinity, minHeight: 20).multilineTextAlignment(.center)
                         .accessibilityIdentifier("lock-note")
@@ -74,6 +82,15 @@ struct LockView: View {
                     } else {
                         Button("Unlock", action: submit).buttonStyle(.dlPrimary)
                             .disabled(digits.isEmpty).accessibilityIdentifier("lock-unlock")
+                        if lock.biometricsOn {
+                            Button {
+                                Haptics.tap()
+                                Task { await lock.unlockWithBiometrics() }
+                            } label: {
+                                Label("Unlock with \(biometryName)", systemImage: biometryName == "Touch ID" ? "touchid" : "faceid")
+                            }
+                            .buttonStyle(.dlSecondary).accessibilityIdentifier("lock-biometrics")
+                        }
                     }
                     // Someone may only ever see this screen, so wiping must be possible from here.
                     HoldToWipeButton(onWipe: wipe).padding(.top, DLSpace.md)
@@ -81,6 +98,22 @@ struct LockView: View {
                 .padding(.horizontal, DLSpace.md)
             }
         }
+        .onAppear {
+            biometryName = lock.biometrics.kind ?? "Face ID"
+            askForBiometrics()
+        }
+        // The lock screen goes up as DLChat leaves, so Face ID is asked for when it comes back, not then.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            askForBiometrics()
+        }
+    }
+
+    /// Asks for Face ID on its own once per lock, only while DLChat is on screen. A cancel leaves the PIN pad
+    /// (and the Face ID button) without asking again, even though the sheet closing makes the app active again.
+    private func askForBiometrics() {
+        guard UIApplication.shared.applicationState == .active, lock.isLocked, lock.biometricsOn,
+              !lock.biometricAskedThisLock else { return }
+        Task { await lock.unlockWithBiometrics() }
     }
 
     private func key(_ digit: String) -> some View {
