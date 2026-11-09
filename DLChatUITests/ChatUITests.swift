@@ -56,7 +56,11 @@ final class ChatUITests: XCTestCase {
         sleep(1)  // past the draft autosave
         XCTAssertFalse((field.value as? String ?? "").contains("box should empty"), "still in the box: \(field.value ?? "")")
         XCTAssertFalse(app.buttons["chat-send"].isEnabled, "Send is off once the box is empty")
-        // The next message types into an empty box.
+        // The keyboard stays up, and the next message types into an empty box.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays up after Send")
         field.typeText("next one")
         XCTAssertEqual(field.value as? String, "next one")
     }

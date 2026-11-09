@@ -191,6 +191,8 @@ private struct MeshComposer: View {
                     .padding(.vertical, 12).padding(.leading, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("mesh-field")
+                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+                    .task(id: field) { if field > 0 { focused = true } }
                     .id(field)
                     .onChange(of: text) {
                         problem = nil
@@ -227,7 +229,6 @@ private struct MeshComposer: View {
             echo.sent(text)
             text = ""
             field += 1
-            focused = true
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
