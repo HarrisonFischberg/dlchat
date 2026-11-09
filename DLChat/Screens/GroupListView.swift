@@ -190,7 +190,7 @@ struct GroupDetailView: View {
                             Button("Make a picture invite") { pictureFor = parsed }
                                 .buttonStyle(.dlSecondary).accessibilityIdentifier("make-picture")
                                 .sheet(isPresented: Binding(get: { pictureFor != nil }, set: { if !$0 { pictureFor = nil } })) {
-                                    if let pictureFor { PictureInviteView(phrase: pictureFor, name: group.name) { self.pictureFor = nil } }
+                                    if let pictureFor { PictureInviteView(phrase: pictureFor, name: group.name, safetyWords: groups.safetyWords(of: group)) { self.pictureFor = nil } }
                                 }
                         }
                     } else {

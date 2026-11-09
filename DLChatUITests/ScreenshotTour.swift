@@ -64,11 +64,11 @@ final class ScreenshotTour: XCTestCase {
         app = open("create"); shot(app, "new-group")
         if app.buttons["Join"].waitForExistence(timeout: 5) { app.buttons["Join"].tap(); settle(1); shot(app, "join-group") }
         app = open("create")
-        if app.buttons["Make the phrase"].waitForExistence(timeout: 10) {
-            app.buttons["Make the phrase"].tap(); settle(1.5); shot(app, "new-group-phrase")
-            let picture = app.buttons["make-picture"]
-            for _ in 0..<4 where !picture.isHittable { app.swipeUp() }
-            if picture.exists { picture.tap(); _ = app.buttons["share-picture"].waitForExistence(timeout: 20); settle(1); shot(app, "picture-invite") }
+        if app.buttons["share-picture"].waitForExistence(timeout: 20) {
+            settle(1); shot(app, "picture-invite")
+            let share = app.buttons["share-qr"]
+            for _ in 0..<6 where !share.isHittable { app.swipeUp() }
+            if share.exists { share.tap(); settle(1); shot(app, "new-group-phrase") }
         }
 
         // Safety and Settings.
