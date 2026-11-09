@@ -177,6 +177,22 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertNil(mesh.autoPicked, "connected, so no longer on trial")
     }
 
+    /// Picked on its own, the radio may be a stranger's (fixed or no PIN): nothing on it changes until confirmed.
+    func testChangesNothingOnAPickedRadioUntilConfirmed() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        radio.gpsOn = true
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where !mesh.isReady { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(mesh.isReady)
+        XCTAssertFalse(mesh.isMine)
+        XCTAssertEqual(radio.adminCount, 0, "no settings sent to a radio that may not be theirs")
+        XCTAssertTrue(radio.gpsOn)
+        mesh.confirmMine()
+        XCTAssertTrue(mesh.isMine)
+        XCTAssertFalse(radio.gpsOn, "confirmed: location sharing turned off")
+    }
+
     /// A radio picked on its own that never finishes connecting is dropped, and can still be chosen by hand.
     func testPassesOverARadioThatNeverConnects() async throws {
         let radio = FakeRadio(node: 0xA1)

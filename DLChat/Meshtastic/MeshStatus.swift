@@ -13,7 +13,10 @@ enum MeshStatus {
         case .searching: return "Looking for Meshtastic radios nearby"
         case .connecting: return "Connecting to \(name)"
         case .disconnected: return "\(name) is out of reach. Reconnecting when it is back."
-        case .ready: return "Sending and receiving by radio through \(name)"
+        case .ready:
+            _ = mesh.mineVersion
+            return mesh.isMine ? "Sending and receiving by radio through \(name)"
+                               : "Connected to \(name). If it's yours, confirm it in Settings so DLChat can turn off its location sharing."
         }
     }
 }

@@ -59,8 +59,27 @@ final class MeshtasticModel {
     @ObservationIgnored private var passedOver: Set<UUID> = []
     /// The radio DLChat picked on its own, while it is still connecting (for Settings to explain the PIN).
     private(set) var autoPicked: UUID?
+    /// Bumped when `isMine` changes, so screens redraw (it lives in UserDefaults).
+    private(set) var mineVersion = 0
 
     static let onKey = "mesh.on", radioKey = "mesh.radio"
+    /// The saved radio was picked on its own and the person has not yet said it is theirs.
+    static let unconfirmedKey = "mesh.radio.unconfirmed"
+
+    /// The saved radio is the person's own: chosen by hand, or confirmed after DLChat picked it.
+    /// Until then DLChat changes nothing on it (location, region): it may be a stranger's radio
+    /// with a fixed or no PIN.
+    var isMine: Bool {
+        guard let saved = savedRadio else { return false }
+        return defaults.string(forKey: Self.unconfirmedKey) != saved.uuidString
+    }
+
+    /// "This is my radio": DLChat may now turn off its location sharing and offer to set its region.
+    func confirmMine() {
+        defaults.removeObject(forKey: Self.unconfirmedKey)
+        mineVersion += 1
+        if status == .ready { turnOffLocationIfNeeded() }
+    }
 
     init(defaults: UserDefaults = .standard, country: @escaping () -> String? = { Locale.current.region?.identifier },
          pickDelay: Duration = .seconds(3), pickTimeout: Duration = .seconds(90), makeLink: (() -> RadioLink)? = nil) {
@@ -84,7 +103,7 @@ final class MeshtasticModel {
 
     /// Sets the suggested region on a radio that has none. The radio restarts to apply it.
     func setSuggestedRegion() {
-        guard regionUnset, let node = myNode, let raw = loraRaw, let region = suggestedRegion else { return }
+        guard isMine, regionUnset, let node = myNode, let raw = loraRaw, let region = suggestedRegion else { return }
         applying = true
         link?.write(Meshtastic.adminPacket(Meshtastic.setRegion(region.code, currentLoRa: raw), to: node, id: Self.packetID()))
         askForConfig()
@@ -117,6 +136,8 @@ final class MeshtasticModel {
             }
         }
         defaults.set(radio.id.uuidString, forKey: Self.radioKey)
+        if picked { defaults.set(radio.id.uuidString, forKey: Self.unconfirmedKey) } else { defaults.removeObject(forKey: Self.unconfirmedKey) }
+        mineVersion += 1
         radioName = radio.name
         link?.connect(radio.id)
     }
@@ -142,6 +163,7 @@ final class MeshtasticModel {
         autoPicked = nil
         pickWatch = nil
         defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
         link?.disconnect()
         radioName = nil
         licensed = false
@@ -157,6 +179,7 @@ final class MeshtasticModel {
         pickWatch?.cancel(); pickWatch = nil
         autoPicked = nil
         defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
         link?.disconnect()
         radioName = nil
         licensed = false
@@ -291,7 +314,8 @@ final class MeshtasticModel {
             pickWatch?.cancel(); pickWatch = nil
             autoPicked = nil
             applying = false
-            turnOffLocationIfNeeded()
+            // Not confirmed as theirs: change nothing on a radio that may belong to someone else.
+            if isMine { turnOffLocationIfNeeded() }
         case .rebooted:
             status = .connecting
             if let saved = savedRadio { link?.connect(saved) }
@@ -330,6 +354,7 @@ final class MeshtasticModel {
         stop()
         passedOver = []
         defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
         defaults.set(false, forKey: Self.onKey)  // a wipe leaves the radio off, like online chat
         isOn = false
         radioName = nil
