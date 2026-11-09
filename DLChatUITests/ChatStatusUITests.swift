@@ -13,6 +13,7 @@ final class ChatStatusUITests: XCTestCase {
         let chat = app.buttons["Chat"]
         XCTAssertTrue(chat.waitForExistence(timeout: 20))
         chat.tap()
+        app.openDemoGroupFromDrawer()
         return app
     }
 

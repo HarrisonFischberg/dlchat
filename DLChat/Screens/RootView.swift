@@ -10,6 +10,11 @@ struct RootView: View {
     @State private var lock: AppLock
     @State private var online: OnlineModel
 @State private var mesh: MeshtasticModel
+    @State private var direct: DirectModel
+    /// Chat's open conversation; nil shows the drawer listing them all.
+    @State private var chatSelection: ChatSelection?
+    @State private var addingContact = false
+    @State private var incomingContact: DirectInvite?
     @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
@@ -20,6 +25,8 @@ struct RootView: View {
     @State private var playingTones = false
     @State private var encryptingWords = false
     @State private var creating = false
+    /// First run, after the PIN: "Create a group for friends or family?" (see `FirstRunView`).
+    @State private var welcoming = false
     @State private var invite: GroupInvite?
     @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
     @State private var picking = false
@@ -44,12 +51,14 @@ struct RootView: View {
         if !model.relayStore().entries.isEmpty { model.saveRelay(RelayStore()) }
         let onlineModel = OnlineModel(groups: model)
         _online = State(initialValue: onlineModel)
+        let directModel = DirectModel(online: onlineModel, vault: model.vault)
+        _direct = State(initialValue: directModel)
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
         meshModel.useArchive(MeshArchiveFile(vault: model.vault))  // kept Meshtastic chats, only if the person chose to keep them
         _mesh = State(initialValue: meshModel)
         let appLock = AppLock(vault: model.vault) {
-            Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
+            Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, direct: directModel, groups: model)
         }
         #if DEBUG
         // The throwaway `-seed-demo` vault gets a known PIN (and starts unlocked), so UI tests and screenshots
@@ -69,9 +78,10 @@ struct RootView: View {
     /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
     /// then the Vault is erased. Returns false when the Vault could not be erased.
     private static func wipe(compose: ComposeModel, decode: DecodeModel,
-                             online: OnlineModel, mesh: MeshtasticModel, groups: GroupModel) -> Bool {
+                             online: OnlineModel, mesh: MeshtasticModel, direct: DirectModel, groups: GroupModel) -> Bool {
         compose.discard()
         decode.clear()
+        direct.wipe()
         online.wipe()
         mesh.wipe()
         let wiped = groups.wipeEverything()
@@ -82,7 +92,7 @@ struct RootView: View {
 
     /// Panic wipe. The PIN is kept when the Vault could not be erased, so the lock still holds.
     private func wipeEverything() -> Bool {
-        let wiped = Self.wipe(compose: compose, decode: decode, online: online, mesh: mesh, groups: groups)
+        let wiped = Self.wipe(compose: compose, decode: decode, online: online, mesh: mesh, direct: direct, groups: groups)
         if wiped { lock.removePINs() }
         return wiped
     }
@@ -122,6 +132,8 @@ struct RootView: View {
         close()
         if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
         compose.syncGroup()
+        mesh.openConversation(nil)
+        chatSelection = .group(chat.id)
         mode = 2
         return nil
     }
@@ -151,18 +163,19 @@ struct RootView: View {
         if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
         compose.syncGroup()
         mesh.openConversation(nil)  // the group's own chat, not a plain Meshtastic one
+        chatSelection = .group(chat.id)
         mode = 2
         return nil
     }
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
+        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating || welcoming || addingContact
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             reading = false; showingQR = false; playingTones = false; encryptingWords = false
-            safety = false; settings = false; radioNotice = false; picking = false; creating = false
+            safety = false; settings = false; radioNotice = false; picking = false; creating = false; welcoming = false; addingContact = false
         }
         return open
     }
@@ -189,6 +202,68 @@ struct RootView: View {
             .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
     }
 
+    /// Picking the Chat tab while a conversation is open there goes back to the drawer.
+    private var tabSelection: Binding<Int> {
+        Binding(get: { mode }, set: { new in
+            if new == 2, mode == 2 { chatSelection = nil }
+            mode = new
+        })
+    }
+
+    /// A message arrived while another tab is showing.
+    private func showBanner() {
+        guard mode != 2, scenePhase == .active, !lock.coversApp else { return }
+        banner = true
+        UIAccessibility.post(notification: .announcement, argument: "New message")
+        bannerHide?.cancel()
+        bannerHide = Task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { banner = false } }
+    }
+
+    private func openChat(_ selection: ChatSelection) {
+        switch selection {
+        case .group(let id):
+            if let group = groups.groups.first(where: { $0.id == id }), groups.activeGroup?.id != id { groups.setActive(group) }
+            mesh.openConversation(nil)
+            compose.syncGroup()
+        case .mesh(let conversation):
+            mesh.openConversation(conversation)
+        case .direct:
+            break
+        }
+        chatSelection = selection
+    }
+
+    private func title(of selection: ChatSelection) -> String {
+        switch selection {
+        case .group(let id): return groups.groups.first { $0.id == id }?.name ?? "Group"
+        case .direct(let id): return direct.contact(id)?.name ?? "Contact"
+        case .mesh(let conversation): return mesh.title(of: conversation)
+        }
+    }
+
+    /// Chat: the drawer, or the chosen conversation under a "Chats" back bar.
+    @ViewBuilder private var chatTab: some View {
+        if let selection = chatSelection {
+            VStack(spacing: 0) {
+                ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
+                switch selection {
+                case .direct(let id):
+                    DirectChatView(direct: direct, contactID: id).id(id)
+                case .group, .mesh:
+                    ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                        decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                    }, openSound: { sound in
+                        decode.clear(); decode.pendingSound = sound; mode = 1
+                    }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                    canRead: scenePhase == .active && !lock.coversApp)
+                }
+            }
+        } else {
+            ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
+                           newGroup: { creating = true }, addContact: { addingContact = true })
+        }
+    }
+
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
@@ -213,27 +288,19 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat", "Map"])
+                TabSlider(selection: tabSelection, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
-                    decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
-                }, openSound: { sound in
-                    decode.clear(); decode.pendingSound = sound; mode = 1
-                }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
-                canRead: scenePhase == .active && !lock.coversApp) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
 
             }
         }
         // A message arrived while another tab is showing: a small banner, no words, that opens Chat.
-        .overlay(alignment: .top) { NewMessageBanner(visible: banner) { mode = 2; banner = false } }
-        .onChange(of: online.arrivals) { _, _ in
-            guard mode != 2, scenePhase == .active, !lock.coversApp else { return }
-            banner = true
-            UIAccessibility.post(notification: .announcement, argument: "New message")
-            bannerHide?.cancel()
-            bannerHide = Task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { banner = false } }
-        }
+        .overlay(alignment: .top) { NewMessageBanner(visible: banner) { chatSelection = nil; mode = 2; banner = false } }
+        .onChange(of: online.arrivals) { _, _ in showBanner() }
+        .onChange(of: direct.arrivals) { _, _ in showBanner() }
+        .onChange(of: online.torPort) { _, _ in direct.refresh() }
+        .onChange(of: online.torOn) { _, _ in direct.refresh() }
         .onChange(of: mode) { _, m in if m == 2 { banner = false } }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
         .overlay { if lock.coversApp { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
@@ -261,7 +328,14 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
-        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $addingContact, onDismiss: { incomingContact = nil }) {
+            AddContactView(direct: direct, incoming: incomingContact, openChat: { id in
+                addingContact = false
+                chatSelection = .direct(id)
+                mode = 2
+            }) { addingContact = false }
+        }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
             radioContinue = nil
@@ -272,14 +346,23 @@ struct RootView: View {
         .sheet(isPresented: $picking) {
             GroupListView(groups: groups, mesh: mesh, openMesh: { conversation in
                 mesh.openConversation(conversation)
+                chatSelection = .mesh(conversation)
                 mode = 2
                 picking = false
             }) { picking = false }
         }
+        .sheet(isPresented: $welcoming) { FirstRunView(model: groups) { welcoming = false } }
         .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
-        .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
+        .onOpenURL { url in
+            if let found = GroupInvite(url: url) { open(found) }
+            else if let contact = DirectInvite(text: url.absoluteString) {
+                closeAll()
+                incomingContact = contact
+                Task { try? await Task.sleep(for: .milliseconds(600)); addingContact = true }
+            }
+        }
         .onAppear {
             ScreenShield.protectAppWindows()
             if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) }
@@ -297,6 +380,7 @@ struct RootView: View {
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
+            direct.setActive(phase == .active)
             if phase == .background { lock.lock() }
             // Not on .inactive (Control Center, a call banner): only when DLChat really leaves or returns.
             if phase == .background { mesh.setForeground(false); mesh.saveNow() } else if phase == .active { mesh.setForeground(true); mesh.purgeExpired() }
@@ -307,19 +391,31 @@ struct RootView: View {
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
         .onChange(of: groups.wipes) { _, _ in closeAll() }
+        // After a wipe the next open asks for a new PIN (see AppLock.lock()); once it is made, setup carries on
+        // with the group question, as on first run. The first-run case is already open from `.task` below.
+        .onChange(of: lock.mustCreatePIN) { was, now in
+            guard was, !now, !welcoming, invite == nil, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
+            welcoming = true
+        }
         .task {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); online.wipe(); mesh.wipe() }
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.
             if ProcessInfo.processInfo.arguments.contains("-no-tor") { online.setTor(false) }
+            // Internet Messages against a local relay (relay/README.md), without Tor.
+            if let relay = UserDefaults.standard.string(forKey: "direct-relay") {
+                direct.allowWithoutTor = true
+                direct.setPrivateRelays([relay])
+            }
             await groups.seedDemoIfNeeded()
             #endif
             compose.syncGroup()
             decode.refreshKeys()
             groups.purgeExpired()
             online.setActive(scenePhase == .active)
+            direct.setActive(scenePhase == .active)
             switch start {
             case .decode: mode = 1
             case .readout: showWords()
@@ -331,10 +427,14 @@ struct RootView: View {
             case .practice, .radio, .settings: settings = true
             case .meshmap: mode = 3
             case .notice: afterRadioNotice(showTones)
-            case .chat: mode = 2
+            case .chat:
+                if let group = groups.activeGroup { chatSelection = .group(group.id) }
+                mode = 2
             case .safety: safety = true
-            // First run, or no group yet: start on New group, unless an invite link is already opening Join.
-            default: if groups.groups.isEmpty && invite == nil { creating = true }
+            // First run (or no group and the question never answered): the PIN screen first, then "Create a
+            // group for friends or family?", unless an invite link is already opening Join. Asked once: after
+            // Skip, later launches open on the app with no group.
+            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil { welcoming = true }
             }
         }
     }
@@ -368,8 +468,7 @@ private struct SendView: View {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
-                // Words are sent lowercase, so no capitals; autocorrect helps (real words cost fewer words).
-                .proseKeyboard(.never)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
                 // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
                 .lineLimit(5, reservesSpace: true)
                 .dlField(focused: focused, minHeight: 140) { focused = true }

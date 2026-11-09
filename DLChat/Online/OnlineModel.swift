@@ -177,6 +177,12 @@ final class OnlineModel {
         }
     }
 
+    /// Internet Messages run only over Tor, even with no group or group online chat off: starts it if needed.
+    func requestTor() {
+        guard torOn, torPort == nil, !torFailed else { return }
+        startTor()
+    }
+
     /// Tor failed: clear the failure and connect again.
     func retryTor() {
         torFailed = false
@@ -417,6 +423,12 @@ final class OnlineModel {
             Notifier.newMessage()
         }
         return true
+    }
+
+    /// Chat > long press > Delete on a message held only in memory (read once, or "Don't keep").
+    func dismiss(id: String) {
+        transient.removeAll { $0.id == id }
+        unkept.removeAll { $0.id == id }
     }
 
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.

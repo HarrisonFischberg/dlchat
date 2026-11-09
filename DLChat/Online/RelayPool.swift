@@ -253,3 +253,74 @@ final class RelayConnection {
         }
     }
 }
+
+/// Internet Messages route B: DLChat's private relays, reached only as Tor onion services (relay/README.md).
+/// Plain HTTP inside Tor: an onion address is itself the relay's key, and Tor encrypts end to end.
+/// Each instance has its own Tor isolation, so two contacts' queues never share a circuit.
+@MainActor
+final class OnionRelayClient {
+    private let session: URLSession
+    let socksPort: UInt16?
+
+    init(socksPort: UInt16?) {
+        self.socksPort = socksPort
+        let config = RelayPool.configuration(socksPort: socksPort, isolation: UUID().uuidString)
+        config.timeoutIntervalForRequest = 60
+        session = URLSession(configuration: config)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    func close() { session.invalidateAndCancel() }
+
+    private func post(_ relay: String, _ path: String, body: Data, type: String) async -> (Data, Int)? {
+        guard let base = URL(string: relay), let url = URL(string: path, relativeTo: base) else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        guard let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (data, status)
+    }
+
+    private func postJSON(_ relay: String, _ path: String, _ body: [String: Any]) async -> (Data, Int)? {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        return await post(relay, path, body: data, type: "application/json")
+    }
+
+    /// A new queue read with `publicKey`; nil when the relay cannot be reached.
+    func createQueue(relay: String, publicKey: Data) async -> (recv: String, send: String)? {
+        guard let (data, status) = await post(relay, "/v1/queue", body: publicKey, type: "application/octet-stream"), status == 200,
+              let ids = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let recv = ids["recv"], let send = ids["send"] else { return nil }
+        return (recv, send)
+    }
+
+    /// True once the relay holds the envelope.
+    func send(_ envelope: Data, to queue: OnionQueue) async -> Bool {
+        await post(queue.relay, "/v1/send/" + queue.sendID, body: envelope, type: "application/octet-stream")?.1 == 204
+    }
+
+    /// Waiting envelopes (waits up to `wait` seconds for one). Nil when the relay could not be read.
+    func receive(_ queue: OwnQueue, wait: Int) async -> [(id: String, data: Data)]? {
+        guard let body = try? queue.signedRequest("recv", extra: ["wait": wait]),
+              let (data, status) = await postJSON(queue.relay, "/v1/recv/" + queue.recvID, body), status == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = json["messages"] as? [[String: String]] else { return nil }
+        return list.compactMap { item in
+            guard let id = item["id"], let text = item["data"], let bytes = Data(base64Encoded: text) else { return nil }
+            return (id, bytes)
+        }
+    }
+
+    func acknowledge(_ ids: [String], on queue: OwnQueue) async {
+        guard !ids.isEmpty, let body = try? queue.signedRequest("ack", extra: ["ids": ids]) else { return }
+        _ = await postJSON(queue.relay, "/v1/ack/" + queue.recvID, body)
+    }
+
+    func delete(_ queue: OwnQueue) async {
+        guard let body = try? queue.signedRequest("delete") else { return }
+        _ = await postJSON(queue.relay, "/v1/delete/" + queue.recvID, body)
+    }
+}

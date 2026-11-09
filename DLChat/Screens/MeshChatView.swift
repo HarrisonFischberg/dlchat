@@ -188,7 +188,7 @@ private struct MeshComposer: View {
                     .focused($focused)
                     .font(.dl(.body))
                     .foregroundStyle(Color.dlText)
-                    .proseKeyboard()
+                    .chatKeyboard()
                     .padding(.vertical, 12).padding(.leading, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("mesh-field")

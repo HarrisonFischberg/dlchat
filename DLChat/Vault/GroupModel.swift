@@ -128,6 +128,7 @@ final class GroupModel {
 
     func deleteMessage(_ message: StoredMessage) {
         try? book.deleteMessage(id: message.id)
+        chatVersion += 1  // Chat reloads, so a bubble deleted there disappears at once
     }
 
     func phrase(of group: ChatGroup) -> String? { (try? book.phraseText(for: group)) ?? nil }
@@ -257,7 +258,8 @@ extension GroupModel {
     }
 
     func seedDemoIfNeeded(arguments: [String] = ProcessInfo.processInfo.arguments) async {
-        guard arguments.contains("-seed-demo"), groups.isEmpty else { return }
+        // `-no-demo-group`: the throwaway vault starts with no group, as a first run does (welcome UI test).
+        guard arguments.contains("-seed-demo"), !arguments.contains("-no-demo-group"), groups.isEmpty else { return }
         guard let prepared = try? await prepareNew(words: 10) else { return }
         try? save(name: "Demo group", prepared: prepared)
         try? setDraft("need water at north gate", for: activeGroup?.id)

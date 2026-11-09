@@ -12,6 +12,7 @@ final class ChatUITests: XCTestCase {
         let chat = app.buttons["Chat"]
         XCTAssertTrue(chat.waitForExistence(timeout: 20))
         chat.tap()
+        app.openDemoGroupFromDrawer()
         return app
     }
 
@@ -172,6 +173,34 @@ final class ChatUITests: XCTestCase {
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         XCTAssertFalse(replying.exists, "the reply bar closes once the reply is on its way")
         shot(app, "chat-reply-sent")
+    }
+
+    /// Long-press a bubble > Delete > confirm: it leaves Chat on this phone. Cancelling keeps it.
+    func testLongPressDeletesAMessage() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("delete this one")
+        app.buttons["chat-send"].tap()
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: delete this one.'")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10))
+
+        bubble.press(forDuration: 1.2)
+        let delete = app.buttons["chat-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].exists)
+        XCTAssertTrue(app.buttons["Reply"].exists)
+        shot(app, "chat-long-press")
+        delete.tap()
+        // The dialog shows as a popover, which lists its button twice (same frame): either is the one button.
+        let confirm = app.buttons["chat-delete-confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        shot(app, "chat-delete-confirm")
+        confirm.tap()
+        XCTAssertTrue(bubble.waitForNonExistence(timeout: 5), "the message is gone from Chat")
     }
 
     /// Chat stays at the newest message: after sending, even when scrolled up to read history; when the

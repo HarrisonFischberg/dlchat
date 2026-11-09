@@ -5,6 +5,7 @@ struct SettingsView: View {
     let groups: GroupModel
     let online: OnlineModel
     let mesh: MeshtasticModel
+    let direct: DirectModel
     let wipe: () -> Bool
     let done: () -> Void
     @State private var notifyOn = Notifier.isOn()
@@ -16,6 +17,7 @@ struct SettingsView: View {
     @State private var experimenting = false
     @State private var newRelay = ""
     @State private var showingProtection = false
+    @State private var showingInternet = false
     @FocusState private var relayFocused: Bool
     /// Send Debug Logs: kept in memory only (no UserDefaults trace), like every other field here.
     @State private var problem = ""
@@ -24,7 +26,6 @@ struct SettingsView: View {
     /// What happened to the last send; the explanation shows until there is one.
     @State private var logsStatus: String?
     @FocusState private var problemFocused: Bool
-    @AppStorage(KeyboardPrivacy.autocorrectKey) private var autocorrect = KeyboardPrivacy.autocorrectDefault
 
     var body: some View {
         ZStack {
@@ -41,6 +42,24 @@ struct SettingsView: View {
                     heading("Call sign")
                     CallSignEditor(groups: groups)
                     note("Up to 4 letters or numbers and a colour. Friends see it on your Chat messages so they know who wrote what. It's sealed inside each message, so relays and radios never see it. Anyone in a group can pick any call sign, so it isn't proof of who sent something. Wipe removes it.")
+
+                    heading("Internet Messaging")
+                    Button { Haptics.tap(); showingInternet = true } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("How messages reach you").font(.dl(.body)).foregroundStyle(Color.dlText)
+                                Text(direct.route == .privateRelays ? "Private relays" : direct.route == .publicRelays ? "Public relays" : "Private and public relays")
+                                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Color.dlSoft)
+                        }
+                        .frame(minHeight: DLSize.control).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings-internet-messaging")
+                    .sheet(isPresented: $showingInternet) { InternetMessagingSettingsView(direct: direct) { showingInternet = false } }
+                    note("One-to-one chats with anyone who has DLChat, no phone number. Post-quantum end-to-end encryption, only over Tor. Add contacts under Chat.")
 
                     heading("Online chat")
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
@@ -105,11 +124,11 @@ struct SettingsView: View {
                     }
 
                     heading("Meshtastic radio")
-                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isOn }, set: { mesh.setOn($0) }))
+                    Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isActive }, set: { mesh.setOn($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-radio")
                     note("Uses a Meshtastic LoRa radio over Bluetooth to reach other radios kilometres away, with no signal or internet. Messages are sealed before they reach the radio. Listeners can tell which radio sent something and when, never the words. Short messages only.")
-                    if mesh.isOn {
+                    if mesh.isActive {
                         Text(MeshStatus.text(mesh)).font(.dl(.footnote))
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
                             .accessibilityIdentifier("settings-radio-status")
@@ -166,7 +185,7 @@ struct SettingsView: View {
                                 .accessibilityIdentifier("settings-radio-forget")
                         }
                     }
-                    if mesh.isOn {
+                    if mesh.isActive {
                         Toggle("Let go of the radio when I leave DLChat", isOn: Binding(get: { mesh.letsGoInBackground },
                                                                                        set: { mesh.setLetsGoInBackground($0) }))
                             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
@@ -176,14 +195,6 @@ struct SettingsView: View {
                              : "DLChat stays connected while in the background, so radio messages can notify you while the phone is locked. Tap Let go of radio before using the Meshtastic app.")
                         note("Once a radio is yours (chosen by hand, or confirmed), DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
-
-                    heading("Keyboard")
-                    Toggle("Autocorrect in messages", isOn: $autocorrect)
-                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
-                        .accessibilityIdentifier("settings-autocorrect")
-                    note(autocorrect
-                         ? "The iPhone keyboard now remembers words you type in messages, group names and search, outside DLChat, and Wipe cannot erase them. To clear them: Settings > General > Transfer or Reset iPhone > Reset > Reset Keyboard Dictionary."
-                         : "Off, so the iPhone keyboard does not learn the words of your messages. The phrase, PINs, encrypted words, room words and relay addresses never use autocorrect.")
 
                     heading("Keep messages for")
                     RetentionPicker(groups: groups, changed: refreshExport)
@@ -212,7 +223,7 @@ struct SettingsView: View {
                     heading("Send Debug Logs to \(SupportMail.address)")
                     TextField("What went wrong?", text: $problem, axis: .vertical)
                         .lineLimit(3...8)
-                        .proseKeyboard()
+                        .autocorrectionDisabled()
                         .focused($problemFocused)
                         .dlField(focused: problemFocused) { problemFocused = true }
                         .accessibilityIdentifier("settings-debug-logs-field")

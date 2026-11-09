@@ -161,6 +161,26 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty)
     }
 
+    /// Chat > long press > Delete: a kept message leaves the chat at once (the version bump reloads Chat),
+    /// and a read-once one held only in memory is dropped. The sender is untouched.
+    func testChatDeleteRemovesOnlyThisPhonesCopy() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let groupID = b.groups.groups[0].id
+        XCTAssertTrue(b.online.store(wire: wire("kept one", from: a)))
+        let stored = try XCTUnwrap(b.groups.chatMessages(groupID: groupID).first)
+        let version = b.groups.chatVersion
+        b.groups.deleteMessage(stored)
+        XCTAssertGreaterThan(b.groups.chatVersion, version, "Chat reloads")
+        XCTAssertTrue(b.groups.chatMessages(groupID: groupID).isEmpty)
+
+        XCTAssertTrue(b.online.store(wire: wire("read me once", from: a, readOnce: true)))
+        let once = try XCTUnwrap(b.online.transient.first)
+        b.online.dismiss(id: once.id)
+        XCTAssertTrue(b.online.transient.isEmpty)
+    }
+
     func testReadOnceIsNotShownAgainAfterARelaunch() throws {
         let phrase = try Phrase.generate(words: 10)
         let dead = URL(string: "ws://127.0.0.1:1")!

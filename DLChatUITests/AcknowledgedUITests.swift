@@ -44,6 +44,7 @@ final class AcknowledgedUITests: XCTestCase {
     /// Chat asks once before going online; on, so the note can queue for a (dead) relay.
     private func turnOnlineOn(_ app: XCUIApplication) {
         app.buttons["Chat"].tap()
+        app.openDemoGroupFromDrawer()
         let on = app.buttons["online-on"]
         XCTAssertTrue(on.waitForExistence(timeout: 10))
         on.tap()

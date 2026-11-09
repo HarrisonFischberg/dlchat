@@ -453,3 +453,10 @@
 - Encrypt Words: two buttons, Share in <group> and Copy to clipboard; nothing is copied until asked.
 - Receive: Paste encrypted words + Decrypt at the top; Decrypt Word by Word opens the one-word field (no "Type a word" on the main page); a decrypted message fills the page with Acknowledged and Clear.
 - "Received messages and rooms" removed from Receive (rooms live in group details, retention in Settings, messages in Chat). Receive now keeps only a message's fingerprint (for "Already received"), never its words. Per-message delete/search went with History (UndoDeleteUITests removed with it).
+
+## 2026-11-09 First-run group question after the PIN (owner request, point 3)
+- The first-launch PIN (4, 6 or 8 digits, typed twice, cannot be skipped) was already required (see "App PIN required" above); unchanged.
+- New: once the PIN is made, a sheet asks "Create a group for friends or family?" with **Create a group** (opens New group in the same sheet), **I have an invite** (opens Join) and **Skip for now** (the app with no group). Asked once (`onboarding.done` flag in UserDefaults, no content); later launches with no group open on the app (before, every launch with no group opened New group). A wipe clears the flag, so after the next new PIN the question comes back. An invite link that opens Join at first launch skips it.
+- Meshtastic with no group: the radio is on by default but only starts once a group exists, so Settings showed the switch on while nothing ran. The switch (and the "turn it on in Settings" notes) now show whether the radio is really running, and turning it on starts it with no group, for the public channel and direct messages.
+- DEBUG: `-no-demo-group` keeps the `-seed-demo` vault empty. New UI test FirstRunWelcomeUITests; unit tests OnboardingTests, a Meshtastic switch test and a wipe check in HygieneTests.
+- No new vendor or data flow; the one flag is recorded in docs/data-inventory.md.
