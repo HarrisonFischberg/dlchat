@@ -47,8 +47,7 @@ struct ChatView: View {
                 askOnce
                 Spacer()
             } else {
-                status
-                if mesh.isOn { radioStatus }
+                ChatStatusHeader(online: online, mesh: mesh)
                 conversation
                 if copiedWords {
                     Label("Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
@@ -91,62 +90,6 @@ struct ChatView: View {
         }
         .padding(18).background(Color.dlPanel, in: RoundedRectangle.panel())
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
-    }
-
-    // MARK: Status
-
-    private var status: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DLSpace.xs) {
-            Circle().fill(statusColor).frame(width: 8, height: 8)
-                .dlGlow(statusColor == .dlGo, radius: 6)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                .accessibilityHidden(true)
-            Text(statusText.uppercased()).dlCaps(.caption).accessibilityLabel(statusText).foregroundStyle(online.torFailed && online.torOn ? Color.dlWarn : Color.dlSoft)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: DLSpace.xs)
-            if !online.isOn {
-                Button("Turn on") { Haptics.tap(); online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
-                    .frame(minHeight: DLSize.control).accessibilityIdentifier("online-turn-on")
-            } else if online.torOn, online.torFailed {
-                Button("Try again") { Haptics.tap(); online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
-                    .frame(minHeight: DLSize.control).accessibilityIdentifier("tor-retry")
-            }
-        }
-        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("online-status")
-    }
-
-    private var radioStatus: some View {
-        HStack(spacing: DLSpace.xs) {
-            Circle().fill(mesh.isReady ? Color.dlGo : Color.dlSoft).frame(width: 8, height: 8).dlGlow(mesh.isReady, radius: 6).accessibilityHidden(true)
-            let radioText = "Radio · " + (mesh.problem ?? MeshStatus.text(mesh))
-            Text(radioText.uppercased()).dlCaps(.caption).accessibilityLabel(radioText)
-                .foregroundStyle(mesh.problem != nil || mesh.licensed ? Color.dlWarn : Color.dlSoft)
-            Spacer()
-        }
-        .padding(.horizontal, DLSpace.md).padding(.top, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("radio-status")
-    }
-
-    private var statusColor: Color {
-        if online.isOn, online.torOn, online.torFailed { return .dlWarn }
-        return online.isOn && online.connected > 0 ? .dlGo : .dlSoft
-    }
-
-    private var statusText: String {
-        // Says which route this is (relays) and whether Tor carries it, so it reads apart from the radio line.
-        guard online.isOn else { return "Relays · Online chat is off" }
-        if online.torOn, online.torPort == nil {
-            return online.torFailed ? "Relays · Tor could not connect. Nothing is sent online." : "Relays · connecting to Tor \(online.torProgress)%"
-        }
-        let route = online.torOn ? "via Tor" : "no Tor"
-        switch online.connected {
-        case 0: return "Relays · none reached yet · messages wait"
-        case 1: return "Relays · 1 reached \(route)"
-        default: return "Relays · \(online.connected) reached \(route)"
-        }
     }
 
     // MARK: Conversation

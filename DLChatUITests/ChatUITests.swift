@@ -64,7 +64,8 @@ final class ChatUITests: XCTestCase {
     func testNotNowKeepsItOffAndSettingsCanTurnItOn() throws {
         let app = openChat()
         app.buttons["online-not-now"].tap()
-        let status = app.descendants(matching: .any)["online-status"].firstMatch
+        // The status lines fold after a moment into one line (ChatStatusUITests covers the folding).
+        let status = app.buttons["chat-status-summary"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
         XCTAssertTrue(status.label.contains("Online chat is off"), status.label)
         app.buttons["settings-button"].tap()
