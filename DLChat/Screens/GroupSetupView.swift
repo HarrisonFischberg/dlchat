@@ -24,8 +24,8 @@ struct GroupSetupView: View {
     @State private var makingPicture = false
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var lockedPicture: [UInt8]?
-    @State private var picturePassword = ""
-    @FocusState private var passwordFocused: Bool
+    @State private var pictureSlots = PicturePasswordSlots()
+    @FocusState private var focusedSlot: Int?
 
     /// An invite arrives already checked (`checked`), so the screen opens on its result. Checking after it
     /// appeared lost the result when SwiftUI rebuilt the sheet during the link hand-off.
@@ -90,6 +90,7 @@ struct GroupSetupView: View {
             if let prepared { PictureInviteView(phrase: prepared.phrase, name: name) { makingPicture = false } }
         }
         .onChange(of: pickedPhoto) { _, item in if let item { openPicture(item) } }
+        .task { await openDemoPicture() }
         .presentationDetents([.large])
         .preferredColorScheme(.dark)
     }
@@ -136,24 +137,47 @@ struct GroupSetupView: View {
         }
     }
 
-    /// After a picture invite is picked: only the password, so it cannot end up below the fold.
+    /// After a picture invite is picked: only the password, so it cannot end up below the fold. One
+    /// numbered box per word, matching the numbers on the sender's screen.
     private var pictureUnlock: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Picture invite found. Type the password words your friend told you.")
+            Text("Picture invite found. Type the password words your friend told you, word 1 in box 1.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText)
-            TextField("Password words", text: $picturePassword)
-                .focused($passwordFocused)
-                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
-                .submitLabel(.go).onSubmit(unlockPicture)
-                .dlField(focused: passwordFocused) { passwordFocused = true }
-                .accessibilityIdentifier("picture-password-field")
+            // The friend says how many; the picture does not.
+            Picker("Password length", selection: Binding(get: { pictureSlots.count }, set: { pictureSlots.resize(to: $0) })) {
+                ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picture-password-length")
+            ForEach(0..<pictureSlots.count, id: \.self) { index in
+                passwordSlot(index)
+            }
             Button(working ? "Unlocking…" : "Unlock the picture", action: unlockPicture)
                 .buttonStyle(.dlPrimary)
-                .disabled(working || PictureInvite.normalizePassword(picturePassword).isEmpty)
-            Button("Use a different way") { lockedPicture = nil; picturePassword = ""; problem = nil }
+                .disabled(working || pictureSlots.isEmpty)
+            Button("Use a different way") { lockedPicture = nil; pictureSlots = PicturePasswordSlots(); problem = nil }
                 .buttonStyle(.dlSecondary)
         }
-        .onAppear { passwordFocused = true }
+        .onAppear { focusedSlot = 0 }
+    }
+
+    /// Box `index` (shown as index + 1). A space or a pasted run of words moves on to the next boxes.
+    private func passwordSlot(_ index: Int) -> some View {
+        let isLast = index == pictureSlots.count - 1
+        return HStack(spacing: DLSpace.sm) {
+            SlotNumber(number: index + 1)
+            TextField("Word \(index + 1)", text: Binding(
+                get: { pictureSlots.words.indices.contains(index) ? pictureSlots.words[index] : "" },
+                set: { text in if let next = pictureSlots.enter(text, at: index), next != index { focusedSlot = next } }))
+                .focused($focusedSlot, equals: index)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.asciiCapable)
+                .textContentType(.none)
+                .submitLabel(isLast ? .go : .next)
+                .onSubmit { if isLast { unlockPicture() } else { focusedSlot = index + 1 } }
+                .dlField(focused: focusedSlot == index) { focusedSlot = index }
+                .accessibilityLabel("Word \(index + 1) of \(pictureSlots.count)")
+                .accessibilityIdentifier("picture-password-slot-\(index + 1)")
+        }
     }
 
     private func review(_ prepared: PreparedGroup) -> some View {
@@ -230,7 +254,7 @@ struct GroupSetupView: View {
 
     /// Reads the frame of a picked photo; the password is asked for next.
     private func openPicture(_ item: PhotosPickerItem) {
-        problem = nil; lockedPicture = nil; picturePassword = ""
+        problem = nil; lockedPicture = nil; pictureSlots = PicturePasswordSlots()
         Task {
             let data = try? await item.loadTransferable(type: Data.self)
             pickedPhoto = nil
@@ -244,11 +268,28 @@ struct GroupSetupView: View {
         }
     }
 
+    /// UI tests only (`-seed-demo -demo-picture-invite`): Join opens on a throwaway picture invite whose
+    /// password is `demoPicturePassword`, since a test cannot pick a photo from the library.
+    static let demoPicturePassword = "maple river stone owl badge"
+    private func openDemoPicture() async {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-seed-demo"), arguments.contains("-demo-picture-invite"), invite == nil else { return }
+        let password = Self.demoPicturePassword
+        let payload = await Task.detached { () -> [UInt8]? in
+            guard let phrase = try? Phrase.generate(words: 10),
+                  let image = try? PictureInvite.render(phrase: phrase, name: "Porch", password: password)
+            else { return nil }
+            return PictureInvite.read(image)
+        }.value
+        guard let payload else { return }
+        joining = true; lockedPicture = payload
+    }
+
     private func unlockPicture() {
         // Any entry can be tried, so the screen never hints how many words the password has.
-        guard let payload = lockedPicture, !PictureInvite.normalizePassword(picturePassword).isEmpty else { return }
-        passwordFocused = false
-        let password = picturePassword
+        guard let payload = lockedPicture, !pictureSlots.isEmpty else { return }
+        focusedSlot = nil
+        let password = pictureSlots.password
         working = true; problem = nil
         Task {
             let result = await Task.detached { Result { try PictureInvite.unlock(payload, password: password) } }.value
@@ -257,10 +298,10 @@ struct GroupSetupView: View {
             case .success(let opened):
                 typed = opened.phrase.text
                 if name.trimmingCharacters(in: .whitespaces).isEmpty { name = opened.name }
-                lockedPicture = nil; picturePassword = ""
+                lockedPicture = nil; pictureSlots = PicturePasswordSlots()
                 join()
             case .failure(PictureInvite.UnlockError.wrongPassword):
-                problem = "Those words do not open this picture. Check them with your friend."
+                problem = "Those words do not open this picture. Check each word and its number with your friend."
             case .failure:
                 problem = "This picture is damaged. Ask your friend to send it again."
             }
