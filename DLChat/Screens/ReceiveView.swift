@@ -144,14 +144,23 @@ struct ReceiveView: View {
                       : "About \(Int(Modem.duration(bytes: sound.count).rounded(.up))) seconds. Tap Decrypt Sound to hear it, then read it.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             if busy { ProgressView(value: soundPlayer.progress).tint(Color.dlGo).accessibilityLabel("Playback progress") }
-            Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound))) }
+            Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound)), volume: Self.decryptSoundVolume) }
                 .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
+            // Silences it, before or while it plays; it still finishes and the message still opens.
+            Button { Haptics.tap(); soundPlayer.muted.toggle() } label: {
+                Label(soundPlayer.muted ? "Unmute" : "Mute", systemImage: soundPlayer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-sound-mute")
+            .accessibilityValue(soundPlayer.muted ? "Muted" : "On")
             Button("Not now") { Haptics.tap(); soundPlayer.stop(); decode.pendingSound = nil }
                 .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.dlPanel, in: RoundedRectangle.panel())
     }
+
+    /// Decrypt Sound plays a quarter quieter than Send's full-level tones (it is for this phone's ears, not a radio).
+    static let decryptSoundVolume: Float = 0.75
 
     private func openSound(_ sound: Data, note: String?) {
         decode.pendingSound = nil
