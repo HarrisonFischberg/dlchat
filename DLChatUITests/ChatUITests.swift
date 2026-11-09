@@ -37,6 +37,30 @@ final class ChatUITests: XCTestCase {
         shot(app, "chat-sent")
     }
 
+    /// The ^ menu says what is connected and lets the person choose; with nothing chosen, nothing is sent.
+    func testSendByMenuShowsWhatIsConnectedAndCanTurnRelaysOff() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let route = app.buttons["chat-route"]
+        XCTAssertTrue(route.waitForExistence(timeout: 10))
+        route.tap()
+        let summary = app.staticTexts["route-summary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.contains("No relays connected yet"), summary.label)
+        XCTAssertTrue(summary.label.contains("the radio is off"), summary.label)
+        try app.performAccessibilityAudit { $0.auditType == .dynamicType && $0.element?.elementType == .staticText }
+        let relays = app.switches["route-relays"]
+        relays.switches.firstMatch.tap()
+        XCTAssertEqual(relays.value as? String, "0")
+        app.buttons["Done"].tap()
+        let field = app.textFields["chat-field"]
+        field.tap()
+        field.typeText(" test")
+        app.buttons["chat-send"].tap()
+        let problem = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Nothing is chosen'")).firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 5))
+    }
+
     func testNotNowKeepsItOffAndSettingsCanTurnItOn() throws {
         let app = openChat()
         app.buttons["online-not-now"].tap()

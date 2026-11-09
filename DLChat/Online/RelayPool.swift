@@ -24,6 +24,8 @@ final class RelayPool {
     private var session = RelayPool.session(socksPort: nil, isolation: "")
 
     var connectedCount: Int { relays.values.filter(\.isOpen).count }
+    /// Addresses of the relays connected right now.
+    var openRelays: [String] { relays.filter { $0.value.isOpen }.map(\.key).sorted() }
 
     /// `socksPort`: Tor's local proxy; when set, every relay socket (and its DNS lookup) goes through it.
     func connect(_ urls: [URL], via socksPort: UInt16? = nil) {
@@ -87,8 +89,9 @@ final class RelayPool {
     }
 
     /// Sends to every relay; returns how many said OK within `timeout`.
-    func publish(_ event: Online.Event, timeout: Duration = .seconds(6)) async -> Int {
-        let sends = relays.values.map { relay in Task { await relay.publish(event, timeout: timeout) } }
+    /// `skipping`: relay addresses the person chose not to use for this message (Chat's ^ menu).
+    func publish(_ event: Online.Event, timeout: Duration = .seconds(6), skipping: Set<String> = []) async -> Int {
+        let sends = relays.filter { !skipping.contains($0.key) }.values.map { relay in Task { await relay.publish(event, timeout: timeout) } }
         var accepted = 0
         for send in sends where await send.value { accepted += 1 }
         return accepted

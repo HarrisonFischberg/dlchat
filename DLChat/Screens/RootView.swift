@@ -56,6 +56,7 @@ struct RootView: View {
         mesh.wipe()
         let wiped = groups.wipeEverything()
         Hygiene.clearAfterWipe()
+        Notifier.wipe()
         return wiped
     }
 
@@ -202,11 +203,13 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
-            if phase != .active { compose.flush() } else { groups.purgeExpired() }
+            if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
+        // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.
+        .onChange(of: groups.groups.isEmpty, initial: true) { _, empty in if !empty { mesh.startIfWanted() } }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
         .onChange(of: groups.wipes) { _, _ in closeAll() }
@@ -248,6 +251,7 @@ private struct SendView: View {
     let show: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
+    @State private var copiedWords = false
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -279,12 +283,6 @@ private struct SendView: View {
                     guard text.contains(where: \.isNewline) else { return }
                     compose.text = text.filter { !$0.isNewline }
                     focused = false
-                }
-                .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Complete") { focused = false }.font(.dl(.headline)).accessibilityIdentifier("compose-complete")
-                    }
                 }
             HStack(alignment: .firstTextBaseline) {
                 Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
@@ -318,6 +316,16 @@ private struct SendView: View {
             Spacer(minLength: 0)
             Button("Show the words") { focused = false; show() }
                 .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
+            // For a chat app: paste the words there; the other person copies them into Receive > Paste words.
+            Button(copiedWords ? "Copied. Paste into your chat" : "Copy the words") {
+                focused = false
+                guard compose.prepareWords() else { return }
+                Hygiene.copyPlaintext(compose.words.joined(separator: " "))
+                copiedWords = true
+                Task { try? await Task.sleep(for: .seconds(3)); copiedWords = false }
+            }
+            .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+            .accessibilityIdentifier("copy-words")
             ButtonPair {
                 Button("Play as sound") { focused = false; showTones() }
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)

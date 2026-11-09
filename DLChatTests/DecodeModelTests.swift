@@ -78,6 +78,17 @@ final class DecodeModelTests: XCTestCase {
         XCTAssertEqual(message.text, "meet at the church at noon")
     }
 
+    /// Send > Copy the words, pasted from a chat app (which may add a line break or trailing space).
+    func testPastedWordsFromAChatDecode() throws {
+        let (decode, compose) = try makeModels()
+        let words = sentWords(compose, "meet at the church at noon")
+        decode.paste("\n" + words.joined(separator: " ") + "  \n")
+        XCTAssertEqual(decode.entered, words)
+        XCTAssertEqual(decode.typed, "")
+        guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
+        XCTAssertEqual(message.text, "meet at the church at noon")
+    }
+
     func testMissingWordIsRepairedAutomaticallyAndLabelled() async throws {
         let (decode, compose) = try makeModels()
         var words = sentWords(compose, "need water at north gate")

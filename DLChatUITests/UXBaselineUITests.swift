@@ -29,7 +29,7 @@ final class UXBaselineUITests: XCTestCase {
     }
 
     /// The word count stays put while typing (no hint pops in, the box does not grow), and the return
-    /// key or the Complete button closes the keyboard without adding a line break.
+    /// key (the check mark) closes the keyboard without adding a line break.
     func testCountStaysStillAndReturnClosesTheKeyboard() throws {
         let app = launch()
         let field = app.descendants(matching: .any)["compose-field"].firstMatch
@@ -43,11 +43,6 @@ final class UXBaselineUITests: XCTestCase {
         app.typeText("\n")
         XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
         XCTAssertFalse((field.value as? String ?? "").contains("\n"))
-        field.tap()
-        let complete = app.buttons["compose-complete"]
-        XCTAssertTrue(complete.waitForExistence(timeout: 5))
-        complete.tap()
-        XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: 5))
     }
 
     /// Same for the 140 pt phrase box on Join group, the first thing a new tester types into.
@@ -136,6 +131,14 @@ final class UXBaselineUITests: XCTestCase {
         try audit(app)
         app.buttons["meshmap-units"].tap()
         try audit(app)
+        // Radar: first tap shows the bubble, a tap on the bubble opens the details.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hilltop relay'")).firstMatch.tap()
+        let bubble = app.buttons["meshmap-bubble"]
+        XCTAssertTrue(bubble.waitForExistence(timeout: 5))
+        try audit(app)
+        bubble.tap()
+        XCTAssertTrue(app.staticTexts["Radio ID"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
         app.buttons["List"].tap()
         XCTAssertTrue(app.staticTexts["Porch radio"].waitForExistence(timeout: 10))
         try audit(app)

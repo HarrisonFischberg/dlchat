@@ -40,7 +40,8 @@ final class MeshtasticLink: NSObject, RadioLink {
     override init() {
         super.init()
         // Created only when the person turns the radio on, so the Bluetooth prompt comes in context.
-        central = CBCentralManager(delegate: self, queue: .main)
+        // The restore identifier lets iOS relaunch DLChat in the background when the radio reconnects.
+        central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: "dlchat-radio"])
     }
 
     func scan() {
@@ -58,7 +59,8 @@ final class MeshtasticLink: NSObject, RadioLink {
         peripheral = p
         p.delegate = self
         onState?(.connecting)
-        central.connect(p)
+        // Restored by iOS still connected: no didConnect will come, so set the link up now.
+        if p.state == .connected { p.discoverServices([Self.service]) } else { central.connect(p) }
     }
 
     func disconnect() {
@@ -110,7 +112,21 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { onState?(.disconnected) }
+        MainActor.assumeIsolated {
+            onState?(.disconnected)
+            // Keep trying the chosen radio; the pending connect completes when it is reachable again.
+            if wantConnect == peripheral.identifier { central.connect(peripheral) }
+        }
+    }
+
+    /// iOS relaunched DLChat for the radio (background): take back the connection it kept.
+    nonisolated func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        MainActor.assumeIsolated {
+            guard let restored = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first else { return }
+            found[restored.identifier] = restored
+            peripheral = restored
+            restored.delegate = self
+        }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {

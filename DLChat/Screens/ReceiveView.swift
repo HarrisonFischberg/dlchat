@@ -15,6 +15,8 @@ struct ReceiveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scanning = Launch().screen == .scan
     @State private var listening = Launch().screen == .listen
+    @State private var openingSound = false
+    @State private var soundNote: String?
 
     var body: some View {
         ScrollView {
@@ -41,6 +43,15 @@ struct ReceiveView: View {
                             }
                         }
                     }
+                }
+                // Words copied out of a chat app (Send > Copy the words on the other phone).
+                if decode.entered.isEmpty {
+                    PasteButton(payloadType: String.self) { strings in
+                        Task { @MainActor in decode.paste(strings.joined(separator: " ")) }
+                    }
+                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color.dlPanel)
+                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                    .accessibilityIdentifier("paste-words")
                 }
                 ButtonPair {
                     Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
@@ -69,6 +80,11 @@ struct ReceiveView: View {
                         Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
                     }
                     .padding(.top, DLSpace.sm)
+                    Button("Open a sound file") { openingSound = true }
+                        .buttonStyle(.dlSecondary).accessibilityIdentifier("open-sound")
+                    if let soundNote {
+                        Text(soundNote).font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+                    }
                     Button("Received messages and rooms") { showingHistory = true }
                         .buttonStyle(.dlSecondary).accessibilityIdentifier("history-button")
                 }
@@ -76,6 +92,13 @@ struct ReceiveView: View {
             .padding(DLSpace.md)
         }
         .scrollDismissesKeyboard(.interactively)
+        .fileImporter(isPresented: $openingSound, allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { return }
+            guard let bursts = SoundFile.bursts(in: url) else { soundNote = "DLChat cannot read that sound file."; return }
+            soundNote = bursts.contains(where: { decode.readHeard($0) }) ? nil
+                : (bursts.isEmpty ? "No message tones found in that sound. If it was sent as a voice message, ask for it as a file."
+                                  : "That sound holds a message that is not for your groups.")
+        }
         .fullScreenCover(isPresented: $scanning) {
             QRScanView(title: "Scan a message", rejected: "That code is not a message for your groups.",
                        onFound: { decode.readScanned($0) }) { scanning = false }
