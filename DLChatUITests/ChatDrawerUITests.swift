@@ -25,10 +25,14 @@ final class ChatDrawerUITests: XCTestCase {
     func testChatOpensOnTheDrawerWithFourSections() throws {
         let app = launch()
         app.buttons["Chat"].tap()
+        XCTAssertTrue(app.buttons["drawer-add-contact"].waitForExistence(timeout: 5))
+        // The drawer is a lazy List: lower section headers exist only once scrolled on screen.
         for key in ["groups", "direct", "public", "nodes"] {
-            XCTAssertTrue(app.buttons["drawer-section-\(key)"].waitForExistence(timeout: 5), "section \(key)")
+            let header = app.buttons["drawer-section-\(key)"]
+            for _ in 0..<4 where !header.waitForExistence(timeout: 2) { app.swipeUp() }
+            XCTAssertTrue(header.exists, "section \(key)")
         }
-        XCTAssertTrue(app.buttons["drawer-add-contact"].exists)
+        for _ in 0..<4 where !app.buttons["drawer-group-Demo group"].isHittable { app.swipeDown() }
         // A group opens its chat; Chats goes back; Chat remembers the open chat across tabs.
         app.openDemoGroupFromDrawer()
         XCTAssertTrue(app.buttons["chat-back"].waitForExistence(timeout: 5))

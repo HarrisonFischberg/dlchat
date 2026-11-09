@@ -351,7 +351,7 @@ public enum Direct {
     // MARK: Public relays (Nostr)
 
     static func mailboxKey(root: Data, on date: Date) -> P256K.Schnorr.PrivateKey {
-        let secret = HMAC<SHA256>.authenticationCode(for: Data("DLChat/direct/v1/mailbox \(Online.dayString(date))".utf8),
+        let secret = HMAC<CryptoKit.SHA256>.authenticationCode(for: Data("DLChat/direct/v1/mailbox \(Online.dayString(date))".utf8),
                                                      using: SymmetricKey(data: root))
         // A 32-byte HMAC is a valid secp256k1 scalar except with negligible probability.
         return try! P256K.Schnorr.PrivateKey(dataRepresentation: Data(secret))
