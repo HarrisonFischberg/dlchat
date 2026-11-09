@@ -1,5 +1,6 @@
 import DLCore
 import SwiftUI
+import UIKit
 
 /// The group's conversation: what was sent and received, by any way, oldest first, with a box to
 /// send online. The first visit asks once whether to go online, and says what relays can see.
@@ -163,9 +164,8 @@ struct ChatView: View {
                 .padding(DLSpace.md)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id, initial: true) { _, last in
-                if let last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) } }
-            }
+            .accessibilityIdentifier("chat-scroll")
+            .modifier(StaysAtNewest(proxy: proxy, conversation: group?.id, newest: messages.last?.id))
         }
     }
 
@@ -353,6 +353,41 @@ enum ChatSender {
         let skipped = route.skipped
         Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil, useRelays: relays, skipping: skipped) }
         return nil
+    }
+}
+
+/// Keeps a conversation at its newest message, as Harold asked: it opens at the bottom, follows every
+/// new message (sent or received, even when the person had scrolled up to read history), and stays at
+/// the bottom when the keyboard opens or closes or a bubble grows (e.g. "waiting" turning into "sent").
+/// Used by the group chat and the Meshtastic chats.
+struct StaysAtNewest<ID: Hashable>: ViewModifier {
+    let proxy: ScrollViewProxy
+    /// Which conversation is showing (the group, or the Meshtastic chat): a change jumps without gliding.
+    let conversation: AnyHashable?
+    let newest: ID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            // Starts at the bottom, and holds the bottom when the content or the visible area changes size.
+            .defaultScrollAnchor(.bottom)
+            .onChange(of: Place(conversation: conversation, newest: newest), initial: true) { old, now in
+                // Opening or switching conversations jumps; a new message in the same one glides.
+                toBottom(animated: old.conversation == now.conversation && old.newest != nil)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in toBottom(animated: true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in toBottom(animated: true) }
+    }
+
+    private struct Place: Equatable { let conversation: AnyHashable?, newest: ID? }
+
+    private func toBottom(animated: Bool) {
+        guard let newest else { return }
+        if animated && !reduceMotion {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(newest, anchor: .bottom) }
+        } else {
+            proxy.scrollTo(newest, anchor: .bottom)
+        }
     }
 }
 
