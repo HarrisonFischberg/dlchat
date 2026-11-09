@@ -57,6 +57,11 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var callSign: CallSign? = nil
     /// Chat: the fingerprint of the earlier message this one answers (swipe to reply; see DLCore `ReplyTo`).
     var replyTo: UInt32? = nil
+    /// Read receipts: the message's reference, the same on every phone (`ReadReceipt.ref`).
+    var receiptRef: UInt64? = nil
+    /// Received: this phone already said it read it. Sent: the readers' tags that said so.
+    var receiptSent: Bool? = nil
+    var readBy: [UInt16]? = nil
 
     var isOutgoing: Bool { outgoing == true }
     var isOpenedInReceive: Bool { opened == true }

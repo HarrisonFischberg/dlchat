@@ -350,6 +350,13 @@ final class OnlineModel {
         }
     }
 
+    /// A read receipt to the group's relays. Not stored, not queued: if no relay takes it, it is dropped.
+    func sendReceipt(wire: Data, groupID: UUID, keys: Keys) async {
+        guard isOn, let event = try? Online.event(wire: wire, keys: keys) else { return }
+        seen.insert(event.id)
+        _ = await pool(for: groupID).publish(event)
+    }
+
     // MARK: Support
 
     /// Settings → Send anonymously needs online chat on, with Tor.
@@ -387,6 +394,12 @@ final class OnlineModel {
     /// in memory only if it is read once. False if no group here opens it.
     @discardableResult
     func store(wire: Data, id: String = UUID().uuidString) -> Bool {
+        // A read receipt: noted on our sent messages (if receipts are on here), never shown as a message.
+        let receiptKeys = groups.receiptKeySets()
+        if let receipt = ReadReceipt.open(wire: wire, trying: receiptKeys.map { $0.keys }) {
+            groups.applyReceipt(receipt, groupID: receiptKeys[receipt.keysIndex].groupID)
+            return true
+        }
         let keySets = groups.keySets()
         guard let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
         let keySet = keySets[message.keysIndex]
@@ -399,7 +412,7 @@ final class OnlineModel {
                                            callSign: message.callSign, replyTo: message.replyTo?.fingerprint))
             arrivals += 1
             Notifier.newMessage()
-        } else if groups.record(message, from: keySet) == .new {
+        } else if groups.record(message, from: keySet, chat: true) == .new {
             arrivals += 1
             Notifier.newMessage()
         }

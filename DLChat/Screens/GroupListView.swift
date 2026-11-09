@@ -209,6 +209,14 @@ struct GroupDetailView: View {
                     Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
 
+                    Text("Read receipts").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    Toggle("Send and see read receipts", isOn: Binding(get: { groups.receiptGroups.contains(group.id) },
+                                                                      set: { Haptics.tap(); groups.setReceipts($0, for: group) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("group-read-receipts")
+                    Text("Off unless you turn it on, and only for this group. Both ways or not at all: with it on, your phone tells the group which messages you've seen in Chat, and your messages show \"Read by\" counting others who turned it on too. People with it off never send or see any. It shows when you're using DLChat, and each receipt is one more sealed post on the relays and, with the radio on, one more radio transmission. Encrypted words and sounds aren't reported: \"Decrypted\" covers those.")
+                        .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+
                     if removeFailed {
                         Text("The group could not be removed. Its keys are still on this phone.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)

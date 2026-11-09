@@ -22,6 +22,8 @@ final class GroupModel {
     /// Bumped when a chat message is stored, so the chat screen reloads.
     var chatVersion = 0
     private(set) var activeID: UUID?
+    /// Groups this phone has read receipts on for (cached: each store read decrypts the file).
+    private(set) var receiptGroups: Set<UUID> = []
 
     /// The group Send, History and rooms follow: the chosen one, else the first in the list.
     var activeGroup: ChatGroup? { groups.first { $0.id == activeID } ?? groups.first }
@@ -56,11 +58,13 @@ final class GroupModel {
             groups = try book.groups()
             activeID = try book.activeGroupID()
             callSign = try book.callSign()
+            receiptGroups = try book.receiptGroups()
             loadFailed = false
         } catch {
             groups = []
             activeID = nil
             callSign = nil
+            receiptGroups = []
             loadFailed = true
         }
     }
@@ -157,10 +161,11 @@ final class GroupModel {
     }
 
     /// `opened`: decrypted in Receive. Kept for History, never shown in Chat.
-    func record(_ message: ReadMessage, from keySet: KeySet, opened: Bool = false) -> RecordResult {
+    /// `chat`: arrived by a chat carrier, so read receipts may report it.
+    func record(_ message: ReadMessage, from keySet: KeySet, opened: Bool = false, chat: Bool = false) -> RecordResult {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
         defer { chatVersion += 1 }
-        return (try? book.record(message, group: group, room: keySet.room, opened: opened)) ?? .new
+        return (try? book.record(message, group: group, room: keySet.room, opened: opened, chat: chat)) ?? .new
     }
 
     /// Deleted, purged or already read once: a relay's copy is not shown again.
@@ -191,6 +196,32 @@ final class GroupModel {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return }
         try? book.recordSent(message, group: group, room: keySet.room, via: via, relays: relays)
         chatVersion += 1
+    }
+
+    // MARK: Read receipts
+
+    func setReceipts(_ on: Bool, for group: ChatGroup) {
+        try? book.setReceipts(on, for: group.id)
+        reload()
+        chatVersion += 1
+    }
+
+    /// What to send for a group: this phone's reader tag, the group's receipt keys, and the messages not
+    /// yet reported (now marked as reported). Nil when receipts are off or nothing is new.
+    func takeReceipt(for group: ChatGroup) -> (reader: UInt16, keys: Keys, refs: [UInt64])? {
+        guard receiptGroups.contains(group.id), let setting = (try? book.receiptSetting(for: group.id)) ?? nil,
+              let keys = (try? book.keys(for: group)) ?? nil,
+              let refs = try? book.takeUnreported(groupID: group.id), !refs.isEmpty else { return nil }
+        return (setting.reader, keys.receiptKeys, refs)
+    }
+
+    /// Every group's receipt keys, in group order, for opening a receipt.
+    func receiptKeySets() -> [(groupID: UUID, keys: Keys)] {
+        groups.compactMap { group in ((try? book.keys(for: group)) ?? nil).map { (group.id, $0.receiptKeys) } }
+    }
+
+    func applyReceipt(_ receipt: ReadReceipt.Opened, groupID: UUID) {
+        if (try? book.applyReceipt(groupID: groupID, reader: receipt.reader, refs: receipt.refs)) == true { chatVersion += 1 }
     }
 
     /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.

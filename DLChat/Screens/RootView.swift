@@ -216,7 +216,8 @@ struct RootView: View {
                     decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
                 }, openSound: { sound in
                     decode.clear(); decode.pendingSound = sound; mode = 1
-                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                canRead: scenePhase == .active && !lock.coversApp) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
 
             }
         }
