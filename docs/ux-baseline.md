@@ -42,10 +42,11 @@ Audit run in T020 (2026-11-03) from a code grep of `DLChat/` and prior screensho
 
 ## Accessibility audit
 
-`UXBaselineUITests.testAccessibilityAuditOnTheMainScreens` runs `performAccessibilityAudit()` on Send, Receive, Settings and Safety. It passes with two recorded exceptions:
+`UXBaselineUITests.testAccessibilityAuditOnTheMainScreens` runs `performAccessibilityAudit()` on Send, Receive, Settings (top and scrolled) and Safety. It passes with three recorded exceptions:
 
 1. Dynamic Type findings on buttons and text inside a `ViewThatFits` (top bar, `ButtonPair`, Send screen). The audit changes the text size, the layout swaps, and the audit reports the font as unsupported; which element it names varies by run. Not proven to be a false positive, only unexplained; the AXXL and AXXXL screenshots show the labels scaling. The audit did find one real problem, fixed here: button labels truncated at the largest sizes and a clipped placeholder in the Receive word field.
 2. Contrast on disabled controls (dimmed Undo, Set PIN): exempt under WCAG 1.4.3.
+3. Contrast on an element cut off by the screen edge or by the edge of the Settings scroll view (2026-11-09: the Notifications row at the bottom of Settings once the Call sign section pushed it down, and a note half-scrolled under the top of the sheet). The audit measured the half-hidden text against what lies past the edge. Settings is now audited at the top and twice more after scrolling, so every row is also checked fully on screen.
 
 Not run: audit on the lock screen, Tones, QR, Nearby, Practice, group list, History and document screens; no VoiceOver pass on a device.
 

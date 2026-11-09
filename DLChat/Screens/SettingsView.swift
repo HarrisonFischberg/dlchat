@@ -266,6 +266,7 @@ struct SettingsView: View {
                 .padding(DLSpace.md)
             }
             .scrollDismissesKeyboard(.interactively)
+            .accessibilityIdentifier("settings-scroll")
         }
         .preferredColorScheme(.dark)
         .tint(Color.dlGo)

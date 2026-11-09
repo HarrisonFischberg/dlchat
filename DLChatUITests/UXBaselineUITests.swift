@@ -127,7 +127,10 @@ final class UXBaselineUITests: XCTestCase {
 
         app.buttons["settings-button"].tap()
         XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
-        try audit(app)
+        let settings = app.scrollViews["settings-scroll"]
+        try audit(app, clippedBy: settings)
+        // Settings is longer than the screen: the rows below the first screen are audited once scrolled to.
+        for _ in 0..<2 { settings.swipeUp(); try audit(app, clippedBy: settings) }
         app.buttons["Done"].tap()
 
         app.buttons["safety-button"].tap()
@@ -162,18 +165,26 @@ final class UXBaselineUITests: XCTestCase {
         try audit(app)
     }
 
-    /// Runs the system audit. Two recorded exceptions (docs/ux-baseline.md, "Accessibility audit"):
+    /// Runs the system audit. Three recorded exceptions (docs/ux-baseline.md, "Accessibility audit"):
     /// 1. The Dynamic Type check is reported on buttons and text that sit in a `ViewThatFits` (the top
     ///    bar, `ButtonPair`, the Send screen). The audit changes the text size, the layout swaps, and
     ///    it cannot follow the element, so it calls the font unsupported. Dynamic Type is checked by
     ///    the AXXL and AXXXL screenshots instead.
     /// 2. A contrast finding on a disabled control: dimmed on purpose and exempt (WCAG 1.4.3).
+    /// 3. A contrast finding on an element cut off by the screen edge or by the edge of `clip` (a scroll view):
+    ///    the audit samples the pixels past the edge, not the element's own background. Settings is audited
+    ///    at several scroll positions, so each row is also checked whole.
     /// Every other finding fails the test.
-    private func audit(_ app: XCUIApplication) throws {
+    private func audit(_ app: XCUIApplication, clippedBy clip: XCUIElement? = nil) throws {
+        let window = app.windows.firstMatch.frame
+        let visible = clip.map { $0.frame.intersection(window) } ?? window
         try app.performAccessibilityAudit { issue in
             let element = issue.element
             // Disabled controls are dimmed on purpose and exempt from contrast rules (WCAG 1.4.3).
-            if issue.auditType == .contrast { return element?.isEnabled == false }
+            if issue.auditType == .contrast {
+                guard let element else { return false }
+                return !element.isEnabled || !visible.contains(element.frame)
+            }
             guard issue.auditType == .dynamicType else { return false }
             return element?.elementType == .button || element?.elementType == .staticText
         }
