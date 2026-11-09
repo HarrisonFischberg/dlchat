@@ -102,7 +102,9 @@ struct MeshChatView: View {
             ScrollView {
                 LazyVStack(spacing: DLSpace.sm) {
                     if messages.isEmpty {
-                        Text(conversation.isDirect ? "No messages with this radio yet." : "Nothing heard on this channel since DLChat opened. Messages here are not saved.")
+                        Text(conversation.isDirect ? "No messages with this radio yet."
+                             : mesh.keep == .off ? "Nothing heard on this channel since DLChat opened. Messages here are not saved."
+                                                 : "Nothing heard on this channel in the time you keep Meshtastic chats.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -111,9 +113,8 @@ struct MeshChatView: View {
                 .padding(DLSpace.md)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id, initial: true) { _, last in
-                if let last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) } }
-            }
+            .accessibilityIdentifier("mesh-chat-scroll")
+            .modifier(StaysAtNewest(proxy: proxy, conversation: conversation, newest: messages.last?.id))
         }
     }
 
@@ -168,6 +169,9 @@ private struct MeshComposer: View {
     @State private var text = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
+    /// A new box after each send, and the sent text kept out of it: voice typing writes it back.
+    @State private var field = 0
+    @State private var echo = SentEcho()
 
     private var bytes: Int { text.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count }
 
@@ -184,11 +188,17 @@ private struct MeshComposer: View {
                     .focused($focused)
                     .font(.dl(.body))
                     .foregroundStyle(Color.dlText)
-                    .textInputAutocapitalization(.sentences).autocorrectionDisabled()
+                    .proseKeyboard()
                     .padding(.vertical, 12).padding(.leading, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("mesh-field")
-                    .onChange(of: text) { problem = nil }
+                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+                    .task(id: field) { if field > 0 { focused = true } }
+                    .id(field)
+                    .onChange(of: text) {
+                        problem = nil
+                        if echo.isEcho(text) { text = "" }
+                    }
                 if bytes > limit * 3 / 4 {
                     Text("\(bytes)/\(limit)").font(.dl(.caption, .semibold)).monospacedDigit()
                         .foregroundStyle(bytes > limit ? Color.dlWarn : Color.dlSoft)
@@ -217,7 +227,9 @@ private struct MeshComposer: View {
             problem = why
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         } else {
+            echo.sent(text)
             text = ""
+            field += 1
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }

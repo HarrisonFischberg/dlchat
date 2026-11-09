@@ -170,4 +170,48 @@ final class ComposeModelTests: XCTestCase {
         XCTAssertNotNil(model.problem)
         XCTAssertTrue(model.words.isEmpty)
     }
+
+    /// Voice typing writes the text it heard back into the box after Send empties it. That echo is
+    /// dropped, and the emptied box is what gets saved as the draft.
+    func testSentTextWrittenBackByVoiceTypingIsDropped() async throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        let groups = GroupModel(vault: vault)
+        let model = ComposeModel(groups: groups)
+        model.syncGroup()
+        model.text = "meet at the bridge"
+        model.flush()
+        model.sent()
+        XCTAssertEqual(model.text, "")
+
+        model.text = "meet at the bridge"  // dictation's write-back
+        XCTAssertEqual(model.text, "")
+        XCTAssertEqual(model.count, 0)
+        model.text = "meet at the bridge "  // with the space dictation adds
+        XCTAssertEqual(model.text, "")
+
+        // Something new is typed as usual.
+        model.text = "meet at the gate"
+        XCTAssertEqual(model.text, "meet at the gate")
+        model.text = ""
+        try await Task.sleep(for: .milliseconds(600))  // past the draft autosave
+        XCTAssertEqual(ComposeModel(groups: GroupModel(vault: vault)).draftAfterSync, "")
+    }
+
+    func testSentEchoOnlyMatchesTheSameTextSoonAfter() {
+        var echo = SentEcho()
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(echo.isEcho("", now: start), "nothing sent yet")
+        echo.sent("hello porch", now: start)
+        XCTAssertTrue(echo.isEcho("hello porch", now: start.addingTimeInterval(1)))
+        XCTAssertTrue(echo.isEcho(" hello porch ", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("hello", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("hello porch", now: start.addingTimeInterval(SentEcho.window + 1)), "sending it again later is fine")
+    }
+}
+
+private extension ComposeModel {
+    /// The draft a fresh model loads for the first group.
+    var draftAfterSync: String { syncGroup(); return text }
 }

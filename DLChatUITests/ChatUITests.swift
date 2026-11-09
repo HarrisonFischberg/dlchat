@@ -37,6 +37,34 @@ final class ChatUITests: XCTestCase {
         shot(app, "chat-sent")
     }
 
+    /// Once a message is sent, the box empties for the next one, with the keyboard still up,
+    /// and stays empty (the draft autosave must not bring the sent text back).
+    func testSendEmptiesTheMessageBox() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("box should empty")
+        app.buttons["chat-send"].tap()
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: box should empty.'")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10))
+        let empty = NSPredicate(format: "NOT (value CONTAINS 'box should empty')")
+        expectation(for: empty, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        sleep(1)  // past the draft autosave
+        XCTAssertFalse((field.value as? String ?? "").contains("box should empty"), "still in the box: \(field.value ?? "")")
+        XCTAssertFalse(app.buttons["chat-send"].isEnabled, "Send is off once the box is empty")
+        // The keyboard stays up, and the next message types into an empty box.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays up after Send")
+        field.typeText("next one")
+        XCTAssertEqual(field.value as? String, "next one")
+    }
+
     /// The ^ menu says what is connected and lets the person choose; with nothing chosen, nothing is sent.
     func testSendByMenuShowsWhatIsConnectedAndCanTurnRelaysOff() throws {
         let app = openChat()
@@ -64,7 +92,8 @@ final class ChatUITests: XCTestCase {
     func testNotNowKeepsItOffAndSettingsCanTurnItOn() throws {
         let app = openChat()
         app.buttons["online-not-now"].tap()
-        let status = app.descendants(matching: .any)["online-status"].firstMatch
+        // The status lines fold after a moment into one line (ChatStatusUITests covers the folding).
+        let status = app.buttons["chat-status-summary"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
         XCTAssertTrue(status.label.contains("Online chat is off"), status.label)
         app.buttons["settings-button"].tap()
@@ -107,6 +136,106 @@ final class ChatUITests: XCTestCase {
         XCTAssertEqual(radio.value as? String, "0")
         XCTAssertFalse(app.descendants(matching: .any)["radio-status"].exists)
         shot(app, "settings-radio")
+    }
+
+    /// Swipe a bubble to the right to reply: a "Replying to" bar shows above the box, the sent reply
+    /// quotes the original, and the bar can be cancelled.
+    func testSwipeToReplyQuotesTheOriginal() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("bring water")
+        app.buttons["chat-send"].tap()
+        let original = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: bring water.'")).firstMatch
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+
+        // Swipe, then cancel: nothing changes.
+        original.swipeRight()
+        let replying = app.descendants(matching: .any)["chat-replying"]
+        XCTAssertTrue(replying.waitForExistence(timeout: 5))
+        app.buttons["chat-reply-cancel"].tap()
+        XCTAssertFalse(replying.waitForExistence(timeout: 2))
+
+        // Swipe again and answer.
+        original.swipeRight()
+        XCTAssertTrue(replying.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Replying to your message"].exists)
+        shot(app, "chat-replying")
+        field.tap()
+        field.typeText("how much")
+        app.buttons["chat-send"].tap()
+        let reply = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'You: how much.' AND label CONTAINS 'Reply to you: bring water'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10))
+        XCTAssertFalse(replying.exists, "the reply bar closes once the reply is on its way")
+        shot(app, "chat-reply-sent")
+    }
+
+    /// Chat stays at the newest message: after sending, even when scrolled up to read history; when the
+    /// keyboard closes; and when the tab is opened again.
+    func testChatStaysAtTheNewestMessage() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        // Enough messages to fill more than a screen.
+        for n in 1...12 { send(app, field, "note \(n)") }
+        let scroll = app.scrollViews["chat-scroll"]
+        XCTAssertTrue(atBottom(app, scroll, "note 12"), "after sending")
+
+        // Scrolled up to read history: sending again comes back down.
+        for _ in 0..<3 { scroll.swipeDown() }
+        XCTAssertFalse(atBottom(app, scroll, "note 12"), "the swipe scrolled up")
+        send(app, field, "note 13")
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "sending while scrolled up")
+
+        // Closing the keyboard (by dragging the conversation) ends at the newest message.
+        // Interactive dismissal only closes the keyboard when the drag reaches it, so drag from the
+        // conversation down to the bottom of the screen (a swipe inside the scroll view never gets there).
+        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        wait(for: [gone], timeout: 5)
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard closed")
+
+        // Opening the keyboard again keeps the newest message above it.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard opened")
+
+        // Leaving Chat and coming back opens at the newest message.
+        app.buttons["Receive"].tap()
+        app.buttons["Chat"].tap()
+        XCTAssertTrue(atBottom(app, app.scrollViews["chat-scroll"], "note 13"), "reopening Chat")
+        shot(app, "chat-at-newest")
+    }
+
+    private func send(_ app: XCUIApplication, _ field: XCUIElement, _ text: String) {
+        if !app.keyboards.firstMatch.exists { field.tap() }
+        field.typeText(text)
+        app.buttons["chat-send"].tap()
+        XCTAssertTrue(bubble(app, text).waitForExistence(timeout: 10), text)
+    }
+
+    private func bubble(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "You: \(text).")).firstMatch
+    }
+
+    /// The message's bubble is on screen, inside the conversation and above the message box.
+    private func atBottom(_ app: XCUIApplication, _ scroll: XCUIElement, _ text: String) -> Bool {
+        let b = bubble(app, text), field = app.textFields["chat-field"]
+        let deadline = Date().addingTimeInterval(3)
+        repeat {
+            if b.exists, field.exists, !b.frame.isEmpty,
+               b.frame.minY >= scroll.frame.minY - 1, b.frame.maxY <= min(scroll.frame.maxY, field.frame.minY) + 1 { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < deadline
+        return false
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

@@ -82,6 +82,44 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertEqual(relay.storedCount, 1)
     }
 
+    /// Swipe to reply: the reply names the original by a reference both phones compute alike, it is kept
+    /// on both sides, and it survives being queued and sealed again.
+    func testReplyPointsAtTheSameOriginalOnBothPhones() async throws {
+        let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
+        let phrase = try Phrase.generate(words: 10)
+        let a = try phone(phrase, relay: URL(string: "ws://127.0.0.1:1")!), b = try phone(phrase, relay: relay.url)
+        a.online.setEnabled(true); a.online.setActive(true)
+        let keySetA = a.groups.keySets().first { $0.room == "" }!, keySetB = b.groups.keySets().first { $0.room == "" }!
+        let groupA = a.groups.groups[0].id, groupB = b.groups.groups[0].id
+
+        // B asks; A receives it.
+        let question = try Composer.composeNearby(text: "where are you?", keys: keySetB.keys)
+        XCTAssertTrue(a.online.store(wire: NearbyWire.wire(frame: question, ttl: 0)))
+        XCTAssertTrue(b.online.store(wire: NearbyWire.wire(frame: question, ttl: 0)))
+        let heard = try XCTUnwrap(a.groups.chatMessages(groupID: groupA).first)
+
+        // A swipes on it and answers; no relay is reachable, so the reply waits.
+        let replyFrame = try Composer.composeNearby(text: "at the gate", keys: keySetA.keys, replyTo: heard.reference)
+        _ = await a.online.send(wire: NearbyWire.wire(frame: replyFrame, ttl: 0), keySet: keySetA)
+        let queued = try XCTUnwrap(a.groups.chatMessages(groupID: groupA).first { $0.isOutgoing })
+        XCTAssertEqual(queued.via, "queued")
+        XCTAssertEqual(queued.replyTo, heard.reference.fingerprint)
+
+        // A relay is reachable: the reply is sealed again and still points at the question.
+        a.online.setRelays([relay.url.absoluteString])
+        try await waitFor { a.groups.chatMessages(groupID: groupA).first { $0.isOutgoing }?.via?.hasPrefix("online") == true }
+        let sent = try XCTUnwrap(a.groups.chatMessages(groupID: groupA).first { $0.isOutgoing })
+        XCTAssertEqual(sent.replyTo, heard.reference.fingerprint)
+
+        // B receives the reply: its own copy of the question is the one it points at.
+        XCTAssertTrue(b.online.store(wire: NearbyWire.wire(frame: replyFrame, ttl: 0)))
+        let onB = b.groups.chatMessages(groupID: groupB)
+        let reply = try XCTUnwrap(onB.first { $0.text == "at the gate" })
+        let original = try XCTUnwrap(onB.first { $0.reference.fingerprint == reply.replyTo })
+        XCTAssertEqual(original.text, heard.text)
+        XCTAssertNil(original.replyTo)
+    }
+
     func testReadOnceIsNeverStoredAndWipeForgets() async throws {
         let relay = try MockRelay(); try await relay.start(); defer { relay.stop() }
         let phrase = try Phrase.generate(words: 10)
@@ -133,6 +171,34 @@ final class OnlineModelTests: XCTestCase {
         let relaunched = OnlineModel(groups: b.groups, defaults: UserDefaults(suiteName: "dlchat.online.tests.\(UUID().uuidString)")!)
         _ = relaunched.store(wire: sealed)
         XCTAssertTrue(relaunched.transient.isEmpty)
+    }
+
+    /// Settings > Call sign: sealed into the sender's chat messages, shown with what the friend
+    /// receives (kept or read once), kept across a relaunch, and gone after a wipe.
+    func testCallSignTravelsSealedAndAWipeRemovesIt() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        XCTAssertNil(a.groups.callSign)
+        let sign = try XCTUnwrap(CallSign("hf", color: 2))
+        a.groups.setCallSign(sign)
+        XCTAssertEqual(a.groups.callSign?.letters, "HF")
+
+        XCTAssertTrue(b.online.store(wire: wire("on my way", from: a)))
+        let stored = try XCTUnwrap(b.groups.chatMessages(groupID: b.groups.groups[0].id).first)
+        XCTAssertEqual(stored.text, "on my way")
+        XCTAssertEqual(stored.callSign, sign)
+        XCTAssertTrue(b.online.store(wire: wire("read me once", from: a, readOnce: true)))
+        XCTAssertEqual(b.online.transient.first?.callSign, sign)
+
+        // Without one, nothing is shown.
+        XCTAssertTrue(a.online.store(wire: wire("no sign here", from: b)))
+        XCTAssertNil(a.groups.chatMessages(groupID: a.groups.groups[0].id).first { $0.text == "no sign here" }?.callSign)
+
+        a.groups.reload()
+        XCTAssertEqual(a.groups.callSign, sign, "kept in the sealed store")
+        XCTAssertTrue(a.groups.wipeEverything())
+        XCTAssertNil(a.groups.callSign)
     }
 
     /// CODE_AUDIT §5.5: with retention "Don't keep", a message nothing took is still queued, and a

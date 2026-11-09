@@ -6,12 +6,11 @@ struct ReceiveView: View {
     let decode: DecodeModel
     let groups: GroupModel
     let radioGate: (@escaping () -> Void) -> Void
-    /// Puts a reply in the Send box for the given group and room.
-    var reply: ((String, UUID, String) -> Void)?
-    var hasDraft: ((UUID) -> Bool)?
+    /// Acknowledged: posts "Decrypted" in the given group and room's chat and opens Chat. Returns the problem to show, or nil once sent.
+    var acknowledge: ((UUID, String) -> String?)?
     @FocusState private var focused: Bool
     @State private var showingHistory = false
-    @State private var copied = false
+    @State private var ackProblem: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scanning = Launch().screen == .scan
     @State private var listening = Launch().screen == .listen
@@ -119,6 +118,7 @@ struct ReceiveView: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { soundPlayer.stop() } }
         .onDisappear { soundPlayer.stop() }
+        .onChange(of: decode.outcome) { ackProblem = nil }
         .fileImporter(isPresented: $openingSound, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
             guard let bursts = SoundFile.bursts(in: url) else { soundNote = "DLChat cannot read that sound file."; return }
@@ -145,14 +145,23 @@ struct ReceiveView: View {
                       : "About \(Int(Modem.duration(bytes: sound.count).rounded(.up))) seconds. Tap Decrypt Sound to hear it, then read it.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             if busy { ProgressView(value: soundPlayer.progress).tint(Color.dlGo).accessibilityLabel("Playback progress") }
-            Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound))) }
+            Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound)), volume: Self.decryptSoundVolume) }
                 .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
+            // Silences it, before or while it plays; it still finishes and the message still opens.
+            Button { Haptics.tap(); soundPlayer.muted.toggle() } label: {
+                Label(soundPlayer.muted ? "Unmute" : "Mute", systemImage: soundPlayer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-sound-mute")
+            .accessibilityValue(soundPlayer.muted ? "Muted" : "On")
             Button("Not now") { Haptics.tap(); soundPlayer.stop(); decode.pendingSound = nil }
                 .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.dlPanel, in: RoundedRectangle.panel())
     }
+
+    /// Decrypt Sound plays a quarter quieter than Send's full-level tones (it is for this phone's ears, not a radio).
+    static let decryptSoundVolume: Float = 0.75
 
     private func openSound(_ sound: Data, note: String?) {
         decode.pendingSound = nil
@@ -217,27 +226,19 @@ struct ReceiveView: View {
     @ViewBuilder private func messageCard(_ message: ReadMessage, groupName: String?) -> some View {
         Text(message.text).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
             .accessibilityIdentifier("decoded-text")
-        let once = message.readOnce
-        if !once {
-            Button(copied ? "Copied for 1 minute" : "Copy text") {
-                Hygiene.copyPlaintext(message.text)
-                copied = true
-                Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+        // The only action: Acknowledged posts "Decrypted" in Chat (never the words) and opens Chat.
+        // Not acknowledged, nothing is posted. The decrypted text is never copied or put in Chat.
+        if let acknowledge, let target = decode.replyTarget(for: message) {
+            if let ackProblem {
+                Label(ackProblem, systemImage: "exclamationmark.triangle").font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("acknowledge-problem")
             }
-            .buttonStyle(.dlSecondary).accessibilityIdentifier("copy-text")
-            .sensoryFeedback(.success, trigger: copied) { _, now in now }
-        }
-        if let reply, let target = decode.replyTarget(for: message) {
-            if hasDraft?(target.groupID) ?? false {
-                Text("To reply \"got it\", send or clear your draft in Send first.")
-                    .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-                    .accessibilityIdentifier("reply-draft-note")
-            } else {
-                // A read-once message is not quoted: the reply is saved as a draft.
-                Button("Reply: got it") { reply(DecodeModel.gotItText(for: once ? "" : message.text), target.groupID, target.room) }
-                    .buttonStyle(.dlPrimary).accessibilityIdentifier("reply-got-it")
-                    .accessibilityHint("Puts a short reply in Send, so the sender knows it arrived")
+            Button("Acknowledged") {
+                ackProblem = acknowledge(target.groupID, target.room)
+                if ackProblem == nil { decode.clear() } else { Haptics.warn() }
             }
+            .buttonStyle(.dlPrimary).accessibilityIdentifier("acknowledge")
+            .accessibilityHint("Posts Decrypted in Chat, without the message, and opens Chat")
         }
         if let repair = message.repair {
             Label(repairNote(repair), systemImage: "wrench.and.screwdriver")

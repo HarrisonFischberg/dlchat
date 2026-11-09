@@ -12,6 +12,7 @@ struct GroupListView: View {
     let openMesh: (MeshConversation) -> Void
     let done: () -> Void
     @State private var showingNodes = false
+    @State private var showingHistory = false
     @State private var creating = false
     @State private var removing: ChatGroup?
     @State private var removeFailed = false
@@ -52,7 +53,7 @@ struct GroupListView: View {
                     .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
                 }
                 if !groups.groups.isEmpty {
-                    MeshSection(mesh: mesh, openChat: openMesh) { showingNodes = true }
+                    MeshSection(mesh: mesh, openChat: openMesh, showNodes: { showingNodes = true }, showHistory: { showingHistory = true })
                 }
             }
             .scrollContentBackground(.hidden)
@@ -70,6 +71,7 @@ struct GroupListView: View {
                 if let detailID { GroupDetailView(groups: groups, groupID: detailID) }
             }
             .navigationDestination(isPresented: $showingNodes) { MeshNodeListView(mesh: mesh, openChat: openMesh) }
+            .navigationDestination(isPresented: $showingHistory) { MeshHistoryView(mesh: mesh) }
             .confirmationDialog(
                 "Remove \(removing?.name ?? "group")?",
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -208,6 +210,14 @@ struct GroupDetailView: View {
                         .accessibilityIdentifier("group-add-room")
                     Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+
+                    Text("Read receipts").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    Toggle("Send and see read receipts", isOn: Binding(get: { groups.receiptGroups.contains(group.id) },
+                                                                      set: { Haptics.tap(); groups.setReceipts($0, for: group) }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("group-read-receipts")
+                    Text("Off unless you turn it on, and only for this group. Both ways or not at all: with it on, your phone tells the group which messages you've seen in Chat, and your messages show \"Read by\" counting others who turned it on too. People with it off never send or see any. It shows when you're using DLChat, and each receipt is one more sealed post on the relays and, with the radio on, one more radio transmission. Encrypted words and sounds aren't reported: \"Decrypted\" covers those.")
+                        .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
 
                     if removeFailed {
                         Text("The group could not be removed. Its keys are still on this phone.")

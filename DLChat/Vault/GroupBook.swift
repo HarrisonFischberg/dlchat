@@ -48,6 +48,14 @@ struct PreparedGroup {
     }
 }
 
+/// Read receipts turned on for one group on this phone (docs/design/read-receipts.md).
+struct ReceiptSetting: Codable, Equatable {
+    /// Random, so the group can count readers without learning who; new each time they are turned on.
+    var reader: UInt16
+    /// Messages received before this are never reported.
+    var since: Date
+}
+
 /// Create, join and list groups on top of the Vault.
 final class GroupBook {
     private let vault: Vault
@@ -107,6 +115,7 @@ final class GroupBook {
         file.groups.removeAll { $0.id == group.id }
         file.messages.removeAll { $0.groupID == group.id }
         file.drafts[Self.draftKey(group.id)] = nil
+        file.receipts[group.id.uuidString] = nil
         if file.activeGroupID == group.id { file.activeGroupID = nil }
         let ordered = file.groups.sorted { $0.sortIndex < $1.sortIndex }
         for (i, g) in ordered.enumerated() { if let j = file.groups.firstIndex(where: { $0.id == g.id }) { file.groups[j].sortIndex = i } }
@@ -138,21 +147,30 @@ final class GroupBook {
     }
 
     /// Keeps a received message, or says it was heard before. With retention off nothing is kept
-    /// and a repeat cannot be told.
+    /// and a repeat cannot be told. `opened`: decrypted in Receive, so kept for History only, never shown in Chat.
+    /// `chat`: it came in by a chat carrier (relays, radio), so read receipts may report it. Never for a
+    /// message decrypted on Receive: that is acknowledged only by hand ("Decrypted").
     @discardableResult
-    func record(_ message: ReadMessage, group: ChatGroup, room: String, now: Date = Date()) throws -> RecordResult {
+    func record(_ message: ReadMessage, group: ChatGroup, room: String, opened: Bool = false, chat: Bool = false, now: Date = Date()) throws -> RecordResult {
         var file = try loadStore()
         file.purge(now: now)
         let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
         defer { if file.retention != .off { try? saveStore(file) } }
         if let i = file.messages.firstIndex(where: { $0.id == id }) {
             file.messages[i].timesHeard += 1
+            // The same message also came by chat itself (relays or radio): it belongs in Chat after all.
+            if !opened { file.messages[i].opened = nil }
+            if chat, !opened, file.messages[i].receiptRef == nil {
+                file.messages[i].receiptRef = ReadReceipt.ref(of: message, room: room)
+            }
             return .repeated(firstHeard: file.messages[i].recordedAt)
         }
         guard file.retention != .off else { return .new }
         file.messages.append(StoredMessage(
             id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
-            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1))
+            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
+            opened: opened ? true : nil, callSign: message.callSign, replyTo: message.replyTo?.fingerprint,
+            receiptRef: chat && !opened ? ReadReceipt.ref(of: message, room: room) : nil))
         return .new
     }
 
@@ -168,11 +186,13 @@ final class GroupBook {
             file.messages[i].outgoing = true
             file.messages[i].via = via
             file.messages[i].relays = relays
+            file.messages[i].receiptRef = ReadReceipt.ref(of: message, room: room)
         } else {
             file.messages.append(StoredMessage(
                 id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
                 recordedAt: now, repairedWord: nil, duress: message.duress, timesHeard: 1,
-                outgoing: true, via: via, relays: relays))
+                outgoing: true, via: via, relays: relays, replyTo: message.replyTo?.fingerprint,
+                receiptRef: ReadReceipt.ref(of: message, room: room)))
         }
         try saveStore(file)
     }
@@ -214,6 +234,59 @@ final class GroupBook {
         file.purge(now: now)
         if file.messages.count != before { try saveStore(file) }
         return before - file.messages.count
+    }
+
+    // MARK: Read receipts
+
+    /// Groups this phone has read receipts on for. Off unless turned on, per group.
+    func receiptGroups() throws -> Set<UUID> { Set(try loadStore().receipts.keys.compactMap(UUID.init(uuidString:))) }
+
+    func receiptSetting(for groupID: UUID) throws -> ReceiptSetting? { try loadStore().receipts[groupID.uuidString] }
+
+    /// On: a new random reader tag, and only messages received from now on are reported. Off: forgets the tag.
+    func setReceipts(_ on: Bool, for groupID: UUID, now: Date = Date()) throws {
+        var file = try loadStore()
+        guard file.groups.contains(where: { $0.id == groupID }), (file.receipts[groupID.uuidString] != nil) != on else { return }
+        file.receipts[groupID.uuidString] = on ? ReceiptSetting(reader: UInt16.random(in: 0...UInt16.max), since: now) : nil
+        try saveStore(file)
+    }
+
+    /// References of received messages in the group not yet reported read, oldest first, now marked as
+    /// reported. Empty when receipts are off. Encrypted words and sounds are left out: "Decrypted" covers those.
+    func takeUnreported(groupID: UUID) throws -> [UInt64] {
+        var file = try loadStore()
+        guard let setting = file.receipts[groupID.uuidString] else { return [] }
+        var refs: [(Date, UInt64)] = []
+        for i in file.messages.indices {
+            let m = file.messages[i]
+            guard m.groupID == groupID, !m.isOutgoing, m.receiptSent != true, let ref = m.receiptRef,
+                  m.recordedAt >= setting.since, ChatCarry.parse(m.text) == nil else { continue }
+            file.messages[i].receiptSent = true
+            refs.append((m.recordedAt, ref))
+        }
+        guard !refs.isEmpty else { return [] }
+        try saveStore(file)
+        return refs.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    /// Notes that `reader` read these of our sent messages. Ignored unless this phone has receipts on for
+    /// the group (they go both ways or not at all), and for our own tag. True when anything changed.
+    @discardableResult
+    func applyReceipt(groupID: UUID, reader: UInt16, refs: [UInt64]) throws -> Bool {
+        var file = try loadStore()
+        guard let setting = file.receipts[groupID.uuidString], reader != setting.reader else { return false }
+        let wanted = Set(refs)
+        var changed = false
+        for i in file.messages.indices where file.messages[i].groupID == groupID && file.messages[i].isOutgoing {
+            guard let ref = file.messages[i].receiptRef, wanted.contains(ref) else { continue }
+            var readers = file.messages[i].readBy ?? []
+            guard !readers.contains(reader) else { continue }
+            readers.append(reader)
+            file.messages[i].readBy = readers
+            changed = true
+        }
+        if changed { try saveStore(file) }
+        return changed
     }
 
     // MARK: Drafts
@@ -269,6 +342,17 @@ final class GroupBook {
         try vault.secret(account: Self.masterAccount(group.id)).map { Keys(masterData: $0, room: room) }
     }
 
+    // MARK: Call sign
+
+    /// This phone's call sign, kept in the sealed store so a wipe removes it with everything else.
+    func callSign() throws -> CallSign? { try loadStore().callSign }
+
+    func setCallSign(_ value: CallSign?) throws {
+        var file = try loadStore()
+        file.callSign = value
+        try saveStore(file)
+    }
+
     // MARK: Relay
 
     func relayStore() throws -> RelayStore { try loadStore().relay }
@@ -290,6 +374,9 @@ final class GroupBook {
         var activeGroupID: UUID?
         /// Identities (hashes, no text) of messages that must not be stored again, until the date.
         var forgotten: [String: Date] = [:]
+        var callSign: CallSign?
+        /// Read receipts, by group id: present only for groups this phone turned them on for.
+        var receipts: [String: ReceiptSetting] = [:]
 
         /// Relays keep events `Online.lifetime`; subscriptions reach 3 days further back than the last look.
         static let forgetFor = Online.lifetime + 3 * 86_400
@@ -314,6 +401,8 @@ final class GroupBook {
             relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
             activeGroupID = try c.decodeIfPresent(UUID.self, forKey: .activeGroupID)
             forgotten = try c.decodeIfPresent([String: Date].self, forKey: .forgotten) ?? [:]
+            callSign = try c.decodeIfPresent(CallSign.self, forKey: .callSign)
+            receipts = try c.decodeIfPresent([String: ReceiptSetting].self, forKey: .receipts) ?? [:]
         }
     }
 

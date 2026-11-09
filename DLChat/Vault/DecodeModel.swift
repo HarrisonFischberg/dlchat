@@ -183,7 +183,8 @@ final class DecodeModel {
         } else if let last = lastShown, last.message == message {
             result = last.result
         } else if keySets.indices.contains(message.keysIndex) {
-            result = groups.record(message, from: keySets[message.keysIndex])
+            // Kept for History; Chat never shows it (only the "Decrypted" note Acknowledged sends).
+            result = groups.record(message, from: keySets[message.keysIndex], opened: true)
             lastShown = (message, result)
         } else {
             result = .new
@@ -192,17 +193,13 @@ final class DecodeModel {
         outcome = .message(message, groupName: name(for: message))
     }
 
-    /// Where a reply to `message` goes: the group and room it was sealed under.
+    /// Where Acknowledged posts "Decrypted" for `message`: the group and room it was sealed under.
     func replyTarget(for message: ReadMessage) -> (groupID: UUID, room: String)? {
         keySets.indices.contains(message.keysIndex) ? (keySets[message.keysIndex].groupID, keySets[message.keysIndex].room) : nil
     }
 
-    /// A short acknowledgement that quotes the start of the message, so the sender knows which one arrived.
-    nonisolated static func gotItText(for text: String) -> String {
-        let words = text.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return "Got it." }
-        return "Got it: " + words.prefix(3).joined(separator: " ") + (words.count > 3 ? "..." : "")
-    }
+    /// What Acknowledged posts in Chat: this word only, never any of the decrypted message.
+    nonisolated static let acknowledgedText = "Decrypted"
 
     /// The group name, only when there is more than one to tell apart.
     private func name(for message: ReadMessage) -> String? {

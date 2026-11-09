@@ -12,6 +12,12 @@ import Observation
 /// Typing the duress PIN wipes everything through `wipe` and then reports `.unlocked`, exactly as a
 /// correct PIN does, so the screen cannot tell the two apart. If the wipe fails the app stays locked,
 /// the PINs are kept and `.wipeFailed` is reported, so the person can try again.
+///
+/// Face ID is an optional shortcut on top of the PIN, never instead of it. Turning it on needs the PIN.
+/// It saves a random token in a Keychain item that iOS only releases after a Face ID match with the faces
+/// enrolled at that moment, and a hash of that token in an ordinary item; unlocking reads the token through
+/// Face ID and checks it against the hash. If faces change, the item is gone and the PIN is needed again.
+/// Face ID can never trigger the duress wipe: that only happens by typing the duress PIN.
 @MainActor
 @Observable
 final class AppLock {
@@ -50,6 +56,13 @@ final class AppLock {
     /// the app is next left or relaunched, so a duress unlock looks the same as a normal one in the moment.
     private(set) var mustCreatePIN: Bool
 
+    /// Face ID (or Touch ID) unlock is turned on. Off until the person turns it on in Safety with the PIN.
+    private(set) var biometricsOn: Bool
+    /// Set when the Face ID item was found gone (faces changed): the lock screen says why the PIN is needed.
+    private(set) var biometricsInvalidated = false
+    /// Face ID is asked for on its own only once each time the app locks, so a cancel is not followed by another prompt.
+    private(set) var biometricAskedThisLock = false
+
     /// Whether the lock window (enter or create a PIN) covers the app.
     var coversApp: Bool { isLocked || mustCreatePIN }
 
@@ -59,6 +72,7 @@ final class AppLock {
     @ObservationIgnored private let uptime: () -> TimeInterval
     @ObservationIgnored private let wipe: () -> Bool
     @ObservationIgnored private let readSecret: (String) throws -> Data?
+    @ObservationIgnored let biometrics: BiometricKey
     /// True when the Keychain could not be read at start (for example, launched while the phone is locked). The app stays locked until a read works.
     private var unreadable = false
 
@@ -67,6 +81,8 @@ final class AppLock {
     private static let pinAccount = "lock.1"
     private static let duressAccount = "lock.2"
     private static let failureAccount = "lock.3"
+    /// SHA-256 of the token held behind Face ID (`KeychainBiometricKey.account` is the item itself).
+    private static let biometricHashAccount = "lock.4"
     /// Names used before 2026-11-08, moved to the neutral ones at launch.
     private static let legacyAccounts = [("lock.pin", pinAccount), ("lock.duress", duressAccount), ("lock.failures", failureAccount)]
 
@@ -85,7 +101,8 @@ final class AppLock {
     init(
         vault: Vault, rounds: UInt32 = 200_000, now: @escaping () -> Date = Date.init,
         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        wipe: @escaping () -> Bool, readSecret: ((String) throws -> Data?)? = nil
+        wipe: @escaping () -> Bool, readSecret: ((String) throws -> Data?)? = nil,
+        biometrics: BiometricKey? = nil
     ) {
         self.vault = vault
         self.rounds = rounds
@@ -94,6 +111,7 @@ final class AppLock {
         self.wipe = wipe
         let read = readSecret ?? { try vault.secret(account: $0) }
         self.readSecret = read
+        self.biometrics = biometrics ?? KeychainBiometricKey(service: vault.service)
         Self.moveLegacyItems(vault)
         // A read error is not "no PIN": fail closed so an unreadable Keychain cannot open the app.
         let pin = Self.present(Self.pinAccount, read)
@@ -101,6 +119,7 @@ final class AppLock {
         isLocked = pin ?? true
         mustCreatePIN = pin == false
         unreadable = pin == nil
+        biometricsOn = pin == true && Self.present(Self.biometricHashAccount, read) == true
         if pin == true, Self.present(Self.duressAccount, read) == false { fillDuressSlot() }
     }
 
@@ -144,6 +163,7 @@ final class AppLock {
     /// it asks for a new one instead.
     func lock() {
         if hasPIN { isLocked = true } else if !unreadable { mustCreatePIN = true }
+        biometricAskedThisLock = false
     }
 
     func enter(_ pin: String) -> Entry {
@@ -158,6 +178,8 @@ final class AppLock {
         let real = matches(pin, account: Self.pinAccount)
         if duress {
             guard wipe() else { return .wipeFailed }
+            // The wipe deleted every Keychain item, the Face ID one included; this makes sure of it.
+            turnOffBiometrics()
             hasPIN = false
             isLocked = false
             return .unlocked
@@ -167,6 +189,7 @@ final class AppLock {
         if real {
             try? vault.removeSecret(account: Self.failureAccount)
             isLocked = false
+            biometricsInvalidated = false
             return .unlocked
         }
         failures.count += 1
@@ -224,12 +247,89 @@ final class AppLock {
     /// Removes the PIN and the duress PIN, only after a panic wipe. A new PIN is asked for the next time
     /// the app is left or launched.
     func removePINs() {
-        for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount] + Self.legacyAccounts.map(\.0) {
+        for account in [Self.pinAccount, Self.duressAccount, Self.failureAccount, Self.biometricHashAccount] + Self.legacyAccounts.map(\.0) {
             try? vault.removeSecret(account: account)
         }
+        biometrics.remove()
+        biometricsOn = false
+        biometricsInvalidated = false
         hasPIN = false
         isLocked = false
         mustCreatePIN = false
+    }
+
+    // MARK: Face ID
+
+    enum BiometricSetup: Equatable {
+        case on
+        case wrongPIN
+        case unavailable
+        case failed
+
+        var message: String {
+            switch self {
+            case .on: return "Face ID is on."
+            case .wrongPIN: return "Wrong PIN."
+            case .unavailable: return "Set up Face ID in the iPhone's Settings first."
+            case .failed: return "Could not turn it on. Try again."
+            }
+        }
+    }
+
+    /// Turns Face ID unlock on. Needs the current PIN (the duress PIN does not count and does not wipe here).
+    func turnOnBiometrics(pin: String) -> BiometricSetup {
+        guard hasPIN, !unreadable else { return .failed }
+        guard matches(pin, account: Self.pinAccount) else { return .wrongPIN }
+        guard biometrics.kind != nil else { return .unavailable }
+        var token = Data(count: 32)
+        let status = token.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
+        guard status == errSecSuccess else { return .failed }
+        do {
+            try biometrics.save(token)
+            try vault.setSecret(Data(SHA256.hash(data: token)), account: Self.biometricHashAccount)
+        } catch {
+            turnOffBiometrics()
+            return .failed
+        }
+        biometricsOn = true
+        biometricsInvalidated = false
+        return .on
+    }
+
+    func turnOffBiometrics() {
+        biometrics.remove()
+        try? vault.removeSecret(account: Self.biometricHashAccount)
+        biometricsOn = false
+    }
+
+    /// Asks for Face ID and unlocks on a match. Anything else leaves the app locked with the PIN pad up;
+    /// if the Face ID item is gone (faces changed), Face ID is turned off until the PIN turns it on again.
+    @discardableResult
+    func unlockWithBiometrics(reason: String = "Unlock DLChat") async -> Bool {
+        guard isLocked, biometricsOn, !unreadable else { return false }
+        biometricAskedThisLock = true
+        let result = await biometrics.read(reason: reason)
+        // The app may have been wiped or unlocked while the sheet was up.
+        guard isLocked, biometricsOn else { return false }
+        switch result {
+        case .token(let token):
+            guard let expected = (try? readSecret(Self.biometricHashAccount)) ?? nil,
+                  Data(SHA256.hash(data: token)) == expected
+            else {
+                turnOffBiometrics()
+                biometricsInvalidated = true
+                return false
+            }
+            try? vault.removeSecret(account: Self.failureAccount)
+            isLocked = false
+            return true
+        case .declined:
+            return false
+        case .invalidated:
+            turnOffBiometrics()
+            biometricsInvalidated = true
+            return false
+        }
     }
 
     static func check(_ pin: String) -> SetupProblem? {

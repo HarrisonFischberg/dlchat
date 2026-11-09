@@ -286,7 +286,7 @@ final class OnlineModel {
         if message.readOnce {
             transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
-                                           timesHeard: 1, outgoing: true, via: "online"))
+                                           timesHeard: 1, outgoing: true, via: "online", replyTo: message.replyTo?.fingerprint))
         } else if keep {
             groups.recordSent(message, from: keySet, via: isOn && useRelays ? "online" : (sentBy ?? "queued"), relays: nil)
         }
@@ -320,7 +320,7 @@ final class OnlineModel {
         guard let via else { groups.recordSent(message, from: keySet, via: "queued", relays: nil); return }
         unkept.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                     sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
-                                    timesHeard: 1, outgoing: true, via: via, relays: relays))
+                                    timesHeard: 1, outgoing: true, via: via, relays: relays, replyTo: message.replyTo?.fingerprint))
     }
 
     /// Re-sends messages that were waiting for a connection, newly sealed. One flush at a time: each
@@ -333,7 +333,8 @@ final class OnlineModel {
         for group in groups.groups {
             for stored in groups.chatMessages(groupID: group.id) where stored.isOutgoing && stored.via == "queued" {
                 guard let keySet = keySets.first(where: { $0.groupID == group.id && $0.room == stored.room }),
-                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0),
+                      let frame = try? Composer.composeNearby(text: stored.text, keys: keySet.keys, sentAt: stored.sentAt, flags: stored.duress ? 1 : 0,
+                                                                replyTo: stored.replyTo.map(ReplyTo.init(fingerprint:)), callSign: groups.callSign),
                       let event = try? Online.event(wire: NearbyWire.wire(frame: frame, ttl: 0), keys: keySet.keys) else { continue }
                 seen.insert(event.id)
                 let accepted = await pool(for: group.id).publish(event)
@@ -347,6 +348,13 @@ final class OnlineModel {
                 }
             }
         }
+    }
+
+    /// A read receipt to the group's relays. Not stored, not queued: if no relay takes it, it is dropped.
+    func sendReceipt(wire: Data, groupID: UUID, keys: Keys) async {
+        guard isOn, let event = try? Online.event(wire: wire, keys: keys) else { return }
+        seen.insert(event.id)
+        _ = await pool(for: groupID).publish(event)
     }
 
     // MARK: Support
@@ -386,6 +394,12 @@ final class OnlineModel {
     /// in memory only if it is read once. False if no group here opens it.
     @discardableResult
     func store(wire: Data, id: String = UUID().uuidString) -> Bool {
+        // A read receipt: noted on our sent messages (if receipts are on here), never shown as a message.
+        let receiptKeys = groups.receiptKeySets()
+        if let receipt = ReadReceipt.open(wire: wire, trying: receiptKeys.map { $0.keys }) {
+            groups.applyReceipt(receipt, groupID: receiptKeys[receipt.keysIndex].groupID)
+            return true
+        }
         let keySets = groups.keySets()
         guard let message = Receiver.readNearby(wire: wire, trying: keySets.map(\.keys)) else { return false }
         let keySet = keySets[message.keysIndex]
@@ -394,10 +408,11 @@ final class OnlineModel {
         if message.readOnce {
             groups.forget(message, from: keySet)
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
-                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
+                                           sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1,
+                                           callSign: message.callSign, replyTo: message.replyTo?.fingerprint))
             arrivals += 1
             Notifier.newMessage()
-        } else if groups.record(message, from: keySet) == .new {
+        } else if groups.record(message, from: keySet, chat: true) == .new {
             arrivals += 1
             Notifier.newMessage()
         }
