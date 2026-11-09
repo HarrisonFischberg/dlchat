@@ -102,7 +102,9 @@ struct MeshChatView: View {
             ScrollView {
                 LazyVStack(spacing: DLSpace.sm) {
                     if messages.isEmpty {
-                        Text(conversation.isDirect ? "No messages with this radio yet." : "Nothing heard on this channel since DLChat opened. Messages here are not saved.")
+                        Text(conversation.isDirect ? "No messages with this radio yet."
+                             : mesh.keep == .off ? "Nothing heard on this channel since DLChat opened. Messages here are not saved."
+                                                 : "Nothing heard on this channel in the time you keep Meshtastic chats.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
