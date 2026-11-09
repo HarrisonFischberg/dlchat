@@ -17,7 +17,7 @@ final class ReplyToTests: XCTestCase {
         let ref = ReplyTo(sentAt: original.sentAt, text: original.text)
         let reply = try chat("on my way!", replyTo: ref)
         XCTAssertEqual(reply.replyTo, ref)
-        XCTAssertEqual(reply.text, TextCodec.normalize("on my way!"))
+        XCTAssertEqual(reply.text, "on my way!", "marks ride along with the reply")
         // The sender and every receiver compute the same reference from what they hold.
         XCTAssertEqual(ReplyTo(sentAt: original.sentAt, text: original.text).fingerprint, ref.fingerprint)
     }
