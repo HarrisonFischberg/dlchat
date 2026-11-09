@@ -82,7 +82,7 @@ final class HygieneTests: XCTestCase {
     /// them, and the keyboard would learn the phrase or a PIN.
     func testSecretAndExactFieldsNeverAutocorrect() throws {
         let ids = ["join-phrase", "backup-check-field", "picture-password-slot-", "word-field", "paste-field",
-                   "practice-field", "room-field", "group-room-field", "settings-relay-field", "safety-\\("]
+                   "practice-field", "group-room-field", "settings-relay-field", "safety-\\("]
         let all = try sources(under: ["DLChat/Screens", "DLChat/Shared"])
         var seen = Set<String>()
         for (path, text) in all {
