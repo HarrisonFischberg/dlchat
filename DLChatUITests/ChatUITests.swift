@@ -100,6 +100,8 @@ final class ChatUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let toggle = app.switches["settings-online"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        // Safety comes first in Settings, so the connection switches are further down.
+        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
@@ -115,6 +117,7 @@ final class ChatUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let tor = app.switches["settings-tor"]
         XCTAssertTrue(tor.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !tor.isHittable { app.swipeUp() }
         XCTAssertEqual(tor.value as? String, "1", "Tor is on by default")
         let status = app.staticTexts["settings-tor-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))

@@ -15,7 +15,6 @@ struct RootView: View {
     @State private var chatSelection: ChatSelection?
     @State private var addingContact = false
     @State private var incomingContact: DirectInviteText?
-    @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
     @State private var banner = false
@@ -170,12 +169,12 @@ struct RootView: View {
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating || welcoming || addingContact
+        let open = reading || showingQR || playingTones || encryptingWords || settings || radioNotice || picking || creating || welcoming || addingContact
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             reading = false; showingQR = false; playingTones = false; encryptingWords = false
-            safety = false; settings = false; radioNotice = false; picking = false; creating = false; welcoming = false; addingContact = false
+            settings = false; radioNotice = false; picking = false; creating = false; welcoming = false; addingContact = false
         }
         return open
     }
@@ -275,13 +274,12 @@ struct RootView: View {
                         Spacer()
                         LockNowButton { lock.lock() }
                         SettingsButton { settings = true }
-                        SafetyButton { safety = true }
                     }
                     VStack(alignment: .leading, spacing: DLSpace.xs) {
                         HStack {
                             Spacer()
                             LockNowButton { lock.lock() }
-                            SettingsButton { settings = true }; SafetyButton { safety = true }
+                            SettingsButton { settings = true }
                         }
                         pill(oneLine: false)
                     }
@@ -327,8 +325,7 @@ struct RootView: View {
                                    done: { encryptingWords = false })
             }
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
-        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $settings) { SettingsView(lock: lock, compose: compose, groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $addingContact, onDismiss: { incomingContact = nil }) {
             AddContactView(direct: direct, incoming: incomingContact, openChat: { id in
                 addingContact = false
@@ -424,13 +421,12 @@ struct RootView: View {
             case .tones: showTones()
             case .create: creating = true
             case .groups: picking = true
-            case .practice, .radio, .settings: settings = true
+            case .practice, .radio, .settings, .safety: settings = true
             case .meshmap: mode = 3
             case .notice: afterRadioNotice(showTones)
             case .chat:
                 if let group = groups.activeGroup { chatSelection = .group(group.id) }
                 mode = 2
-            case .safety: safety = true
             // First run (or no group and the question never answered): the PIN screen first, then "Create a
             // group for friends or family?", unless an invite link is already opening Join. Asked once: after
             // Skip, later launches open on the app with no group.

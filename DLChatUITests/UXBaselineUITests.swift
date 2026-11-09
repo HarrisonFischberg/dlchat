@@ -60,7 +60,7 @@ final class UXBaselineUITests: XCTestCase {
 
     func testPressureMarkToggleIsInSafety() throws {
         let app = launch()
-        app.buttons["safety-button"].tap()
+        app.buttons["settings-button"].tap()
         let toggle = app.switches["safety-pressure"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         XCTAssertEqual(toggle.value as? String, "0")
@@ -70,10 +70,13 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
-    /// The PIN is required: Safety offers no way to remove it, only to change it (typed twice).
+    /// The PIN is required: Settings > Safety offers no way to remove it, only to change it (typed twice).
     func testPINCanBeChangedButNotRemoved() throws {
         let app = launch()
-        app.buttons["safety-button"].tap()
+        app.buttons["settings-button"].tap()
+        let fold = app.buttons["safety-fold-pin"]
+        XCTAssertTrue(fold.waitForExistence(timeout: 10))
+        fold.tap()
         let pin = app.secureTextFields["safety-New PIN"]
         XCTAssertTrue(pin.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["safety-remove-pin"].exists)
@@ -82,13 +85,13 @@ final class UXBaselineUITests: XCTestCase {
 
         pin.tap(); pin.typeText("135790")
         again.tap(); again.typeText("135791")
-        app.staticTexts["Safety"].tap()
+        app.staticTexts["safety-pin-about"].tap()
         app.buttons["safety-change-pin"].tap()
         XCTAssertTrue(app.staticTexts["The two PINs did not match."].waitForExistence(timeout: 5))
 
         pin.tap(); pin.typeText("135790")
         again.tap(); again.typeText("135790")
-        app.staticTexts["Safety"].tap()
+        app.staticTexts["safety-pin-about"].tap()
         app.buttons["safety-change-pin"].tap()
         XCTAssertTrue(app.staticTexts["PIN changed."].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
@@ -129,13 +132,9 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 10))
         let settings = app.scrollViews["settings-scroll"]
         try audit(app, clippedBy: settings)
-        // Settings is longer than the screen: the rows below the first screen are audited once scrolled to.
-        for _ in 0..<2 { settings.swipeUp(); try audit(app, clippedBy: settings) }
+        // Settings (which holds Safety) is longer than the screen: the rows below the first screen are audited once scrolled to.
+        for _ in 0..<3 { settings.swipeUp(); try audit(app, clippedBy: settings) }
         app.buttons["Done"].tap()
-
-        app.buttons["safety-button"].tap()
-        XCTAssertTrue(app.staticTexts["Safety"].waitForExistence(timeout: 10))
-        try audit(app)
     }
 
     /// The Map tab (demo radios, demo location; no Tor, so the radar), in both views and a radio's details.
