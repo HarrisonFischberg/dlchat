@@ -36,6 +36,7 @@ struct MeshStreetMap: UIViewRepresentable {
         map.showsUserLocation = false           // DLChat draws "You" itself; MapLibre never reads location
         map.backgroundColor = UIColor(Color.dlNight)
         map.accessibilityLabel = "Street map of radios around you"
+        context.coordinator.watchBubbleTaps(on: map)
         return map
     }
 
@@ -81,7 +82,7 @@ struct MeshStreetMap: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
     }
 
-    final class Coordinator: NSObject, MLNMapViewDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         var onSelect: (MeshNode) -> Void
         var pinKey: [String] = []
         var lastRange: Double = 0
@@ -110,9 +111,45 @@ struct MeshStreetMap: UIViewRepresentable {
             return view
         }
 
-        /// First tap: the bubble (name and one line). Tapping the bubble opens the details.
+        /// First tap: the bubble (name and one line). Tapping anywhere on the bubble opens the details.
         func mapView(_ mapView: MLNMapView, annotationCanShowCallout annotation: MLNAnnotation) -> Bool { annotation is NodePin }
 
+        /// MapLibre's own "tap on the bubble" never fires on a phone: the map's single tap (which closes
+        /// the bubble) takes the touch first. So the bubble gets its own tap, and the map's single tap
+        /// waits for it to fail. It starts only for touches on the bubble and off the (i), which keeps its
+        /// own tap.
+        private let bubbleTap = UITapGestureRecognizer()
+        private weak var infoButton: UIView?
+
+        func watchBubbleTaps(on map: MLNMapView) {
+            bubbleTap.addTarget(self, action: #selector(bubbleTapped(_:)))
+            bubbleTap.delegate = self
+            map.addGestureRecognizer(bubbleTap)
+            for tap in map.gestureRecognizers ?? [] where tap !== bubbleTap {
+                guard let tap = tap as? UITapGestureRecognizer, tap.numberOfTapsRequired == 1, tap.numberOfTouchesRequired == 1 else { continue }
+                tap.require(toFail: bubbleTap)
+            }
+        }
+
+        private func bubble(in map: MLNMapView) -> UIView? {
+            map.subviews.first { $0 is MLNCalloutView && !$0.isHidden && $0.alpha > 0 }
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard gesture === bubbleTap, let map = gesture.view as? MLNMapView,
+                  map.selectedAnnotations.first is NodePin, let bubble = bubble(in: map) else { return false }
+            if let info = infoButton, let touched = touch.view, touched.isDescendant(of: info) { return false }
+            return bubble.bounds.contains(touch.location(in: bubble))
+        }
+
+        @objc private func bubbleTapped(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .recognized, let map = gesture.view as? MLNMapView,
+                  let pin = map.selectedAnnotations.first as? NodePin else { return }
+            map.deselectAnnotation(pin, animated: true)
+            onSelect(pin.node)
+        }
+
+        /// Kept for VoiceOver, which activates the bubble without a touch.
         func mapView(_ mapView: MLNMapView, tapOnCalloutFor annotation: MLNAnnotation) {
             guard let pin = annotation as? NodePin else { return }
             mapView.deselectAnnotation(annotation, animated: true)
@@ -123,6 +160,7 @@ struct MeshStreetMap: UIViewRepresentable {
             guard annotation is NodePin else { return nil }
             let chevron = UIButton(type: .detailDisclosure)
             chevron.accessibilityLabel = "Details"
+            infoButton = chevron
             return chevron
         }
 
