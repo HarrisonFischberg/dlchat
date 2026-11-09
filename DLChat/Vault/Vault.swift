@@ -21,6 +21,9 @@ final class Vault {
         self.directory = directory ?? URL.applicationSupportDirectory.appending(path: "Vault", directoryHint: .isDirectory)
     }
 
+    /// The Keychain service every secret of this vault lives under.
+    var service: String { keychain.service }
+
     var storeURL: URL { directory.appending(path: fileName, directoryHint: .notDirectory) }
 
     // MARK: Secrets
