@@ -123,6 +123,8 @@ struct MeshMapView: View {
     @State private var showWorldwide = true
     @State private var rangeIndex = 1
     @State private var selected: MeshNode?
+    /// The radio whose bubble is open on the radar (first tap); a tap on the bubble opens `selected`.
+    @State private var bubble: MeshNode?
     @AppStorage("meshmap.miles") private var miles = MeshMap.prefersMiles()
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -220,15 +222,17 @@ struct MeshMapView: View {
     private var mapView: some View {
         VStack(alignment: .leading, spacing: DLSpace.sm) {
             if let torPort {
-                MeshStreetMap(torPort: torPort, nodes: onMap, here: map.here?.coordinate, rangeMetres: range) { selected = $0 }
+                MeshStreetMap(torPort: torPort, nodes: onMap, here: map.here?.coordinate, rangeMetres: range, summary: summary) { selected = $0 }
                     .frame(height: 380)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
                     .accessibilityIdentifier("meshmap-streets")
-                Text("Streets download through Tor from OpenFreeMap, so it sees a Tor address, not yours. Nothing is saved on this phone.")
+                Text("Pinch and drag to see more. Tap a dot for a summary, then tap the summary for details. Streets download through Tor from OpenFreeMap, so it sees a Tor address, not yours. Nothing is saved on this phone.")
                     .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
             } else {
                 radar
+                Text("Tap a dot for a summary, then tap the summary for details. Hollow dots are farther than the edge, shown in their direction.")
+                    .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                 Text(streetNote).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
             }
             rangePicker
@@ -293,32 +297,70 @@ struct MeshMapView: View {
                     .position(center)
                     .accessibilityLabel("You")
                 ForEach(onMap) { node in
-                    if let d = map.distance(to: node), let b = map.bearing(to: node) {
-                        let r = radius * CGFloat(min(d / range, 1))
-                        let angle = (b - 90) * .pi / 180
-                        Button { selected = node } label: {
-                            Circle().fill(node.source == .radio ? Color.dlGo : Color.dlText.opacity(0.75))
+                    if let p = radarPoint(node, center: center, radius: radius) {
+                        let far = (map.distance(to: node) ?? 0) > range
+                        let color = node.source == .radio ? Color.dlGo : Color.dlText.opacity(0.75)
+                        Button { bubble = bubble?.id == node.id ? nil : node } label: {
+                            // Farther than the range: drawn hollow on the edge, in its direction.
+                            Circle().fill(far ? Color.clear : color).overlay { Circle().stroke(color, lineWidth: 2) }
                                 .frame(width: 10, height: 10)
                                 .frame(width: 44, height: 44)  // VoiceOver and touch need a 44pt target, not the 10pt dot
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .position(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+                        .position(p)
                         .accessibilityLabel("\(node.displayName), \(detail(node))")
+                        .accessibilityHint("Shows a summary")
                     }
+                }
+                if let node = bubble, let p = radarPoint(node, center: center, radius: radius) {
+                    Button { selected = node; bubble = nil } label: {
+                        HStack(spacing: DLSpace.xs) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(node.displayName).font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
+                                Text(summary(node)).font(.dl(.caption)).foregroundStyle(Color.dlSoft)
+                            }
+                            Image(systemName: "chevron.right").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlSoft)
+                                .accessibilityHidden(true)
+                        }
+                        .fixedSize()
+                        .padding(.horizontal, DLSpace.sm).padding(.vertical, DLSpace.xs)
+                        .frame(minHeight: 44)
+                        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                    }
+                    .buttonStyle(.plain)
+                    // Above the dot, kept inside the radar.
+                    .position(x: min(max(p.x, 110), geo.size.width - 110), y: p.y > 60 ? p.y - 40 : p.y + 40)
+                    .accessibilityHint("Shows details")
+                    .accessibilityIdentifier("meshmap-bubble")
                 }
             }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Radar, \(onMap.count) radios within \(MeshMap.format(metres: range, miles: miles))")
+        .accessibilityLabel("Radar, \(onMap.count) radios; edge is \(MeshMap.format(metres: range, miles: miles))")
         .accessibilityIdentifier("meshmap-radar")
     }
 
-    /// Radios with a location inside the chosen range, nearest 300 at most so the map stays readable.
-    private var onMap: [MeshNode] {
-        guard map.here != nil else { return Array(shown.filter(\.hasLocation).prefix(300)) }
-        return Array(shown.filter { (map.distance(to: $0) ?? .infinity) <= range }.prefix(300))
+    /// Every radio with a location, whatever the range (the range buttons only zoom). Nearest 2000 at
+    /// most, so the worldwide list cannot stall the map.
+    private var onMap: [MeshNode] { Array(shown.filter(\.hasLocation).prefix(2000)) }
+
+    /// Where a radio sits on the radar; farther than the range, on the edge in its direction.
+    private func radarPoint(_ node: MeshNode, center: CGPoint, radius: CGFloat) -> CGPoint? {
+        guard let d = map.distance(to: node), let b = map.bearing(to: node) else { return nil }
+        let r = radius * CGFloat(min(d / range, 1))
+        let angle = (b - 90) * .pi / 180
+        return CGPoint(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+    }
+
+    /// The bubble's one line: distance and direction, and when it was last heard.
+    private func summary(_ node: MeshNode) -> String {
+        var parts: [String] = []
+        if let d = map.distance(to: node), let b = map.bearing(to: node) { parts.append(MeshMap.format(metres: d, miles: miles) + " " + MeshMap.compass(b)) }
+        if let heard = node.lastHeard { parts.append(heard.formatted(.relative(presentation: .named))) }
+        return parts.isEmpty ? (node.source == .radio ? "Your radio" : "Worldwide") : parts.joined(separator: " · ")
     }
 
     private func legend(_ color: Color, _ text: String) -> some View {

@@ -283,12 +283,6 @@ private struct SendView: View {
                     compose.text = text.filter { !$0.isNewline }
                     focused = false
                 }
-                .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Complete") { focused = false }.font(.dl(.headline)).accessibilityIdentifier("compose-complete")
-                    }
-                }
             HStack(alignment: .firstTextBaseline) {
                 Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.dlText).monospacedDigit()
