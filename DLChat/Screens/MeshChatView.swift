@@ -168,6 +168,9 @@ private struct MeshComposer: View {
     @State private var text = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
+    /// A new box after each send, and the sent text kept out of it: voice typing writes it back.
+    @State private var field = 0
+    @State private var echo = SentEcho()
 
     private var bytes: Int { text.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count }
 
@@ -188,7 +191,11 @@ private struct MeshComposer: View {
                     .padding(.vertical, 12).padding(.leading, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("mesh-field")
-                    .onChange(of: text) { problem = nil }
+                    .id(field)
+                    .onChange(of: text) {
+                        problem = nil
+                        if echo.isEcho(text) { text = "" }
+                    }
                 if bytes > limit * 3 / 4 {
                     Text("\(bytes)/\(limit)").font(.dl(.caption, .semibold)).monospacedDigit()
                         .foregroundStyle(bytes > limit ? Color.dlWarn : Color.dlSoft)
@@ -217,7 +224,10 @@ private struct MeshComposer: View {
             problem = why
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         } else {
+            echo.sent(text)
             text = ""
+            field += 1
+            focused = true
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }

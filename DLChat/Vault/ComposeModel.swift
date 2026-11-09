@@ -10,6 +10,13 @@ final class ComposeModel {
     var text = "" {
         didSet {
             guard text != oldValue else { return }
+            // Voice typing writing the message it just sent back into the box: keep the box empty.
+            if echo.isEcho(text) {
+                text = ""
+                count = 0
+                scheduleSave()
+                return
+            }
             count = Composer.wordCount(text: text)
             scheduleSave()
         }
@@ -34,6 +41,7 @@ final class ComposeModel {
     @ObservationIgnored private var loadedFor: UUID?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var echo = SentEcho()
 
     init(groups: GroupModel) {
         self.groups = groups
@@ -149,6 +157,7 @@ final class ComposeModel {
 
     /// After a post in Chat: the draft is sent, so the box empties like Chat's own Send.
     func sent() {
+        echo.sent(text)
         text = ""
         readOnce = false
         duress = false
