@@ -110,4 +110,39 @@ final class HygieneTests: XCTestCase {
             }
         }
     }
+
+    /// Screenshots of the app come out blank: a shown window's layer sits inside a secure text field's
+    /// layer, in the window's old place, and goes back there when released.
+    @MainActor func testScreenShieldWrapsAndReleasesAWindow() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 5
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { ScreenShield.release(window); window.isHidden = true }
+        let host = try XCTUnwrap(window.layer.superlayer, "a shown window has a scene layer above it")
+        let place = try XCTUnwrap(host.sublayers?.firstIndex(of: window.layer))
+
+        ScreenShield.protect(window)
+        XCTAssertTrue(ScreenShield.isProtected(window))
+        let secure = try XCTUnwrap(window.layer.superlayer)
+        XCTAssertTrue(secure.superlayer === host)
+        XCTAssertEqual(host.sublayers?.firstIndex(of: secure), place, "keeps the window's place among the windows")
+        ScreenShield.protect(window)
+        XCTAssertTrue(window.layer.superlayer === secure, "protecting twice changes nothing")
+
+        ScreenShield.release(window)
+        XCTAssertFalse(ScreenShield.isProtected(window))
+        XCTAssertTrue(window.layer.superlayer === host)
+        XCTAssertEqual(host.sublayers?.firstIndex(of: window.layer), place)
+        XCTAssertNil(secure.superlayer)
+    }
+
+    /// The app's own window is shielded once it is on screen (the test host launches without `-seed-demo`).
+    @MainActor func testAppWindowIsShielded() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let main = try XCTUnwrap(scene.windows.first { $0.windowLevel == .normal })
+        ScreenShield.protectAppWindows()
+        XCTAssertTrue(ScreenShield.isProtected(main))
+    }
 }

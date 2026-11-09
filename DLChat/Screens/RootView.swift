@@ -208,12 +208,20 @@ struct RootView: View {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
         .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
-        .onAppear { if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) } }
+        .onAppear {
+            ScreenShield.protectAppWindows()
+            if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) }
+        }
+        // Screenshots and recordings of the app come out blank; re-checked whenever iOS may have re-attached a window.
+        .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
+            ScreenShield.protectAppWindows()
+        }
         // Covered when not active, and while the screen is recorded or mirrored so no message is captured.
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
             PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
