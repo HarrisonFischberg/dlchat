@@ -22,6 +22,27 @@ if ! grep -q "dlchat-relay" /etc/tor/torrc; then
   cat "$HERE/torrc.snippet" >> /etc/tor/torrc
 fi
 
+# Optional: hide that this box uses Tor at all. Put bridge lines from https://bridges.torproject.org
+# (WebTunnel preferred, or obfs4), one per line, in deploy/bridges.txt before running this script.
+# Tor then enters only through those unlisted bridges, disguised as ordinary HTTPS (WebTunnel) or noise
+# (obfs4). This box never becomes a bridge or a public relay itself.
+if [ -s "$HERE/bridges.txt" ] && ! grep -q "^UseBridges 1" /etc/tor/torrc; then
+  apt-get install -y -q lyrebird || apt-get install -y -q obfs4proxy
+  PT=$(command -v lyrebird || command -v obfs4proxy)
+  [ -n "$PT" ] || { echo "No pluggable transport package found; bridges not set."; exit 1; }
+  {
+    echo ""
+    echo "# DLChat relay: enter Tor only through these bridges (deploy/bridges.txt)."
+    echo "UseBridges 1"
+    if [ "$(basename "$PT")" = "lyrebird" ]; then
+      echo "ClientTransportPlugin obfs4,webtunnel exec $PT"
+    else
+      echo "ClientTransportPlugin obfs4 exec $PT"
+    fi
+    grep -v '^[[:space:]]*#' "$HERE/bridges.txt" | grep -v '^[[:space:]]*$' | sed 's/^[[:space:]]*Bridge[[:space:]]*//; s/^/Bridge /'
+  } >> /etc/tor/torrc
+fi
+
 # Nothing but SSH and Tor's own outgoing connections: the relay is never on a public port.
 if command -v ufw >/dev/null 2>&1; then ufw allow OpenSSH >/dev/null; ufw --force enable >/dev/null; fi
 

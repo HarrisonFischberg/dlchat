@@ -22,6 +22,10 @@ or after 14 days; queues nobody reads go after 60 days.
     scp -r relay root@SERVER:/root/
     ssh root@SERVER sh /root/relay/deploy/setup.sh
 
+Optional, to hide from your internet provider that the box uses Tor: copy
+`deploy/bridges.txt.example` to `deploy/bridges.txt` and paste 2 or 3 WebTunnel (or obfs4) bridge
+lines from https://bridges.torproject.org first. The box only uses bridges; it never becomes one.
+
 The script prints the onion address. Put it (as `http://<address>.onion`) in
 `DirectModel.defaultPrivateRelays` in the app, or in Settings > Internet Messaging > Private relays.
 
