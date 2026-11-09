@@ -23,7 +23,7 @@ final class PracticeAndNoticeUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let open = app.buttons["practice-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
-        if !open.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !open.isHittable { app.swipeUp() }
         open.tap()
 
         let start = app.buttons["practice-start"]
@@ -78,7 +78,7 @@ final class PracticeAndNoticeUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let rules = app.buttons["radio-rules-open"]
         XCTAssertTrue(rules.waitForExistence(timeout: 10))
-        if !rules.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !rules.isHittable { app.swipeUp() }
         rules.tap()
         XCTAssertTrue(app.staticTexts["radio-notice-title"].waitForExistence(timeout: 10))
     }
@@ -87,8 +87,11 @@ final class PracticeAndNoticeUITests: XCTestCase {
         let app = launch()
         app.buttons["settings-button"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings-retention"].waitForExistence(timeout: 10))
+        let documents = app.buttons["settings-fold-documents"]
+        for _ in 0..<6 where !documents.isHittable { app.swipeUp() }
+        documents.tap()
         let terms = app.buttons["settings-doc-terms"]
-        for _ in 0..<4 where !terms.isHittable { app.swipeUp() }
+        for _ in 0..<2 where !terms.isHittable { app.swipeUp() }
         terms.tap()
         XCTAssertTrue(app.staticTexts["Terms"].waitForExistence(timeout: 10))
     }

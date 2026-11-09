@@ -74,7 +74,7 @@ final class ChatDrawerUITests: XCTestCase {
 
     func testSettingsOffersPrivatePublicOrBoth() throws {
         let app = launch()
-        app.buttons["Settings"].firstMatch.tap()
+        app.buttons["settings-button"].tap()
         let row = app.buttons["settings-internet-messaging"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()

@@ -20,8 +20,9 @@ final class PanicAndLockUITests: XCTestCase {
         return app
     }
 
+    /// Safety sits at the top of Settings.
     private func openSafety(_ app: XCUIApplication) {
-        let button = app.buttons["safety-button"]
+        let button = app.buttons["settings-button"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
     }
@@ -94,11 +95,14 @@ final class PanicAndLockUITests: XCTestCase {
     /// Sets a duress PIN through Safety (the `-seed-demo` vault already has the PIN 246810) and leaves the app on the main screen.
     private func setDuressPIN(_ app: XCUIApplication, _ value: String) {
         openSafety(app)
+        let fold = app.buttons["safety-fold-duress"]
+        XCTAssertTrue(fold.waitForExistence(timeout: 10))
+        fold.tap()
         let duress = app.secureTextFields["safety-Duress PIN"]
         XCTAssertTrue(duress.waitForExistence(timeout: 10))
         duress.tap()
         duress.typeText(value)
-        app.staticTexts["Safety"].tap()
+        app.staticTexts["safety-duress-about"].tap()
         app.buttons["Set duress PIN"].tap()
         XCTAssertTrue(app.staticTexts["Duress PIN saved."].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
