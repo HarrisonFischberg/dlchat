@@ -52,6 +52,9 @@ public enum TextCodec {
         return runs(in: text).filter { !$0.isDigits && wordTokens[$0.text] == nil && seen.insert($0.text).inserted }.map(\.text)
     }
 
+    /// How many words (runs) `text` codes as.
+    static func runCount(in text: String) -> Int { runs(in: text).count }
+
     public static func encode(_ text: String) throws -> Bits {
         let items = runs(in: text)
         guard !items.isEmpty else { throw TextCodecError.emptyMessage }

@@ -96,7 +96,14 @@ public enum Receiver {
         var end = 0
         guard var text = try? TextCodec.decode(opened.body, end: &end) else { return nil }
         // Encrypted words or sound posted in Chat: shown as their marker and words (see `ChatCarry`).
-        if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) { text = carried }
+        if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) {
+            text = carried
+        } else {
+            // Chat text's ! ? . , ride after END (see `Punctuation`); older senders send none.
+            let words = text.split(separator: " ").map(String.init)
+            let marks = Punctuation.read(opened.body, from: end, wordCount: words.count)
+            if !marks.isEmpty { text = Punctuation.apply(marks, to: words) }
+        }
         return ReadMessage(
             text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
             keysIndex: opened.keysIndex, repair: repair)
