@@ -26,8 +26,20 @@ final class FakeRadio: RadioLink {
     init(node: UInt32) { self.node = node }
 
     func scan() { scanning = true; onState?(.scanning); onFound?(radio) }
-    func connect(_ id: UUID) { onState?(.connecting); onState?(.ready) }
-    func disconnect() { scanning = false }
+    /// Another app on the phone holds this radio: a plain connect waits, as MeshtasticLink does.
+    var heldElsewhere = false
+    /// False: a radio that never finishes connecting (someone else's, or its PIN was not entered).
+    var answers = true
+    private(set) var connected = false
+    private(set) var disconnects = 0
+    func connect(_ id: UUID, evenIfBusy: Bool) {
+        if heldElsewhere && !evenIfBusy { onState?(.busy); return }
+        onState?(.connecting)
+        guard answers else { return }
+        connected = true
+        onState?(.ready)
+    }
+    func disconnect() { scanning = false; connected = false; disconnects += 1 }
     func write(_ data: Data) {
         written.append(data)
         guard let fields = Meshtastic.Reader.fields(data) else { return }
@@ -161,6 +173,107 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertEqual(p.mesh.radioName, "Porch radio")
         XCTAssertTrue(p.mesh.isReady)
         XCTAssertNotNil(p.mesh.savedRadio, "remembered for next launch")
+    }
+
+    private func paired(_ setUp: (FakeRadio) -> Void = { _ in }) throws -> Phone {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1, setUp: setUp)
+        p.mesh.setOn(true)
+        p.mesh.choose(p.mesh.radios[0])
+        XCTAssertTrue(p.mesh.isReady)
+        return p
+    }
+
+    /// Owner decision 2026-11-09: by default DLChat lets go when it leaves the screen and takes the radio back on return.
+    func testLetsGoInTheBackgroundAndTakesItBack() throws {
+        let p = try paired()
+        XCTAssertTrue(p.mesh.letsGoInBackground, "on by default")
+        p.mesh.setForeground(false)
+        XCTAssertEqual(p.mesh.status, .released)
+        XCTAssertFalse(p.radio.connected)
+        XCTAssertFalse(p.mesh.send(Data([1])), "nothing goes out through a radio DLChat let go of")
+        p.mesh.setForeground(true)
+        XCTAssertTrue(p.mesh.isReady)
+        XCTAssertTrue(p.radio.connected)
+    }
+
+    func testCanStayConnectedInTheBackground() throws {
+        let p = try paired()
+        p.mesh.setLetsGoInBackground(false)
+        p.mesh.setForeground(false)
+        XCTAssertTrue(p.mesh.isReady)
+        XCTAssertTrue(p.radio.connected)
+        XCTAssertFalse(MeshtasticModel(defaults: p.defaults) { FakeRadio(node: 1) }.letsGoInBackground, "remembered")
+    }
+
+    /// Let go by hand stays let go, even across a trip to the background, until "Use radio here".
+    func testLetGoByHandWaitsForUseHere() throws {
+        let p = try paired()
+        p.mesh.letGo()
+        XCTAssertEqual(p.mesh.status, .released)
+        XCTAssertTrue(p.mesh.letGoByHand)
+        XCTAssertFalse(p.radio.connected)
+        p.mesh.setForeground(false)
+        p.mesh.setForeground(true)
+        XCTAssertEqual(p.mesh.status, .released, "not taken back on its own")
+        p.mesh.useHere()
+        XCTAssertTrue(p.mesh.isReady)
+        XCTAssertFalse(p.mesh.letGoByHand)
+    }
+
+    /// Another app on the phone holds the radio: DLChat says so and does not take it unless asked.
+    func testBusyRadioIsNotTakenUnlessAsked() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.heldElsewhere = true }
+        p.mesh.setOn(true)
+        p.mesh.choose(p.mesh.radios[0])
+        XCTAssertEqual(p.mesh.status, .busy)
+        XCTAssertTrue(MeshStatus.text(p.mesh).hasPrefix("Radio busy"))
+        XCTAssertFalse(p.radio.connected)
+        p.mesh.useHere(evenIfBusy: true)
+        XCTAssertTrue(p.mesh.isReady)
+    }
+
+    /// No "Pair with" step: the radio found is connected to on its own and kept for next launch.
+    func testConnectsToTheRadioItFindsWithNoTap() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where !mesh.isReady { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(mesh.status, .ready)
+        XCTAssertEqual(mesh.savedRadio, radio.radio.id)
+        XCTAssertEqual(mesh.radioName, "Porch radio")
+        XCTAssertNil(mesh.autoPicked, "connected, so no longer on trial")
+    }
+
+    /// Picked on its own, the radio may be a stranger's (fixed or no PIN): nothing on it changes until confirmed.
+    func testChangesNothingOnAPickedRadioUntilConfirmed() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        radio.gpsOn = true
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where !mesh.isReady { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(mesh.isReady)
+        XCTAssertFalse(mesh.isMine)
+        XCTAssertEqual(radio.adminCount, 0, "no settings sent to a radio that may not be theirs")
+        XCTAssertTrue(radio.gpsOn)
+        mesh.confirmMine()
+        XCTAssertTrue(mesh.isMine)
+        XCTAssertFalse(radio.gpsOn, "confirmed: location sharing turned off")
+    }
+
+    /// A radio picked on its own that never finishes connecting is dropped, and can still be chosen by hand.
+    func testPassesOverARadioThatNeverConnects() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        radio.answers = false
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero, pickTimeout: .milliseconds(100)) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where mesh.autoPicked == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(mesh.autoPicked, radio.radio.id)
+        for _ in 0..<100 where mesh.savedRadio != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(mesh.savedRadio)
+        XCTAssertNil(mesh.autoPicked)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(mesh.savedRadio, "not picked again on its own")
+        XCTAssertEqual(mesh.radios.map(\.id), [radio.radio.id], "still listed to choose by hand")
     }
 
     func testMessageTravelsBetweenTwoPhonesByRadio() throws {

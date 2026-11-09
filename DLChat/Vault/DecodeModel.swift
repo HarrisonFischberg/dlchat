@@ -19,6 +19,8 @@ final class DecodeModel {
     private(set) var entered: [String] = []
     private(set) var outcome: Outcome = .typing
     var typed = ""
+    /// An encrypted sound tapped in Chat, waiting in Receive for Decrypt Sound (the tone frame's bytes).
+    var pendingSound: Data?
     /// Set when the message on screen was heard before; the time it was first recorded.
     private(set) var heardBefore: Date?
 
@@ -82,6 +84,7 @@ final class DecodeModel {
     }
 
     func clear() {
+        pendingSound = nil
         lastShown = nil
         entered = []
         typed = ""
@@ -124,7 +127,9 @@ final class DecodeModel {
     /// Called by the view when the field changes.
     /// Words pasted from a chat: every word is entered, as if typed with spaces between them.
     func paste(_ text: String) {
-        typed = text.trimmingCharacters(in: .whitespacesAndNewlines) + " "
+        // Text copied straight off a Chat bubble on an older build still carries its marker.
+        let words = ChatCarry.parse(text).map { $0.words.joined(separator: " ") } ?? text
+        typed = words.trimmingCharacters(in: .whitespacesAndNewlines) + " "
         ingestTyped()
     }
 

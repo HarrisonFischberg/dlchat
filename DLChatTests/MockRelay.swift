@@ -34,15 +34,25 @@ final class MockRelay: @unchecked Sendable {
         listener = try NWListener(using: parameters, on: .any)
     }
 
+    struct NotListening: Error {}
+
+    /// Throws instead of waiting forever when the listener fails rather than becoming ready.
     func start() async throws {
         let ready = AsyncStream<UInt16> { continuation in
             listener.stateUpdateHandler = { [weak self] state in
-                if case .ready = state, let port = self?.listener.port?.rawValue { continuation.yield(port); continuation.finish() }
+                switch state {
+                case .ready:
+                    if let port = self?.listener.port?.rawValue { continuation.yield(port) }
+                    continuation.finish()
+                case .failed, .cancelled: continuation.finish()
+                default: break
+                }
             }
         }
         listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
         listener.start(queue: queue)
         for await p in ready { port = p; return }
+        throw NotListening()
     }
 
     func stop() {

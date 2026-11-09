@@ -33,7 +33,7 @@ struct SettingsView: View {
                     HStack {
                         Text("Settings").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
 
@@ -53,7 +53,7 @@ struct SettingsView: View {
                                     .accessibilityIdentifier("settings-tor-status")
                                 Spacer()
                                 if online.torFailed {
-                                    Button("Try again") { online.retryTor() }
+                                    Button("Try again") { Haptics.tap(); online.retryTor() }
                                         .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                                 }
                             }
@@ -63,7 +63,7 @@ struct SettingsView: View {
                             HStack {
                                 Text(relay).font(.dl(.body)).foregroundStyle(Color.dlText).lineLimit(1).truncationMode(.middle)
                                 Spacer()
-                                Button("Remove") { online.setRelays(online.relays.filter { $0 != relay }) }
+                                Button("Remove") { Haptics.tap(); online.setRelays(online.relays.filter { $0 != relay }) }
                                     .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
                                     .frame(minHeight: DLSize.control)
                                     .disabled(online.relays.count == 1)
@@ -94,7 +94,7 @@ struct SettingsView: View {
                     }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-notify")
-                    note("The notification says only \"\(Notifier.text)\": no group, no sender, no words. While DLChat is in the background it stays connected to your radio, so radio messages can notify you with no internet.")
+                    note("The notification says only \"\(Notifier.text)\": no group, no sender, no words. Radio messages can notify you with no internet only while DLChat stays connected to your radio in the background (see Meshtastic radio below).")
                     if notifyDenied {
                         note("Notifications are off for DLChat in iOS. Allow them in iOS Settings > DLChat > Notifications.")
                     }
@@ -109,11 +109,41 @@ struct SettingsView: View {
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
                             .accessibilityIdentifier("settings-radio-status")
                         if mesh.savedRadio == nil {
+                            note("DLChat connects to the nearest Meshtastic radio it finds, with nothing to tap.")
+                            // Radios passed over (forgotten, or a PIN not entered) can still be picked by hand.
                             ForEach(mesh.radios) { radio in
-                                Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                                Button("Connect to \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
                             }
                         } else {
-                            if mesh.regionUnset, mesh.status == .ready, !mesh.applying {
+                            switch mesh.status {
+                            case .busy:
+                                note("A radio talks to one app at a time. Close the Meshtastic app or disconnect the radio there, and DLChat connects on its own. Using it anyway shares it with that app, and each may miss some messages.")
+                                Button("Use it anyway") { mesh.useHere(evenIfBusy: true) }.buttonStyle(.dlSecondary)
+                                    .accessibilityIdentifier("settings-radio-take")
+                            case .released where mesh.letGoByHand:
+                                Button("Use radio here") { mesh.useHere() }.buttonStyle(.dlPrimary)
+                                    .accessibilityIdentifier("settings-radio-use")
+                            case .released:
+                                EmptyView()
+                            default:
+                                Button("Let go of radio") { mesh.letGo() }.buttonStyle(.dlSecondary)
+                                    .accessibilityIdentifier("settings-radio-letgo")
+                            }
+                            if mesh.autoPicked != nil || mesh.status == .connecting {
+                                note("The first time, iOS may ask for the radio's Bluetooth PIN. It shows on the radio's screen, or is 123456 on radios with a fixed PIN. iOS requires this once per radio and DLChat cannot skip it. If no PIN is entered, DLChat moves on to the next radio it finds.")
+                                    .accessibilityIdentifier("settings-radio-pin")
+                            }
+                            let _ = mesh.mineVersion  // isMine lives in UserDefaults; this redraws when it changes
+                            if !mesh.isMine {
+                                note("DLChat connected to the nearest radio on its own. Radios without a screen often use the same PIN, so it could be someone else's. Until you confirm it's yours, DLChat changes nothing on it: it does not turn off its location sharing or set its region.")
+                                Button("This is my radio") { mesh.confirmMine() }
+                                    .buttonStyle(.dlPrimary).accessibilityIdentifier("settings-radio-mine")
+                            }
+                            let others = mesh.radios.filter { $0.id != mesh.savedRadio }
+                            ForEach(others) { radio in
+                                Button("Use \(radio.name) instead") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                            }
+                            if mesh.isMine, mesh.regionUnset, mesh.status == .ready, !mesh.applying {
                                 if let region = mesh.suggestedRegion {
                                     note("This radio has no region yet, so it cannot send. Set it to \(region.name), from your phone's country? Only pick a region where you are: radio frequencies are set by law.")
                                     Button("Set region: \(region.name)") { mesh.setSuggestedRegion() }
@@ -132,7 +162,14 @@ struct SettingsView: View {
                         }
                     }
                     if mesh.isOn {
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
+                        Toggle("Let go of the radio when I leave DLChat", isOn: Binding(get: { mesh.letsGoInBackground },
+                                                                                       set: { mesh.setLetsGoInBackground($0) }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-radio-background")
+                        note(mesh.letsGoInBackground
+                             ? "A radio talks to one app at a time. DLChat lets go when you switch away, so the Meshtastic app can use it, and takes it back when you return. Radio messages cannot notify you while DLChat is closed."
+                             : "DLChat stays connected while in the background, so radio messages can notify you while the phone is locked. Tap Let go of radio before using the Meshtastic app.")
+                        note("Once a radio is yours (chosen by hand, or confirmed), DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
                     heading("Keep messages for")
@@ -298,7 +335,7 @@ struct DocumentView: View {
                         Text(document.title).font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     ForEach(document.paragraphs, id: \.self) {
@@ -317,7 +354,7 @@ struct SettingsButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())

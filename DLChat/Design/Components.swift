@@ -3,6 +3,17 @@ import UIKit
 
 // Reusable pieces from DESIGN.md. Screens compose these and add no styling of their own.
 
+/// Every button is felt as well as seen. `DLButtonStyle` taps on its own; other buttons call `tap()` in their action.
+/// iOS skips all of these when System Haptics is off in the iPhone's Settings.
+enum Haptics {
+    /// A light tap for any button press.
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    /// A tick for moving between choices (tabs, Send/Receive, map range).
+    static func select() { UISelectionFeedbackGenerator().selectionChanged() }
+    /// Something the button asked for did not happen.
+    static func warn() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+}
+
 struct DLButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
     var kind: Kind = .primary
@@ -37,6 +48,7 @@ struct DLButtonStyle: ButtonStyle {
             .animation(.snappy(duration: 0.2), value: enabled)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
 
@@ -98,7 +110,7 @@ struct ModeSwitch: View {
     var body: some View {
         HStack(spacing: DLSpace.sm) {
             ForEach(labels.indices, id: \.self) { i in
-                Button { withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
+                Button { Haptics.select(); withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
                     Text(labels[i])
                         .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
@@ -128,7 +140,7 @@ struct TabSlider: View {
             ForEach(labels.indices, id: \.self) { i in
                 // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
-                Button { selection = i } label: {
+                Button { Haptics.select(); selection = i } label: {
                     Text(labels[i].uppercased())
                         .dlCaps(.footnote)
                         .accessibilityLabel(labels[i])
@@ -158,7 +170,7 @@ struct GroupPill: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             Label(name, systemImage: "person.3.fill")
                 .font(.dl(.headline))
                 .foregroundStyle(Color.dlText)
@@ -213,7 +225,7 @@ struct HoldToWipeButton: View {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 held = false
                 wipe()
-            }, onPressingChanged: { held = $0 })
+            }, onPressingChanged: { pressing in if pressing { Haptics.tap() }; held = pressing })
             .accessibilityElement()
             .accessibilityLabel("Wipe everything")
             .accessibilityHint("Press and hold for three seconds. Erases all groups, phrases and messages. This cannot be undone.")
@@ -253,6 +265,7 @@ struct RetentionPicker: View {
         .pickerStyle(.menu).frame(minHeight: DLSize.control)
         .confirmationDialog("Keep messages for \(pending?.title ?? "")?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
             Button("Erase older messages", role: .destructive) {
+                Haptics.tap()
                 if let pending { groups.setRetention(pending); changed() }
                 pending = nil
             }

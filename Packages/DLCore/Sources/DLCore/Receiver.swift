@@ -93,7 +93,10 @@ public enum Receiver {
     }
 
     private static func message(from opened: Opened, repair: Repaired?) -> ReadMessage? {
-        guard let text = try? TextCodec.decode(opened.body) else { return nil }
+        var end = 0
+        guard var text = try? TextCodec.decode(opened.body, end: &end) else { return nil }
+        // Encrypted words or sound posted in Chat: shown as their marker and words (see `ChatCarry`).
+        if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) { text = carried }
         return ReadMessage(
             text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
             keysIndex: opened.keysIndex, repair: repair)

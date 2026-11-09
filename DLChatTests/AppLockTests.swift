@@ -32,10 +32,13 @@ final class AppLockTests: XCTestCase {
         let vault = makeVault()
         let lock = makeLock(vault)
         XCTAssertFalse(lock.isLocked)
-        XCTAssertEqual(lock.setPIN("12345"), .tooShort)
+        XCTAssertTrue(lock.mustCreatePIN, "a phone with no PIN must create one first")
+        XCTAssertEqual(lock.setPIN("12345"), .wrongLength)
         XCTAssertEqual(lock.setPIN("12345a"), .notDigits)
         XCTAssertNil(lock.setPIN("246810"))
         XCTAssertTrue(lock.hasPIN)
+        XCTAssertFalse(lock.mustCreatePIN)
+        XCTAssertFalse(lock.coversApp)
 
         // A new object on the same vault is a relaunch: it starts locked.
         let relaunched = makeLock(vault)
@@ -121,6 +124,68 @@ final class AppLockTests: XCTestCase {
         XCTAssertFalse(relaunched.isLocked)
         XCTAssertEqual(wipes, 1)
         XCTAssertFalse(relaunched.hasPIN)
+        // Straight after the duress unlock nothing asks for a new PIN, so it looks like a normal unlock...
+        XCTAssertFalse(relaunched.mustCreatePIN)
+        XCTAssertFalse(relaunched.coversApp)
+        // ...but the next time the app is left, a new PIN is required.
+        relaunched.lock()
+        XCTAssertTrue(relaunched.mustCreatePIN)
+        XCTAssertTrue(relaunched.coversApp)
+        XCTAssertFalse(relaunched.isLocked)
+    }
+
+    func testPINCanBeFourSixOrEightDigits() {
+        let vault = makeVault()
+        let lock = makeLock(vault)
+        for bad in ["123", "12345", "1234567", "123456789"] { XCTAssertEqual(lock.setPIN(bad), .wrongLength, bad) }
+        for good in ["1357", "135790", "13579024"] {
+            XCTAssertNil(lock.setPIN(good), good)
+            let relaunched = makeLock(vault)
+            XCTAssertEqual(relaunched.enter(good), .unlocked, good)
+        }
+        XCTAssertEqual(lock.setDuressPIN("99999"), .wrongLength)
+        XCTAssertNil(lock.setDuressPIN("9999"))
+    }
+
+    func testNewInstallCannotUseTheAppUntilAPINIsSet() {
+        let vault = makeVault()
+        let lock = makeLock(vault)
+        XCTAssertTrue(lock.coversApp)
+        XCTAssertFalse(lock.isLocked)
+        // Leaving and coming back does not skip it.
+        lock.lock()
+        XCTAssertTrue(lock.mustCreatePIN)
+        XCTAssertTrue(makeLock(vault).mustCreatePIN, "a relaunch still asks")
+        XCTAssertEqual(lock.setPIN("12345"), .wrongLength)
+        XCTAssertTrue(lock.coversApp)
+        XCTAssertNil(lock.setPIN("246810"))
+        XCTAssertFalse(lock.coversApp)
+        // From then on every launch and every return from the background asks for the PIN.
+        let relaunched = makeLock(vault)
+        XCTAssertTrue(relaunched.isLocked)
+        XCTAssertFalse(relaunched.mustCreatePIN)
+        XCTAssertEqual(relaunched.enter("246810"), .unlocked)
+        relaunched.lock()
+        XCTAssertTrue(relaunched.isLocked)
+    }
+
+    func testUnreadableKeychainWithNoPINAsksForOneOnceReadable() {
+        struct Unreadable: Error {}
+        let vault = makeVault()
+        var readable = false
+        let lock = AppLock(
+            vault: vault, rounds: 1_000, now: { self.clock }, wipe: { self.wipes += 1; return true },
+            readSecret: { account in
+                if !readable { throw Unreadable() }
+                return try vault.secret(account: account)
+            })
+        XCTAssertTrue(lock.isLocked)
+        XCTAssertFalse(lock.mustCreatePIN)
+        readable = true
+        XCTAssertEqual(lock.enter("000000"), .unlocked, "no PIN to check, and no wrong try recorded")
+        XCTAssertFalse(lock.isLocked)
+        XCTAssertTrue(lock.mustCreatePIN)
+        XCTAssertTrue(lock.coversApp)
     }
 
     func testDuressPINStillWorksAfterAWrongTry() {
@@ -235,7 +300,9 @@ final class AppLockTests: XCTestCase {
         XCTAssertFalse(lock.hasPIN)
         XCTAssertNil(try vault.secret(account: "lock.1"))
         XCTAssertNil(try vault.secret(account: "lock.2"))
+        XCTAssertFalse(lock.mustCreatePIN, "not straight after the wipe")
         XCTAssertFalse(makeLock(vault).isLocked)
+        XCTAssertTrue(makeLock(vault).mustCreatePIN, "the next launch asks for a new PIN")
     }
 }
 

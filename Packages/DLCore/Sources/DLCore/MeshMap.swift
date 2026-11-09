@@ -15,6 +15,8 @@ public struct MeshNode: Equatable, Identifiable {
     /// Hops away from this phone's radio (radio source only); 0 is heard directly.
     public var hops: Int?
     public var model: String?
+    /// The radio's Meshtastic public key (User.public_key, 32 bytes), used for direct messages. Radio source only.
+    public var publicKey: Data?
     public let source: Source
 
     public var id: String { "\(source == .radio ? "r" : "w")\(num)" }
@@ -25,7 +27,7 @@ public struct MeshNode: Equatable, Identifiable {
     }
 
     public init(num: UInt32, longName: String = "", shortName: String = "", latitude: Double? = nil, longitude: Double? = nil,
-                lastHeard: Date? = nil, hops: Int? = nil, model: String? = nil, source: Source) {
+                lastHeard: Date? = nil, hops: Int? = nil, model: String? = nil, publicKey: Data? = nil, source: Source) {
         self.num = num
         self.longName = MeshMap.clean(longName)
         self.shortName = MeshMap.clean(shortName)
@@ -34,6 +36,7 @@ public struct MeshNode: Equatable, Identifiable {
         self.lastHeard = lastHeard
         self.hops = hops
         self.model = model.map(MeshMap.clean)
+        self.publicKey = publicKey?.count == 32 ? publicKey : nil
         self.source = source
     }
 }
@@ -132,7 +135,7 @@ extension Meshtastic {
         let heard = n.fixed32(5).flatMap { $0 == 0 ? nil : Date(timeIntervalSince1970: TimeInterval($0)) }
         return MeshNode(num: num, longName: user.string(2) ?? "", shortName: user.string(3) ?? "",
                         latitude: lat, longitude: lon, lastHeard: heard, hops: n.lastVarint(9).map(Int.init),
-                        source: .radio)
+                        publicKey: user.lastBytes(8), source: .radio)
     }
 
     /// Position { latitude_i: sfixed32 = 1, longitude_i: sfixed32 = 2 } as degrees.

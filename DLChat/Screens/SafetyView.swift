@@ -8,7 +8,7 @@ struct SafetyView: View {
     let wipe: () -> Bool
     let done: () -> Void
     @State private var pin = ""
-    @State private var confirmRemove = false
+    @State private var pinAgain = ""
     @State private var duress = ""
     @State private var note = ""
     @FocusState private var focused: Bool
@@ -21,7 +21,7 @@ struct SafetyView: View {
                     HStack {
                         Text("Safety").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
@@ -40,8 +40,17 @@ struct SafetyView: View {
 
                     Text("PIN").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
                     if lock.hasPIN {
-                        Text("A PIN is set. The app asks for it each time you come back to it.")
+                        Text("DLChat asks for your PIN every time you open it. The PIN cannot be turned off, only changed. A new PIN can be 4, 6 or 8 digits.")
                             .font(.dl(.body)).foregroundStyle(Color.dlText)
+                        field("New PIN", text: $pin)
+                        field("New PIN again", text: $pinAgain)
+                        Button("Change PIN") {
+                            // Typed twice: a mistyped new PIN would lock the person out, with only the wipe as a way back.
+                            note = pin != pinAgain ? "The two PINs did not match." : lock.setPIN(pin)?.message ?? "PIN changed."
+                            pin = ""; pinAgain = ""; focused = false
+                        }
+                        .buttonStyle(.dlSecondary).disabled(pin.isEmpty || pinAgain.isEmpty)
+                        .accessibilityIdentifier("safety-change-pin")
                         Text("Duress PIN").font(.dl(.headline)).foregroundStyle(Color.dlText)
                         Text("Typing this PIN on the lock screen erases everything and opens an empty app that looks normal. The phone's stored data looks the same with or without one, so this screen never says whether one is set. Saving a new one replaces any earlier one.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
@@ -51,22 +60,17 @@ struct SafetyView: View {
                             duress = ""; focused = false
                         }
                         .buttonStyle(.dlSecondary).disabled(duress.isEmpty)
-                        Button("Remove PIN") { confirmRemove = true }
-                            .buttonStyle(.dlSecondary).accessibilityIdentifier("safety-remove-pin")
-                            .confirmationDialog("Remove the PIN and the duress PIN?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                                Button("Remove both PINs", role: .destructive) { lock.removePINs(); note = "PIN removed." }
-                            } message: {
-                                Text("The app will no longer lock. You would set new PINs to bring the lock back.")
-                            }
                     } else {
-                        Text("A PIN of \(AppLock.minimumLength) or more digits locks the app each time you leave it. There is no way to recover a forgotten PIN except the wipe.")
+                        // Only right after a wipe: the app asks for a new PIN the next time it is opened, or here.
+                        Text("Set a PIN of 4, 6 or 8 digits. DLChat asks for it every time you open it. There is no way to recover a forgotten PIN except the wipe.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                         field("New PIN", text: $pin)
+                        field("New PIN again", text: $pinAgain)
                         Button("Set PIN") {
-                            note = lock.setPIN(pin)?.message ?? "PIN set."
-                            pin = ""; focused = false
+                            note = pin != pinAgain ? "The two PINs did not match." : lock.setPIN(pin)?.message ?? "PIN set."
+                            pin = ""; pinAgain = ""; focused = false
                         }
-                        .buttonStyle(.dlPrimary).disabled(pin.isEmpty)
+                        .buttonStyle(.dlPrimary).disabled(pin.isEmpty || pinAgain.isEmpty)
                     }
                     if !note.isEmpty {
                         Text(note).font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
@@ -95,7 +99,7 @@ struct SafetyButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "shield.lefthalf.filled").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())
@@ -106,7 +110,7 @@ struct SafetyButton: View {
     }
 }
 
-/// Locks the app at once when a PIN is set.
+/// Locks the app at once.
 struct LockNowButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast

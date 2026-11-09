@@ -28,7 +28,7 @@ enum Hygiene {
     }
 
     /// True while the screen is being recorded, mirrored or shared (AirPlay, QuickTime, screen recording).
-    /// iOS cannot block screenshots, but the app can hide while a recording runs.
+    /// Screenshots and recordings already come out blank (see `ScreenShield`); the cover is a second line.
     @MainActor static var screenIsCaptured: Bool {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .contains { $0.traitCollection.sceneCaptureState == .active }
@@ -58,6 +58,102 @@ final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// Keeps DLChat's windows out of screenshots and screen recordings: they come out blank.
+///
+/// iOS has no public switch for this. The one public route is the layer a secure text field (a password
+/// field) draws into: iOS leaves that layer out of every screenshot, recording, AirPlay mirror and app
+/// switcher snapshot. Each window's layer is moved inside such a layer, so everything the window shows,
+/// sheets, menus and alerts included, is left out. Touches, VoiceOver and layout are untouched: only
+/// the layer tree changes, never the views.
+///
+/// What it cannot stop: a photo of the screen taken with another camera, and the system keyboard, which
+/// iOS draws itself. If a future iOS changes the password field, the shield quietly stops working; the
+/// privacy cover (see `PrivacyCoverWindow`) still hides the app while the screen is recorded or shared.
+@MainActor final class ScreenShield {
+    private weak var window: UIWindow?
+    private let field = UITextField()
+    private var canvas: UIView?
+    private var secure: CALayer? { canvas?.layer }
+
+    private static var shields: [ObjectIdentifier: ScreenShield] = [:]
+
+    private init(_ window: UIWindow) {
+        self.window = window
+        field.isSecureTextEntry = true
+    }
+
+    /// Demo screenshots for the App Store and the screenshot tests: off only in debug builds with `-seed-demo`.
+    static var isOff: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-seed-demo") && !ProcessInfo.processInfo.arguments.contains("-shield-screenshots")
+        #else
+        false
+        #endif
+    }
+
+    /// Shields `window`. Safe to call again at any time: it re-shields a window iOS has re-attached.
+    static func protect(_ window: UIWindow) {
+        guard !isOff else { return }
+        shields = shields.filter { $0.value.window != nil }
+        let shield = shields[ObjectIdentifier(window)] ?? ScreenShield(window)
+        shields[ObjectIdentifier(window)] = shield
+        shield.apply()
+    }
+
+    /// Puts the window's layer back where it was. Call before hiding a window for good.
+    static func release(_ window: UIWindow) {
+        shields.removeValue(forKey: ObjectIdentifier(window))?.remove()
+    }
+
+    /// Shields every normal-level window of the app (the one SwiftUI shows everything in).
+    static func protectAppWindows() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows where window.windowLevel == .normal { protect(window) }
+        }
+    }
+
+    /// True while the window's layer sits inside the secure layer.
+    static func isProtected(_ window: UIWindow) -> Bool {
+        guard let shield = shields[ObjectIdentifier(window)] else { return false }
+        return shield.secure != nil && window.layer.superlayer === shield.secure
+    }
+
+    private func apply() {
+        guard let window, let host = window.layer.superlayer else { return }
+        if let secure, host === secure { return }
+        guard let view = canvas ?? Self.secureCanvas(of: field) else { return }
+        canvas = view
+        let canvas = view.layer
+        canvas.removeFromSuperlayer()
+        canvas.frame = host.bounds
+        canvas.zPosition = window.layer.zPosition
+        let index = host.sublayers?.firstIndex(of: window.layer) ?? host.sublayers?.count ?? 0
+        host.insertSublayer(canvas, at: UInt32(index))
+        canvas.addSublayer(window.layer)
+    }
+
+    private func remove() {
+        guard let secure else { return }
+        if let window, window.layer.superlayer === secure, let host = secure.superlayer {
+            let index = host.sublayers?.firstIndex(of: secure) ?? host.sublayers?.count ?? 0
+            host.insertSublayer(window.layer, at: UInt32(index))
+        }
+        secure.removeFromSuperlayer()
+        canvas = nil
+    }
+
+    /// The view a secure text field draws its text in, taken out of the field. Its layer stays secure.
+    private static func secureCanvas(of field: UITextField) -> UIView? {
+        field.layoutIfNeeded()
+        let canvas = field.subviews.first { String(describing: type(of: $0)).contains("CanvasView") } ?? field.subviews.first
+        guard let canvas else { return nil }
+        canvas.removeFromSuperview()
+        canvas.isUserInteractionEnabled = false
+        canvas.isAccessibilityElement = false
+        return canvas
+    }
+}
+
 /// Puts `PrivacyCover` in its own window above everything, sheets and full-screen covers included.
 @MainActor enum PrivacyCoverWindow {
     private static var window: UIWindow?
@@ -82,6 +178,7 @@ final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
 
     static func set(visible: Bool, lock: AppLock, wipe: @escaping () -> Bool) {
         if !visible {
+            if let window { ScreenShield.release(window) }
             window?.isHidden = true
             window = nil
             previous?.makeKey()
@@ -98,6 +195,7 @@ final class HygieneAppDelegate: NSObject, UIApplicationDelegate {
         host.view.accessibilityViewIsModal = true
         cover.rootViewController = host
         cover.makeKeyAndVisible()
+        ScreenShield.protect(cover)
         window = cover
     }
 }

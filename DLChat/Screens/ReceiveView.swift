@@ -17,11 +17,18 @@ struct ReceiveView: View {
     @State private var listening = Launch().screen == .listen
     @State private var openingSound = false
     @State private var soundNote: String?
+    /// Encrypted words pasted from Chat or another app, opened with Decrypt.
+    @State private var pasted = ""
+    @FocusState private var pasteFocused: Bool
+    /// Plays an encrypted sound tapped in Chat; the message opens when it finishes.
+    @State private var soundPlayer = TonePlayer()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
                 result
+                if let sound = decode.pendingSound { soundFromChat(sound) }
                 // Short placeholder: a one-line field must not clip at the largest text sizes.
                 TextField("Type a word", text: Bindable(decode).typed)
                     .focused($focused).submitLabel(.next)
@@ -35,7 +42,7 @@ struct ReceiveView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: DLSpace.xs) {
                             ForEach(decode.suggestions, id: \.self) { s in
-                                Button { decode.add(s); focused = true } label: {
+                                Button { Haptics.tap(); decode.add(s); focused = true } label: {
                                     Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                         .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                                         .background(Color.dlPanel, in: Capsule())
@@ -44,14 +51,22 @@ struct ReceiveView: View {
                         }
                     }
                 }
-                // Words copied out of a chat app (Send > Copy the words on the other phone).
+                // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
                 if decode.entered.isEmpty {
-                    PasteButton(payloadType: String.self) { strings in
-                        Task { @MainActor in decode.paste(strings.joined(separator: " ")) }
+                    TextField("Paste encrypted words", text: $pasted, axis: .vertical)
+                        .focused($pasteFocused)
+                        .lineLimit(2...6)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .dlField(focused: pasteFocused, minHeight: 88) { pasteFocused = true }
+                        .accessibilityIdentifier("paste-field")
+                    Button("Decrypt") {
+                        pasteFocused = false
+                        decode.paste(pasted)
+                        pasted = ""
                     }
-                    .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color.dlPanel)
-                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
-                    .accessibilityIdentifier("paste-words")
+                    .buttonStyle(.dlPrimary)
+                    .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("paste-decrypt")
                 }
                 ButtonPair {
                     Button("Missed one") { decode.addMissing() }.buttonStyle(.dlSecondary).accessibilityLabel("Missed a word")
@@ -69,7 +84,7 @@ struct ReceiveView: View {
                         }
                     }
                     .accessibilityElement(children: .contain)
-                    Button("Start over") { decode.clear() }
+                    Button("Start over") { Haptics.tap(); decode.clear() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
                 }
                 // Typing heard words is the main job here; the other ways a message arrives sit below it.
@@ -92,6 +107,17 @@ struct ReceiveView: View {
             .padding(DLSpace.md)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: soundPlayer.state) { _, state in
+            guard let sound = decode.pendingSound else { return }
+            switch state {
+            case .finished: openSound(sound, note: nil)
+            // The speaker could not play it: open it all the same, and say why there was no sound.
+            case .failed(let why): openSound(sound, note: "No sound played (\(why)), but the message was decrypted.")
+            default: break
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { soundPlayer.stop() } }
+        .onDisappear { soundPlayer.stop() }
         .fileImporter(isPresented: $openingSound, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
             guard let bursts = SoundFile.bursts(in: url) else { soundNote = "DLChat cannot read that sound file."; return }
@@ -107,6 +133,29 @@ struct ReceiveView: View {
             ToneListenView(onHeard: { decode.readHeard($0) }) { listening = false }
         }
         .sheet(isPresented: $showingHistory) { HistoryView(groups: groups) { showingHistory = false } }
+    }
+
+    /// An encrypted sound tapped in Chat: Decrypt Sound plays it, then the message shows above.
+    @ViewBuilder private func soundFromChat(_ sound: Data) -> some View {
+        let busy = soundPlayer.state == .playing || soundPlayer.state == .starting
+        VStack(alignment: .leading, spacing: DLSpace.sm) {
+            Label("Encrypted sound from Chat", systemImage: "waveform").font(.dl(.headline)).foregroundStyle(Color.dlText)
+            Text(busy ? "Playing. The message appears when the sound ends."
+                      : "About \(Int(Modem.duration(bytes: sound.count).rounded(.up))) seconds. Tap Decrypt Sound to hear it, then read it.")
+                .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+            if busy { ProgressView(value: soundPlayer.progress).tint(Color.dlGo).accessibilityLabel("Playback progress") }
+            Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound))) }
+                .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
+            Button("Not now") { Haptics.tap(); soundPlayer.stop(); decode.pendingSound = nil }
+                .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.dlPanel, in: RoundedRectangle.panel())
+    }
+
+    private func openSound(_ sound: Data, note: String?) {
+        decode.pendingSound = nil
+        soundNote = decode.readHeard(sound) ? note : "That sound holds a message that is not for your groups."
     }
 
     @ViewBuilder private var result: some View {

@@ -22,7 +22,7 @@ struct PictureInviteView: View {
                         Text("Picture invite").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                     }
                     if let image {

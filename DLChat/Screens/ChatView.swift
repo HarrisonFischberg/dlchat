@@ -8,11 +8,18 @@ struct ChatView: View {
     let compose: ComposeModel
     let online: OnlineModel
     let mesh: MeshtasticModel
+    /// Encrypted words posted here: "Decrypt in Receive" pastes them there.
+    var openWords: (([String]) -> Void)?
+    /// An encrypted sound posted here, tapped: Receive plays it, then shows the message.
+    var openSound: ((Data) -> Void)?
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
     /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
     @State private var route = ChatRoute()
     @State private var choosingRoute = false
+    /// Encrypted words tapped: Copy, or Decrypt in Receive.
+    @State private var wordsMenu: ChatCarry.Carried?
+    @State private var copiedWords = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var group: ChatGroup? { groups.activeGroup }
@@ -30,7 +37,10 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if group == nil {
+            if let open = mesh.open {
+                // A plain Meshtastic chat chosen under the group pill. The group's own chat is untouched.
+                MeshChatView(mesh: mesh, conversation: open, groupName: group?.name).id(open)
+            } else if group == nil {
                 note("Create or join a group first (top left).")
                 Spacer()
             } else if online.enabled == nil {
@@ -40,11 +50,28 @@ struct ChatView: View {
                 status
                 if mesh.isOn { radioStatus }
                 conversation
+                if copiedWords {
+                    Label("Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
+                        .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                        .padding(.horizontal, DLSpace.md).accessibilityIdentifier("chat-copied-words")
+                }
                 ChatComposer(compose: compose, routeLabel: routeSummary, onRoute: { choosingRoute = true }, onSend: send)
             }
         }
         .onChange(of: ReloadKey(group: group?.id, version: groups.chatVersion, transient: online.transient.count, unkept: online.unkept.count), initial: true) { reload() }
         .sheet(isPresented: $choosingRoute) { routeSheet }
+        .confirmationDialog("Encrypted words", isPresented: Binding(get: { wordsMenu != nil }, set: { if !$0 { wordsMenu = nil } }),
+                            titleVisibility: .visible, presenting: wordsMenu) { carried in
+            Button("Copy") {
+                Haptics.tap()
+                Hygiene.copyPlaintext(carried.words.joined(separator: " "))
+                copiedWords = true
+                Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
+            }
+            if let openWords { Button("Decrypt in Receive") { Haptics.tap(); openWords(carried.words) } }
+        } message: { carried in
+            Text("\(carried.words.count) words. Copy them, then paste them in Receive and tap Decrypt.")
+        }
     }
 
     // MARK: Ask once
@@ -78,10 +105,10 @@ struct ChatView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DLSpace.xs)
             if !online.isOn {
-                Button("Turn on") { online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                Button("Turn on") { Haptics.tap(); online.setEnabled(true) }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("online-turn-on")
             } else if online.torOn, online.torFailed {
-                Button("Try again") { online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
+                Button("Try again") { Haptics.tap(); online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("tor-retry")
             }
         }
@@ -150,10 +177,15 @@ struct ChatView: View {
             let warn: Color = mine ? .dlWarnOnBone : .dlWarn
             let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
                                                bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
-            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+            let carried = ChatCarry.parse(m.text)
+            let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                if let carried {
+                    carriedLabel(carried, mine: mine)
+                } else {
+                    Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
                 // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
                 let stuck = m.via == "queued" && !online.isOn
                 Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(stuck ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
@@ -165,10 +197,57 @@ struct ChatView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(mine ? Color.dlText : Color.dlPanel, in: shape)
             .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
+            if let carried {
+                // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
+                Button { Haptics.tap(); tapped(carried) } label: { content }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
+                    .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
+            } else {
+                content
+            }
             if !mine { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel((mine ? "You: " : "Received: ") + m.text + ". " + detail(m))
+        .accessibilityLabel((mine ? "You: " : "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". " + detail(m))
+    }
+
+    private func spoken(_ text: String, carried: ChatCarry.Carried?) -> String {
+        switch carried?.kind {
+        case .words?: return "Encrypted words, \(carried?.words.count ?? 0) words"
+        case .sound?: return "Encrypted sound"
+        case nil: return text
+        }
+    }
+
+    private func tapped(_ carried: ChatCarry.Carried) {
+        switch carried.kind {
+        case .words: wordsMenu = carried
+        case .sound: openSound?(carried.payload)
+        }
+    }
+
+    /// Encrypted words show as the words; an encrypted sound as a wave with its length.
+    @ViewBuilder private func carriedLabel(_ carried: ChatCarry.Carried, mine: Bool) -> some View {
+        let ink: Color = mine ? .dlNight : .dlText
+        let soft: Color = mine ? .dlInkSoft : .dlSoft
+        switch carried.kind {
+        case .words:
+            Label("Encrypted words", systemImage: "lock").font(.dl(.caption, .semibold)).foregroundStyle(soft)
+            Text(carried.words.joined(separator: " ")).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(ink)
+                .multilineTextAlignment(mine ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Tap to copy").font(.dl(.caption, .semibold)).foregroundStyle(mine ? soft : Color.dlGo)
+        case .sound:
+            HStack(spacing: DLSpace.xs) {
+                Image(systemName: "waveform").font(.dl(.title2, .semibold)).foregroundStyle(ink).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Encrypted sound").font(.dl(.body, .semibold)).foregroundStyle(ink)
+                    let seconds = Int(Modem.duration(bytes: carried.payload.count).rounded(.up))
+                    Text("About \(seconds) seconds · tap to decrypt").font(.dl(.caption, .semibold)).foregroundStyle(mine ? soft : Color.dlGo)
+                }
+            }
+        }
     }
 
     private func detail(_ m: StoredMessage) -> String {
@@ -205,25 +284,15 @@ struct ChatView: View {
     /// Returns a problem to show under the field, or nil once the message is on its way. Publishing
     /// runs in the background so the next message can be typed at once.
     private func send() -> String? {
-        guard let group, let wire = compose.prepareNearby() else { return nil }
-        // Every carrier drops a frame over this size, so say so before the field is cleared.
-        guard wire.count <= NearbyWire.maxBytes else {
-            return "Too long to send by chat. Shorten it by about \((wire.count - NearbyWire.maxBytes) * 100 / wire.count + 1)%."
+        guard let group else { return nil }
+        compose.flush()
+        let room = group.rooms.contains(compose.room) ? compose.room : ""
+        if let problem = ChatSender.send(text: compose.text, flags: compose.flags, group: group, room: room, groups: groups,
+                                         online: online, mesh: mesh, route: route, relaysAllSkipped: relaysAllSkipped) {
+            return problem
         }
-        guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == (group.rooms.contains(compose.room) ? compose.room : "") })
-        else { return "This group's key is missing. Join it again with its phrase." }
-        let relays = online.isOn && route.relays && !relaysAllSkipped
-        let radio = route.radio && mesh.isOn
-        guard radio || relays else { return "Nothing is chosen to send it. Tap ^ and pick the radio or relays." }
-        let byRadio = radio && mesh.send(wire)
-        // Radio only and the radio could not take it: keep the text so nothing is lost.
-        if !relays && !byRadio { return mesh.problem ?? "The radio is not connected. Tap ^ to send by relays instead." }
-        compose.text = ""
-        compose.readOnce = false
-        compose.duress = false  // the hidden duress mark applies to one message only
+        compose.sent()  // the hidden duress mark and read once apply to one message only
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let skipped = route.skipped
-        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil, useRelays: relays, skipping: skipped) }
         return nil
     }
 
@@ -255,6 +324,38 @@ struct ChatView: View {
     }
 }
 
+/// Seals text for one group's chat and sends it by every chosen way: Chat's own box, and Send >
+/// Encrypt Words / Encrypt Sound posting into a chosen chat.
+@MainActor
+enum ChatSender {
+    /// Nil once the message is on its way (publishing runs in the background), else the problem to show.
+    static func send(text: String, flags: UInt8, group: ChatGroup, room: String, groups: GroupModel,
+                     online: OnlineModel, mesh: MeshtasticModel, route: ChatRoute = ChatRoute(),
+                     relaysAllSkipped: Bool = false) -> String? {
+        guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == room })
+        else { return "This group's key is missing. Join it again with its phrase." }
+        guard let frame = try? Composer.composeNearby(text: text, keys: keySet.keys, flags: flags)
+        else { return "Type a message with letters or numbers first." }
+        let wire = NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
+        // Every carrier drops a frame over this size, so say so before the field is cleared.
+        guard wire.count <= NearbyWire.maxBytes else {
+            return "Too long to send by chat. Shorten it by about \((wire.count - NearbyWire.maxBytes) * 100 / wire.count + 1)%."
+        }
+        let relays = online.isOn && route.relays && !relaysAllSkipped
+        let radio = route.radio && mesh.isOn
+        guard radio || relays else {
+            return route == ChatRoute() ? "Chat has no way to send yet. Turn on online chat or the radio in Settings."
+                                        : "Nothing is chosen to send it. Tap ^ and pick the radio or relays."
+        }
+        let byRadio = radio && mesh.send(wire)
+        // Radio only and the radio could not take it: keep the text so nothing is lost.
+        if !relays && !byRadio { return mesh.problem ?? "The radio is not connected. Tap ^ in Chat to send by relays instead." }
+        let skipped = route.skipped
+        Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil, useRelays: relays, skipping: skipped) }
+        return nil
+    }
+}
+
 /// The message box. Its own view, so typing redraws only this, not the conversation above it.
 private struct ChatComposer: View {
     let compose: ComposeModel
@@ -272,14 +373,14 @@ private struct ChatComposer: View {
                     .accessibilityIdentifier("chat-problem")
             }
             HStack(alignment: .bottom, spacing: DLSpace.xs) {
-                Button(action: onRoute) {
+                Button(action: { Haptics.tap(); onRoute() }) {
                     Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
                         .frame(width: DLSize.control, height: DLSize.control)
                 }
                 .accessibilityLabel("Send by")
                 .accessibilityValue(routeLabel)
                 .accessibilityIdentifier("chat-route")
-                Button { compose.readOnce.toggle() } label: {
+                Button { Haptics.tap(); compose.readOnce.toggle() } label: {
                     Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
                         .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
                         .frame(width: DLSize.control, height: DLSize.control)
@@ -297,7 +398,7 @@ private struct ChatComposer: View {
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("chat-field")
                     .onChange(of: compose.text) { problem = nil }
-                Button { problem = onSend() } label: {
+                Button { problem = onSend(); if problem != nil { Haptics.warn() } } label: {
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: Circle())
@@ -345,7 +446,7 @@ private struct ChatRouteSheet: View {
                     HStack {
                         Text("Send by").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     Text(summary).font(.dl(.headline)).foregroundStyle(Color.dlGo)

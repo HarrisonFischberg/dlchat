@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var reading = false
     @State private var showingQR = false
     @State private var playingTones = false
+    @State private var encryptingWords = false
     @State private var creating = false
     @State private var invite: GroupInvite?
     @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
@@ -43,10 +44,23 @@ struct RootView: View {
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
         _mesh = State(initialValue: meshModel)
-        _lock = State(initialValue: AppLock(vault: model.vault) {
+        let appLock = AppLock(vault: model.vault) {
             Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
-        })
+        }
+        #if DEBUG
+        // The throwaway `-seed-demo` vault gets a known PIN (and starts unlocked), so UI tests and screenshots
+        // skip the create-a-PIN screen. `-fresh-lock` leaves it out to test that screen.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-seed-demo"), !arguments.contains("-fresh-lock"), !appLock.hasPIN {
+            _ = appLock.setPIN(Self.demoPIN)
+        }
+        #endif
+        _lock = State(initialValue: appLock)
     }
+
+    #if DEBUG
+    static let demoPIN = "246810"
+    #endif
 
     /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
     /// then the Vault is erased. Returns false when the Vault could not be erased.
@@ -81,6 +95,40 @@ struct RootView: View {
         if compose.prepareTone() { playingTones = true }
     }
 
+    /// Send > Encrypt Words: the words open on their own screen, already copied, with a way to post them in Chat.
+    private func encryptWords() {
+        if compose.prepareWords() { encryptingWords = true }
+    }
+
+    /// The chat Send posts into first: the active group and the room chosen on Send.
+    private var startTarget: ChatTarget? {
+        compose.group.map { ChatTarget(groupID: $0.id, room: $0.rooms.contains(compose.room) ? compose.room : "") }
+    }
+
+    private func group(_ target: ChatTarget) -> ChatGroup? { groups.groups.first { $0.id == target.groupID } }
+
+    /// Posts carried words or sound in a chat, then shows that chat. Returns the problem to show, or nil once sent.
+    private func post(_ text: String?, to target: ChatTarget, close: () -> Void) -> String? {
+        guard let chat = group(target) else { return "That group is gone. Pick another chat." }
+        guard let text else { return compose.problem ?? "This message could not be encrypted." }
+        let room = chat.rooms.contains(target.room) ? target.room : ""
+        if let problem = ChatSender.send(text: text, flags: compose.flags, group: chat, room: room,
+                                         groups: groups, online: online, mesh: mesh) { return problem }
+        compose.sent()
+        close()
+        if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
+        compose.syncGroup()
+        mode = 2
+        return nil
+    }
+
+    private var toneChat: ToneChat? {
+        guard let start = startTarget else { return nil }
+        return ToneChat(groups: groups.groups, start: start) { target in
+            post(group(target).flatMap { compose.sealedSound(for: $0, room: target.room) }, to: target) { playingTones = false }
+        }
+    }
+
     /// Runs `action` now if the radio-rules notice has been seen, otherwise after the person accepts it.
     private func afterRadioNotice(_ action: @escaping () -> Void) {
         if RadioNotice.seen() { action(); return }
@@ -107,11 +155,11 @@ struct RootView: View {
     }
 
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || safety || settings || radioNotice || picking || creating
+        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
-            reading = false; showingQR = false; playingTones = false
+            reading = false; showingQR = false; playingTones = false; encryptingWords = false
             safety = false; settings = false; radioNotice = false; picking = false; creating = false
         }
         return open
@@ -133,7 +181,9 @@ struct RootView: View {
     }
 
     private func pill(oneLine: Bool) -> some View {
-        GroupPill(name: groups.activeGroup?.name ?? "New group") { picking = true }
+        // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
+        let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
+        return GroupPill(name: meshName ?? groups.activeGroup?.name ?? "New group") { picking = true }
             .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
     }
 
@@ -146,14 +196,14 @@ struct RootView: View {
                     HStack {
                         pill(oneLine: true)
                         Spacer()
-                        if lock.hasPIN { LockNowButton { lock.lock() } }
+                        LockNowButton { lock.lock() }
                         SettingsButton { settings = true }
                         SafetyButton { safety = true }
                     }
                     VStack(alignment: .leading, spacing: DLSpace.xs) {
                         HStack {
                             Spacer()
-                            if lock.hasPIN { LockNowButton { lock.lock() } }
+                            LockNowButton { lock.lock() }
                             SettingsButton { settings = true }; SafetyButton { safety = true }
                         }
                         pill(oneLine: false)
@@ -164,14 +214,18 @@ struct RootView: View {
                 TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                    decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                }, openSound: { sound in
+                    decode.clear(); decode.pendingSound = sound; mode = 1
+                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
         // A message arrived while another tab is showing: a small banner, no words, that opens Chat.
         .overlay(alignment: .top) { NewMessageBanner(visible: banner) { mode = 2; banner = false } }
         .onChange(of: online.arrivals) { _, _ in
-            guard mode != 2, scenePhase == .active, !lock.isLocked else { return }
+            guard mode != 2, scenePhase == .active, !lock.coversApp else { return }
             banner = true
             UIAccessibility.post(notification: .announcement, argument: "New message")
             bannerHide?.cancel()
@@ -179,8 +233,9 @@ struct RootView: View {
         }
         .onChange(of: mode) { _, m in if m == 2 { banner = false } }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
-        .overlay { if lock.isLocked { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
-        .onChange(of: lock.isLocked, initial: true) { _, locked in
+        .overlay { if lock.coversApp { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
+        // Locked, or no PIN yet (first launch or an older install): either way nothing shows until a PIN is typed.
+        .onChange(of: lock.coversApp, initial: true) { _, locked in
             LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
         }
         .tint(Color.dlGo)
@@ -192,7 +247,15 @@ struct RootView: View {
             QRShowView(payload: compose.qr, lock: lock, wipe: wipeEverything) { showingQR = false; compose.duress = false }
         }
         .fullScreenCover(isPresented: $playingTones) {
-            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
+            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything, chat: toneChat) { playingTones = false; compose.duress = false }
+        }
+        .sheet(isPresented: $encryptingWords) {
+            if let start = startTarget {
+                EncryptedWordsView(groups: groups.groups, target: start,
+                                   seal: { target in group(target).flatMap { compose.sealedWords(for: $0, room: target.room) } },
+                                   post: { words, target in post(ChatCarry.text(words: words), to: target) { encryptingWords = false } },
+                                   done: { encryptingWords = false })
+            }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
@@ -203,21 +266,37 @@ struct RootView: View {
             RadioNoticeView(onContinue: { RadioNotice.markSeen(); radioAccepted = true; radioNotice = false }) { radioNotice = false }
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $picking) { GroupListView(groups: groups) { picking = false } }
+        .sheet(isPresented: $picking) {
+            GroupListView(groups: groups, mesh: mesh, openMesh: { conversation in
+                mesh.openConversation(conversation)
+                mode = 2
+                picking = false
+            }) { picking = false }
+        }
         .sheet(isPresented: $creating, onDismiss: { invite = nil; inviteCheck = nil }) {
             GroupSetupView(model: groups, invite: invite, checked: inviteCheck) { creating = false }.id(invite)
         }
         .onOpenURL { url in if let found = GroupInvite(url: url) { open(found) } }
-        .onAppear { if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) } }
+        .onAppear {
+            ScreenShield.protectAppWindows()
+            if Hygiene.screenIsCaptured { PrivacyCoverWindow.set(visible: true) }
+        }
+        // Screenshots and recordings of the app come out blank; re-checked whenever iOS may have re-attached a window.
+        .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
+            ScreenShield.protectAppWindows()
+        }
         // Covered when not active, and while the screen is recorded or mirrored so no message is captured.
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
             PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
+            // Not on .inactive (Control Center, a call banner): only when DLChat really leaves or returns.
+            if phase == .background { mesh.setForeground(false) } else if phase == .active { mesh.setForeground(true) }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
         // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.
@@ -261,9 +340,9 @@ struct RootView: View {
 private struct SendView: View {
     let compose: ComposeModel
     let show: () -> Void
+    let encryptWords: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
-    @State private var copiedWords = false
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -328,18 +407,12 @@ private struct SendView: View {
             Spacer(minLength: 0)
             Button("Show the words") { focused = false; show() }
                 .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
-            // For a chat app: paste the words there; the other person copies them into Receive > Paste words.
-            Button(copiedWords ? "Copied. Paste into your chat" : "Copy the words") {
-                focused = false
-                guard compose.prepareWords() else { return }
-                Hygiene.copyPlaintext(compose.words.joined(separator: " "))
-                copiedWords = true
-                Task { try? await Task.sleep(for: .seconds(3)); copiedWords = false }
-            }
-            .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
-            .accessibilityIdentifier("copy-words")
+            // Copies the sealed words and offers to post them in a chat; the other person pastes them in Receive > Decrypt.
+            Button("Encrypt Words") { focused = false; encryptWords() }
+                .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                .accessibilityIdentifier("copy-words")
             ButtonPair {
-                Button("Play as sound") { focused = false; showTones() }
+                Button("Encrypt Sound") { focused = false; showTones() }
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
                     .accessibilityIdentifier("play-tones")
             } second: {
@@ -376,7 +449,7 @@ private struct TeleprompterView: View {
                 let controls = Group {
                     Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
                     SafetyButton { safety = true }
-                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                    Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                 }
                 // At accessibility sizes the controls fill the row, so the bar gets its own.
@@ -423,7 +496,7 @@ private struct NewMessageBanner: View {
     var body: some View {
         ZStack {
             if visible {
-                Button(action: open) {
+                Button(action: { Haptics.tap(); open() }) {
                     HStack(spacing: DLSpace.sm) {
                         Circle().fill(Color.dlGo).frame(width: 8, height: 8).accessibilityHidden(true)
                         Text("New message").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)

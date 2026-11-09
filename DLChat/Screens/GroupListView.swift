@@ -3,10 +3,15 @@ import SwiftUI
 import UIKit
 
 /// The group pill's screen: choose the active group, reorder, remove, and open a group's phrase and rooms.
-/// Create and join live here too, so the pill is the one place groups are managed.
+/// Create and join live here too, so the pill is the one place groups are managed. Below the groups, the
+/// Meshtastic section opens the radio's own channels and direct messages in Chat.
 struct GroupListView: View {
     let groups: GroupModel
+    let mesh: MeshtasticModel
+    /// Shows a Meshtastic conversation in Chat and closes this screen.
+    let openMesh: (MeshConversation) -> Void
     let done: () -> Void
+    @State private var showingNodes = false
     @State private var creating = false
     @State private var removing: ChatGroup?
     @State private var removeFailed = false
@@ -29,7 +34,8 @@ struct GroupListView: View {
                         ForEach(groups.groups) { group in row(group) }
                             .onMove { groups.move(from: $0, to: $1); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     } footer: {
-                        Text("Send, History and rooms use the group with the check mark.")
+                        Text(mesh.open == nil ? "Send, History and rooms use the group with the check mark."
+                                          : "Send, History and rooms use the group with the check mark. Tap it to show its chat again.")
                             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     }
                 }
@@ -39,11 +45,14 @@ struct GroupListView: View {
                         .listRowBackground(Color.dlPanel).accessibilityIdentifier("remove-failed")
                 }
                 Section {
-                    Button { creating = true } label: {
+                    Button { Haptics.tap(); creating = true } label: {
                         Label("Create or join a group", systemImage: "plus.circle.fill")
                             .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                     }
                     .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
+                }
+                if !groups.groups.isEmpty {
+                    MeshSection(mesh: mesh, openChat: openMesh) { showingNodes = true }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -54,19 +63,20 @@ struct GroupListView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if groups.groups.count > 1 { EditButton().accessibilityIdentifier("reorder-groups") }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", action: done).accessibilityIdentifier("groups-done") }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { Haptics.tap(); done() }.accessibilityIdentifier("groups-done") }
             }
             .environment(\.editMode, $editing)
             .navigationDestination(isPresented: Binding(get: { detailID != nil }, set: { if !$0 { detailID = nil } })) {
                 if let detailID { GroupDetailView(groups: groups, groupID: detailID) }
             }
+            .navigationDestination(isPresented: $showingNodes) { MeshNodeListView(mesh: mesh, openChat: openMesh) }
             .confirmationDialog(
                 "Remove \(removing?.name ?? "group")?",
                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                 titleVisibility: .visible, presenting: removing
             ) { group in
                 Button("Remove and erase", role: .destructive) { remove(group) }
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { Haptics.tap() }
             } message: { _ in
                 Text(Self.removeNote)
             }
@@ -92,7 +102,7 @@ struct GroupListView: View {
             }
             .accessibilityLabel(active ? "\(group.name), active group" : "Make \(group.name) the active group")
             .accessibilityIdentifier("choose-\(group.name)")
-            Button { detailID = group.id } label: {
+            Button { Haptics.tap(); detailID = group.id } label: {
                 Image(systemName: "info.circle").font(.dl(.title3)).foregroundStyle(Color.dlSoft)
                     .frame(width: DLSize.control, height: DLSize.control)
             }
@@ -105,11 +115,11 @@ struct GroupListView: View {
             if !active { Button { choose(group) } label: { Label("Use", systemImage: "checkmark.circle") }.tint(Color.dlGo) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) { removing = group } label: { Label("Remove", systemImage: "trash") }
+            Button(role: .destructive) { Haptics.tap(); removing = group } label: { Label("Remove", systemImage: "trash") }
         }
         .contextMenu {
             if !active { Button { choose(group) } label: { Label("Use this group", systemImage: "checkmark.circle") } }
-            Button(role: .destructive) { removing = group } label: { Label("Remove group", systemImage: "trash") }
+            Button(role: .destructive) { Haptics.tap(); removing = group } label: { Label("Remove group", systemImage: "trash") }
         }
         .accessibilityAction(named: "Remove group") { removing = group }
         .accessibilityAction(named: "Move up") { shift(group, by: -1) }
@@ -122,6 +132,7 @@ struct GroupListView: View {
     }
 
     private func choose(_ group: ChatGroup) {
+        mesh.openConversation(nil)  // Chat goes back to the group's own chat
         guard group.id != groups.activeGroup?.id else { return }
         groups.setActive(group)
         UISelectionFeedbackGenerator().selectionChanged()
@@ -213,8 +224,8 @@ struct GroupDetailView: View {
             .navigationTitle(group.name)
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Remove \(group.name)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Remove and erase", role: .destructive) { if groups.remove(group) { dismiss() } else { removeFailed = true } }
-                Button("Cancel", role: .cancel) {}
+                Button("Remove and erase", role: .destructive) { Haptics.tap(); if groups.remove(group) { dismiss() } else { removeFailed = true } }
+                Button("Cancel", role: .cancel) { Haptics.tap() }
             } message: {
                 Text("Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper.")
             }

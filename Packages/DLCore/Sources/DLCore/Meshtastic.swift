@@ -19,6 +19,14 @@ public enum Meshtastic {
         return w.data
     }
 
+    /// ToRadio { disconnect: true }: tells the radio this app is letting go, so it drops the session at once
+    /// and is free for another app, instead of waiting for Bluetooth to time out.
+    public static let disconnect: Data = {
+        var w = Writer()
+        w.varint(field: 4, 1)
+        return w.data
+    }()
+
     /// ToRadio { packet: MeshPacket { to: broadcast, channel, decoded: Data { portnum, payload }, id, hop_limit } }
     public static func broadcastPacket(payload: Data, id: UInt32, channel: UInt32 = 0, hops: UInt32 = defaultHops) throws -> Data {
         guard !payload.isEmpty, payload.count <= maxPayload else { throw MeshtasticError.payloadSize(payload.count) }

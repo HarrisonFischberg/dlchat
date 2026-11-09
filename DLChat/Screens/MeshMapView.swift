@@ -173,7 +173,7 @@ struct MeshMapView: View {
     // MARK: Pieces
 
     private var unitsToggle: some View {
-        Button { miles.toggle() } label: {
+        Button { Haptics.tap(); miles.toggle() } label: {
             Text(miles ? "mi" : "km").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
                 .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                 .background(Color.dlPanel, in: Capsule())
@@ -193,7 +193,7 @@ struct MeshMapView: View {
     }
 
     private func chip(_ title: String, on: Binding<Bool>, id: String) -> some View {
-        Button { on.wrappedValue.toggle() } label: {
+        Button { Haptics.tap(); on.wrappedValue.toggle() } label: {
             Text(title).font(.dl(.subheadline, .semibold))
                 .foregroundStyle(on.wrappedValue ? Color.dlNight : Color.dlSoft)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: 44)
@@ -258,7 +258,7 @@ struct MeshMapView: View {
         HStack(spacing: DLSpace.xs) {
             ForEach(ranges.indices, id: \.self) { i in
                 let on = i == min(rangeIndex, ranges.count - 1)
-                Button { rangeIndex = i } label: {
+                Button { Haptics.select(); rangeIndex = i } label: {
                     Text(MeshMap.format(metres: ranges[i], miles: miles)).font(.dl(.subheadline, .semibold))
                         .foregroundStyle(on ? Color.dlNight : Color.dlSoft)
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -300,7 +300,7 @@ struct MeshMapView: View {
                     if let p = radarPoint(node, center: center, radius: radius) {
                         let far = (map.distance(to: node) ?? 0) > range
                         let color = node.source == .radio ? Color.dlGo : Color.dlText.opacity(0.75)
-                        Button { bubble = bubble?.id == node.id ? nil : node } label: {
+                        Button { Haptics.tap(); bubble = bubble?.id == node.id ? nil : node } label: {
                             // Farther than the range: drawn hollow on the edge, in its direction.
                             Circle().fill(far ? Color.clear : color).overlay { Circle().stroke(color, lineWidth: 2) }
                                 .frame(width: 10, height: 10)
@@ -314,7 +314,7 @@ struct MeshMapView: View {
                     }
                 }
                 if let node = bubble, let p = radarPoint(node, center: center, radius: radius) {
-                    Button { selected = node; bubble = nil } label: {
+                    Button { Haptics.tap(); selected = node; bubble = nil } label: {
                         HStack(spacing: DLSpace.xs) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(node.displayName).font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
@@ -381,7 +381,7 @@ struct MeshMapView: View {
         }
         LazyVStack(spacing: DLSpace.xs) {
             ForEach(rows) { node in
-                Button { selected = node } label: {
+                Button { Haptics.tap(); selected = node } label: {
                     HStack(spacing: DLSpace.sm) {
                         Circle().fill(node.hasLocation ? (node.source == .radio ? Color.dlGo : Color.dlText) : Color.dlEdge)
                             .frame(width: 10, height: 10).accessibilityHidden(true)
@@ -460,7 +460,7 @@ struct MeshNodeDetail: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     VStack(spacing: 0) {

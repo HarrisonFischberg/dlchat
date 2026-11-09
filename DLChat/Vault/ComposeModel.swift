@@ -21,7 +21,7 @@ final class ComposeModel {
     var duress = false
     /// Ask receivers to show the message and not keep it (flag bit 1).
     var readOnce = false
-    private var flags: UInt8 { (duress ? 1 : 0) | (readOnce ? 2 : 0) }
+    var flags: UInt8 { (duress ? 1 : 0) | (readOnce ? 2 : 0) }
     private(set) var count = 0
     private(set) var words: [String] = []
     /// The text inside the message QR code, made when the person asks to show it.
@@ -117,6 +117,41 @@ final class ComposeModel {
             problem = "Type a message with letters or numbers first."
             return false
         }
+    }
+
+    /// Send > Encrypt Words for a chosen chat: the text sealed as words for `target` and its `room`.
+    /// Nil, with `problem` set, on failure.
+    func sealedWords(for target: ChatGroup, room: String) -> [String]? {
+        seal(for: target, room: room) { try Composer.compose(text: text, keys: $0, flags: flags) }
+    }
+
+    /// Send > Encrypt Sound for a chosen chat: the tone frame for `target` and its `room`, as `ChatCarry` text.
+    func sealedSound(for target: ChatGroup, room: String) -> String? {
+        seal(for: target, room: room) { try ChatCarry.text(.sound, frame: Composer.composeToneFrame(text: text, keys: $0, flags: flags)) }
+            .flatMap { $0 }
+    }
+
+    private func seal<T>(for target: ChatGroup, room: String, _ make: (Keys) throws -> T) -> T? {
+        flush()
+        do {
+            guard let keys = try groups.keys(for: target, room: target.rooms.contains(room) ? room : "") else {
+                problem = "This group's key is missing. Join it again with its phrase."
+                return nil
+            }
+            let made = try make(keys)
+            problem = nil
+            return made
+        } catch {
+            problem = "Type a message with letters or numbers first."
+            return nil
+        }
+    }
+
+    /// After a post in Chat: the draft is sent, so the box empties like Chat's own Send.
+    func sent() {
+        text = ""
+        readOnce = false
+        duress = false
     }
 
     /// Seals the text as a Nearby wire message with the group's keys. Nil, with `problem` set, on failure.

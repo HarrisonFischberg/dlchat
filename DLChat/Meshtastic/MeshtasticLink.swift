@@ -1,22 +1,36 @@
 import CoreBluetooth
+import DLCore
 import Foundation
 
 /// Raw bytes to and from one Meshtastic radio over Bluetooth LE: scan, connect, write ToRadio, and
 /// drain FromRadio whenever the radio says something is waiting. Knows nothing about what the bytes
 /// mean. Pairing (the radio's PIN) is handled by iOS the first time a characteristic needs it.
+///
+/// A radio serves one app at a time. If another app on this iPhone (the Meshtastic app) already holds
+/// it, `connect` reports `.busy` and waits for it to be free instead of taking it, unless `evenIfBusy`.
+/// `disconnect` lets go cleanly: it tells the radio first, so the radio is free for another app at once.
 @MainActor
 protocol RadioLink: AnyObject {
     var onFound: ((RadioLinkRadio) -> Void)? { get set }
     var onState: ((RadioLinkState) -> Void)? { get set }
     var onFrame: ((Data) -> Void)? { get set }
     func scan()
-    func connect(_ id: UUID)
+    func connect(_ id: UUID, evenIfBusy: Bool)
     func disconnect()
     func write(_ data: Data)
 }
 
-struct RadioLinkRadio: Equatable, Identifiable { let id: UUID; let name: String }
-enum RadioLinkState: Equatable { case bluetoothOff, unauthorized, idle, scanning, connecting, ready, disconnected }
+extension RadioLink {
+    func connect(_ id: UUID) { connect(id, evenIfBusy: false) }
+}
+
+struct RadioLinkRadio: Equatable, Identifiable {
+    let id: UUID
+    let name: String
+    /// Signal strength when found (dBm): DLChat connects to the strongest, which is usually the nearest.
+    var rssi = -127
+}
+enum RadioLinkState: Equatable { case bluetoothOff, unauthorized, idle, scanning, connecting, busy, ready, disconnected }
 
 @MainActor
 final class MeshtasticLink: NSObject, RadioLink {
@@ -36,6 +50,10 @@ final class MeshtasticLink: NSObject, RadioLink {
     private var wantScan = false
     private var wantConnect: UUID?
     private var draining = false
+    /// Waiting for another app on this iPhone to let go of the radio.
+    private var busyWatch: Task<Void, Never>?
+    /// Sent the radio a disconnect and waiting for it to land before dropping the link.
+    private var leaving: CBPeripheral?
 
     override init() {
         super.init()
@@ -51,10 +69,16 @@ final class MeshtasticLink: NSObject, RadioLink {
         onState?(.scanning)
     }
 
-    func connect(_ id: UUID) {
+    func connect(_ id: UUID, evenIfBusy: Bool) {
         wantConnect = id
+        busyWatch?.cancel(); busyWatch = nil
         guard central.state == .poweredOn else { return }
         central.stopScan()
+        if !evenIfBusy, heldElsewhere(id) {
+            onState?(.busy)
+            watchUntilFree(id)
+            return
+        }
         guard let p = found[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first else { scan(); return }
         peripheral = p
         p.delegate = self
@@ -66,10 +90,50 @@ final class MeshtasticLink: NSObject, RadioLink {
     func disconnect() {
         wantScan = false
         wantConnect = nil
+        busyWatch?.cancel(); busyWatch = nil
         central.stopScan()
-        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        if let peripheral {
+            if let to = characteristics[Self.toRadio], peripheral.state == .connected {
+                // Tell the radio first, so it ends the session now rather than after a Bluetooth timeout.
+                // The link is dropped once the write lands, or after a second if it never does.
+                leaving = peripheral
+                peripheral.writeValue(Meshtastic.disconnect, for: to, type: .withResponse)
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    self?.finishLeaving(peripheral)
+                }
+            } else {
+                central.cancelPeripheralConnection(peripheral)
+            }
+        }
         peripheral = nil
         characteristics = [:]
+        draining = false
+    }
+
+    private func finishLeaving(_ p: CBPeripheral) {
+        guard leaving === p else { return }
+        leaving = nil
+        // Picked again in the meantime: keep the link.
+        guard wantConnect != p.identifier else { return }
+        central.cancelPeripheralConnection(p)
+    }
+
+    /// Connected at the system level while DLChat does not hold it: another app on this iPhone is using it.
+    private func heldElsewhere(_ id: UUID) -> Bool {
+        guard peripheral?.identifier != id, leaving?.identifier != id else { return false }
+        return central.retrieveConnectedPeripherals(withServices: [Self.service]).contains { $0.identifier == id }
+    }
+
+    /// Checks every few seconds and connects once the other app lets go.
+    private func watchUntilFree(_ id: UUID) {
+        busyWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                guard let self, !Task.isCancelled, self.wantConnect == id else { return }
+                if !self.heldElsewhere(id) { self.busyWatch = nil; self.connect(id, evenIfBusy: false); return }
+            }
+        }
     }
 
     func write(_ data: Data) {
@@ -102,7 +166,9 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
         MainActor.assumeIsolated {
             let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? "Meshtastic radio"
             found[peripheral.identifier] = peripheral
-            onFound?(RadioLinkRadio(id: peripheral.identifier, name: name))
+            // 127 means "not available" in CoreBluetooth.
+            let rssi = RSSI.intValue == 127 ? -127 : RSSI.intValue
+            onFound?(RadioLinkRadio(id: peripheral.identifier, name: name, rssi: rssi))
             if wantConnect == peripheral.identifier { connect(peripheral.identifier) }
         }
     }
@@ -131,6 +197,9 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         MainActor.assumeIsolated {
+            if leaving === peripheral { leaving = nil }
+            // A radio DLChat let go of on purpose: nothing to report.
+            guard self.peripheral === peripheral || wantConnect == peripheral.identifier else { return }
             characteristics = [:]
             draining = false
             onState?(.disconnected)
@@ -157,6 +226,7 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated {
+            guard peripheral === self.peripheral else { return }  // one DLChat is letting go of
             switch characteristic.uuid {
             case Self.fromNum:
                 drain()
@@ -173,6 +243,9 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        MainActor.assumeIsolated { drain() }  // the radio usually answers a write
+        MainActor.assumeIsolated {
+            if leaving === peripheral { finishLeaving(peripheral); return }
+            drain()  // the radio usually answers a write
+        }
     }
 }
