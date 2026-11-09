@@ -130,7 +130,10 @@ final class ChatUITests: XCTestCase {
         XCTAssertTrue(atBottom(app, scroll, "note 13"), "sending while scrolled up")
 
         // Closing the keyboard (by dragging the conversation) ends at the newest message.
-        scroll.swipeDown()
+        // Interactive dismissal only closes the keyboard when the drag reaches it, so drag from the
+        // conversation down to the bottom of the screen (a swipe inside the scroll view never gets there).
+        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
         wait(for: [gone], timeout: 5)
         XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard closed")
