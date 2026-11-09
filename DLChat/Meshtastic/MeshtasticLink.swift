@@ -15,7 +15,12 @@ protocol RadioLink: AnyObject {
     func write(_ data: Data)
 }
 
-struct RadioLinkRadio: Equatable, Identifiable { let id: UUID; let name: String }
+struct RadioLinkRadio: Equatable, Identifiable {
+    let id: UUID
+    let name: String
+    /// Signal strength when found (dBm): DLChat connects to the strongest, which is usually the nearest.
+    var rssi = -127
+}
 enum RadioLinkState: Equatable { case bluetoothOff, unauthorized, idle, scanning, connecting, ready, disconnected }
 
 @MainActor
@@ -102,7 +107,9 @@ extension MeshtasticLink: CBCentralManagerDelegate, CBPeripheralDelegate {
         MainActor.assumeIsolated {
             let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? "Meshtastic radio"
             found[peripheral.identifier] = peripheral
-            onFound?(RadioLinkRadio(id: peripheral.identifier, name: name))
+            // 127 means "not available" in CoreBluetooth.
+            let rssi = RSSI.intValue == 127 ? -127 : RSSI.intValue
+            onFound?(RadioLinkRadio(id: peripheral.identifier, name: name, rssi: rssi))
             if wantConnect == peripheral.identifier { connect(peripheral.identifier) }
         }
     }

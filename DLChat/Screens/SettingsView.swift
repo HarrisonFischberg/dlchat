@@ -109,10 +109,20 @@ struct SettingsView: View {
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
                             .accessibilityIdentifier("settings-radio-status")
                         if mesh.savedRadio == nil {
+                            note("DLChat connects to the nearest Meshtastic radio it finds, with nothing to tap.")
+                            // Radios passed over (forgotten, or a PIN not entered) can still be picked by hand.
                             ForEach(mesh.radios) { radio in
-                                Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                                Button("Connect to \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
                             }
                         } else {
+                            if mesh.autoPicked != nil || mesh.status == .connecting {
+                                note("The first time, iOS may ask for the radio's Bluetooth PIN. It shows on the radio's screen, or is 123456 on radios with a fixed PIN. iOS requires this once per radio and DLChat cannot skip it. If no PIN is entered, DLChat moves on to the next radio it finds.")
+                                    .accessibilityIdentifier("settings-radio-pin")
+                            }
+                            let others = mesh.radios.filter { $0.id != mesh.savedRadio }
+                            ForEach(others) { radio in
+                                Button("Use \(radio.name) instead") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                            }
                             if mesh.regionUnset, mesh.status == .ready, !mesh.applying {
                                 if let region = mesh.suggestedRegion {
                                     note("This radio has no region yet, so it cannot send. Set it to \(region.name), from your phone's country? Only pick a region where you are: radio frequencies are set by law.")
@@ -132,7 +142,7 @@ struct SettingsView: View {
                         }
                     }
                     if mesh.isOn {
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
+                        note("When DLChat connects to a radio, it turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
                     }
 
                     heading("Keep messages for")

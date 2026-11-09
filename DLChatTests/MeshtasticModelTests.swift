@@ -26,7 +26,9 @@ final class FakeRadio: RadioLink {
     init(node: UInt32) { self.node = node }
 
     func scan() { scanning = true; onState?(.scanning); onFound?(radio) }
-    func connect(_ id: UUID) { onState?(.connecting); onState?(.ready) }
+    /// False: a radio that never finishes connecting (someone else's, or its PIN was not entered).
+    var answers = true
+    func connect(_ id: UUID) { onState?(.connecting); if answers { onState?(.ready) } }
     func disconnect() { scanning = false }
     func write(_ data: Data) {
         written.append(data)
@@ -161,6 +163,34 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertEqual(p.mesh.radioName, "Porch radio")
         XCTAssertTrue(p.mesh.isReady)
         XCTAssertNotNil(p.mesh.savedRadio, "remembered for next launch")
+    }
+
+    /// No "Pair with" step: the radio found is connected to on its own and kept for next launch.
+    func testConnectsToTheRadioItFindsWithNoTap() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where !mesh.isReady { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(mesh.status, .ready)
+        XCTAssertEqual(mesh.savedRadio, radio.radio.id)
+        XCTAssertEqual(mesh.radioName, "Porch radio")
+        XCTAssertNil(mesh.autoPicked, "connected, so no longer on trial")
+    }
+
+    /// A radio picked on its own that never finishes connecting is dropped, and can still be chosen by hand.
+    func testPassesOverARadioThatNeverConnects() async throws {
+        let radio = FakeRadio(node: 0xA1)
+        radio.answers = false
+        let mesh = MeshtasticModel(defaults: defaults(), pickDelay: .zero, pickTimeout: .milliseconds(100)) { radio }
+        mesh.setOn(true)
+        for _ in 0..<100 where mesh.autoPicked == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(mesh.autoPicked, radio.radio.id)
+        for _ in 0..<100 where mesh.savedRadio != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(mesh.savedRadio)
+        XCTAssertNil(mesh.autoPicked)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(mesh.savedRadio, "not picked again on its own")
+        XCTAssertEqual(mesh.radios.map(\.id), [radio.radio.id], "still listed to choose by hand")
     }
 
     func testMessageTravelsBetweenTwoPhonesByRadio() throws {

@@ -90,7 +90,9 @@ extension Composer {
     /// The frame bytes of a sealed message for Nearby (128-bit tag, as QR and tones).
     public static func composeNearby(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> Data {
         let tagBits = QRTransport.tagBits
-        let body = WordCodec.pad(try TextCodec.encode(text), tagBits: tagBits)
+        // Encrypted words or sound posted in Chat go as raw frame bits, not spelled out letter by letter.
+        let coded = try ChatCarry.parse(text).map { try ChatCarry.body($0) } ?? TextCodec.encode(text)
+        let body = WordCodec.pad(coded, tagBits: tagBits)
         let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
         return Data(frame.bits.bytes)
     }

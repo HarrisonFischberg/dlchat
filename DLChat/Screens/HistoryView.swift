@@ -104,7 +104,7 @@ struct HistoryView: View {
 
     private func row(_ m: StoredMessage) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(m.text).font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
+            Text(m.shownText).font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
             Text(detail(m)).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
             if m.timesHeard > 1 {
                 Label("Heard \(m.timesHeard) times", systemImage: "arrow.triangle.2.circlepath")

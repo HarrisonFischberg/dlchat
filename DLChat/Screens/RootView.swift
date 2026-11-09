@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var reading = false
     @State private var showingQR = false
     @State private var playingTones = false
+    @State private var encryptingWords = false
     @State private var creating = false
     @State private var invite: GroupInvite?
     @State private var inviteCheck: Result<PreparedGroup, JoinProblem>?
@@ -81,6 +82,40 @@ struct RootView: View {
         if compose.prepareTone() { playingTones = true }
     }
 
+    /// Send > Encrypt Words: the words open on their own screen, already copied, with a way to post them in Chat.
+    private func encryptWords() {
+        if compose.prepareWords() { encryptingWords = true }
+    }
+
+    /// The chat Send posts into first: the active group and the room chosen on Send.
+    private var startTarget: ChatTarget? {
+        compose.group.map { ChatTarget(groupID: $0.id, room: $0.rooms.contains(compose.room) ? compose.room : "") }
+    }
+
+    private func group(_ target: ChatTarget) -> ChatGroup? { groups.groups.first { $0.id == target.groupID } }
+
+    /// Posts carried words or sound in a chat, then shows that chat. Returns the problem to show, or nil once sent.
+    private func post(_ text: String?, to target: ChatTarget, close: () -> Void) -> String? {
+        guard let chat = group(target) else { return "That group is gone. Pick another chat." }
+        guard let text else { return compose.problem ?? "This message could not be encrypted." }
+        let room = chat.rooms.contains(target.room) ? target.room : ""
+        if let problem = ChatSender.send(text: text, flags: compose.flags, group: chat, room: room,
+                                         groups: groups, online: online, mesh: mesh) { return problem }
+        compose.sent()
+        close()
+        if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
+        compose.syncGroup()
+        mode = 2
+        return nil
+    }
+
+    private var toneChat: ToneChat? {
+        guard let start = startTarget else { return nil }
+        return ToneChat(groups: groups.groups, start: start) { target in
+            post(group(target).flatMap { compose.sealedSound(for: $0, room: target.room) }, to: target) { playingTones = false }
+        }
+    }
+
     /// Runs `action` now if the radio-rules notice has been seen, otherwise after the person accepts it.
     private func afterRadioNotice(_ action: @escaping () -> Void) {
         if RadioNotice.seen() { action(); return }
@@ -107,11 +142,11 @@ struct RootView: View {
     }
 
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || safety || settings || radioNotice || picking || creating
+        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
-            reading = false; showingQR = false; playingTones = false
+            reading = false; showingQR = false; playingTones = false; encryptingWords = false
             safety = false; settings = false; radioNotice = false; picking = false; creating = false
         }
         return open
@@ -164,7 +199,11 @@ struct RootView: View {
                 TabSlider(selection: $mode, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh) } else if mode == 0 { SendView(compose: compose, show: showWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                    decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                }, openSound: { sound in
+                    decode.clear(); decode.pendingSound = sound; mode = 1
+                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
 
             }
         }
@@ -192,7 +231,15 @@ struct RootView: View {
             QRShowView(payload: compose.qr, lock: lock, wipe: wipeEverything) { showingQR = false; compose.duress = false }
         }
         .fullScreenCover(isPresented: $playingTones) {
-            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything) { playingTones = false; compose.duress = false }
+            TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything, chat: toneChat) { playingTones = false; compose.duress = false }
+        }
+        .sheet(isPresented: $encryptingWords) {
+            if let start = startTarget {
+                EncryptedWordsView(groups: groups.groups, target: start,
+                                   seal: { target in group(target).flatMap { compose.sealedWords(for: $0, room: target.room) } },
+                                   post: { words, target in post(ChatCarry.text(words: words), to: target) { encryptingWords = false } },
+                                   done: { encryptingWords = false })
+            }
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
         .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, wipe: wipeEverything) { settings = false } }
@@ -261,9 +308,9 @@ struct RootView: View {
 private struct SendView: View {
     let compose: ComposeModel
     let show: () -> Void
+    let encryptWords: () -> Void
     let showQR: () -> Void
     let showTones: () -> Void
-    @State private var copiedWords = false
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
@@ -328,18 +375,12 @@ private struct SendView: View {
             Spacer(minLength: 0)
             Button("Show the words") { focused = false; show() }
                 .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
-            // For a chat app: paste the words there; the other person copies them into Receive > Paste words.
-            Button(copiedWords ? "Copied. Paste into your chat" : "Copy the words") {
-                focused = false
-                guard compose.prepareWords() else { return }
-                Hygiene.copyPlaintext(compose.words.joined(separator: " "))
-                copiedWords = true
-                Task { try? await Task.sleep(for: .seconds(3)); copiedWords = false }
-            }
-            .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
-            .accessibilityIdentifier("copy-words")
+            // Copies the sealed words and offers to post them in a chat; the other person pastes them in Receive > Decrypt.
+            Button("Encrypt Words") { focused = false; encryptWords() }
+                .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                .accessibilityIdentifier("copy-words")
             ButtonPair {
-                Button("Play as sound") { focused = false; showTones() }
+                Button("Encrypt Sound") { focused = false; showTones() }
                     .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
                     .accessibilityIdentifier("play-tones")
             } second: {

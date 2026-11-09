@@ -30,9 +30,13 @@ public enum Composer {
 
     /// The audio samples (8 kHz mono) of a sealed message for the tone modem (128-bit tag, as QR).
     public static func composeTone(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> [Float] {
+        Modem.encode(try composeToneFrame(text: text, keys: keys, sentAt: sentAt, flags: flags))
+    }
+
+    /// The sealed frame the tones carry (Encrypt Sound posts it in Chat; `Modem.encode` turns it into sound).
+    public static func composeToneFrame(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> Frame {
         let tagBits = QRTransport.tagBits
         let body = WordCodec.pad(try TextCodec.encode(text), tagBits: tagBits)
-        let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
-        return Modem.encode(frame)
+        return try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
     }
 }
