@@ -460,3 +460,11 @@
 - Meshtastic with no group: the radio is on by default but only starts once a group exists, so Settings showed the switch on while nothing ran. The switch (and the "turn it on in Settings" notes) now show whether the radio is really running, and turning it on starts it with no group, for the public channel and direct messages.
 - DEBUG: `-no-demo-group` keeps the `-seed-demo` vault empty. New UI test FirstRunWelcomeUITests; unit tests OnboardingTests, a Meshtastic switch test and a wipe check in HygieneTests.
 - No new vendor or data flow; the one flag is recorded in docs/data-inventory.md.
+
+## 2026-11-09 Settings and Safety in one screen (owner request)
+
+- The main screen's gear (now labelled "Settings and safety") opens one screen; the separate shield button there is gone. Lock now stays.
+- Order: Safety (hold to wipe, pressure mark, then folded Change PIN, Face ID with On/Off, Duress PIN), Your messages (call sign, keep messages for, folded export), Connections (Internet Messaging, online group chat with relays folded, Meshtastic radio, notifications), Help (practice drill and radio rules as rows; debug logs, What DLChat protects and Documents folded), version.
+- The duplicate wipe button in Settings went; the "no accounts" note moved into What DLChat protects. Nothing removed: every option and its text is still there, at most one tap away.
+- The shield on the words read-out, QR and tones screens still opens the Safety sheet (same section) so a wipe never needs going back first.
+- UI tests follow the new places (fold taps, Settings instead of the shield). No new data flow.

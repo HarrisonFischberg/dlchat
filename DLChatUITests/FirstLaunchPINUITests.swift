@@ -76,8 +76,8 @@ final class FirstLaunchPINUITests: XCTestCase {
         create.tap()
         XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
 
-        // Wipe from Safety, then the next open asks for a new PIN: pick 4 digits.
-        app.buttons["safety-button"].tap()
+        // Wipe from Settings > Safety, then the next open asks for a new PIN: pick 4 digits.
+        app.buttons["settings-button"].tap()
         let wipe = app.buttons["Wipe everything"]
         XCTAssertTrue(wipe.waitForExistence(timeout: 10))
         wipe.press(forDuration: 3.6)

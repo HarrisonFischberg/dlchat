@@ -100,9 +100,15 @@ final class ChatUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let toggle = app.switches["settings-online"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        // Safety comes first in Settings, so the connection switches are further down.
+        // Slow swipes until the whole switch is inside the scroll view: a tap during a fling only stops the scroll.
+        let scroll = app.scrollViews["settings-scroll"]
+        for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scroll.swipeUp(velocity: .slow) }
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
+        // The relay list sits in the folded "Relays" row.
+        app.buttons["settings-fold-relays"].tap()
         XCTAssertTrue(app.staticTexts["ws://127.0.0.1:1"].waitForExistence(timeout: 5))
         shot(app, "settings-online")
     }
@@ -115,6 +121,7 @@ final class ChatUITests: XCTestCase {
         app.buttons["settings-button"].tap()
         let tor = app.switches["settings-tor"]
         XCTAssertTrue(tor.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !tor.isHittable { app.swipeUp() }
         XCTAssertEqual(tor.value as? String, "1", "Tor is on by default")
         let status = app.staticTexts["settings-tor-status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
@@ -173,6 +180,37 @@ final class ChatUITests: XCTestCase {
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         XCTAssertFalse(replying.exists, "the reply bar closes once the reply is on its way")
         shot(app, "chat-reply-sent")
+    }
+
+    /// The box works like Messages: one line when empty, taller as text is added, never taller than
+    /// five lines (the rest scrolls inside), and back to one line once sent.
+    func testMessageBoxGrowsToFiveLinesThenScrolls() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("one")
+        let oneLine = field.frame.height
+        field.typeText("\ntwo\nthree")
+        let threeLines = field.frame.height
+        XCTAssertGreaterThan(threeLines, oneLine + 20, "the box grows with the text")
+        field.typeText("\nfour\nfive\nsix\nseven\neight\nnine\nten")
+        let tenLines = field.frame.height
+        // A long line that wraps, as well as new lines.
+        field.typeText(" and a long sentence that wraps across the width of the box more than once, like a real message does")
+        let full = field.frame.height
+        shot(app, "chat-box-full")
+        XCTAssertLessThan(tenLines, oneLine * 6, "ten lines must not make a ten-line box (\(oneLine) -> \(tenLines))")
+        XCTAssertEqual(full, tenLines, accuracy: 2, "past five lines the box stops growing and scrolls")
+        app.buttons["chat-send"].tap()
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: one'")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10))
+        let box = app.textFields["chat-field"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(box.frame.height, oneLine, accuracy: 2, "after Send the box is one line again")
     }
 
     /// Long-press a bubble > Delete > confirm: it leaves Chat on this phone. Cancelling keeps it.

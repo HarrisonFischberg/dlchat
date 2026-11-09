@@ -62,6 +62,9 @@ final class AppLock {
     private(set) var biometricsInvalidated = false
     /// Face ID is asked for on its own only once each time the app locks, so a cancel is not followed by another prompt.
     private(set) var biometricAskedThisLock = false
+    /// True from asking Face ID until it answers. Its sheet makes DLChat inactive for a moment, and the app
+    /// does not treat that as leaving (nothing is stopped and restarted around it).
+    private(set) var biometricPromptOpen = false
 
     /// Whether the lock window (enter or create a PIN) covers the app.
     var coversApp: Bool { isLocked || mustCreatePIN }
@@ -302,13 +305,36 @@ final class AppLock {
         biometricsOn = false
     }
 
+    /// Asks for Face ID on its own, once per lock, and returns at once. The Keychain read that shows the sheet
+    /// starts now on a background thread rather than waiting its turn behind the rest of the main thread's
+    /// work, so the sheet comes up as soon as DLChat is on screen.
+    func askForBiometricsIfDue(reason: String = "Unlock DLChat") {
+        guard !biometricAskedThisLock, let pending = startBiometricRead(reason: reason) else { return }
+        Task { await finishBiometricRead(pending) }
+    }
+
     /// Asks for Face ID and unlocks on a match. Anything else leaves the app locked with the PIN pad up;
     /// if the Face ID item is gone (faces changed), Face ID is turned off until the PIN turns it on again.
     @discardableResult
     func unlockWithBiometrics(reason: String = "Unlock DLChat") async -> Bool {
-        guard isLocked, biometricsOn, !unreadable else { return false }
+        guard let pending = startBiometricRead(reason: reason) else { return false }
+        return await finishBiometricRead(pending)
+    }
+
+    private func startBiometricRead(reason: String) -> Task<BiometricRead, Never>? {
+        // One sheet at a time: a tap on the Face ID button while it is already up does nothing.
+        guard isLocked, biometricsOn, !unreadable, !biometricPromptOpen else { return nil }
         biometricAskedThisLock = true
-        let result = await biometrics.read(reason: reason)
+        biometricPromptOpen = true
+        LaunchTiming.mark("faceid.ask")
+        let key = biometrics
+        return Task.detached { await key.read(reason: reason) }
+    }
+
+    private func finishBiometricRead(_ pending: Task<BiometricRead, Never>) async -> Bool {
+        let result = await pending.value
+        LaunchTiming.mark("faceid.answer")
+        biometricPromptOpen = false
         // The app may have been wiped or unlocked while the sheet was up.
         guard isLocked, biometricsOn else { return false }
         switch result {

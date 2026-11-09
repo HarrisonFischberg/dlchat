@@ -14,8 +14,7 @@ struct RootView: View {
     /// Chat's open conversation; nil shows the drawer listing them all.
     @State private var chatSelection: ChatSelection?
     @State private var addingContact = false
-    @State private var incomingContact: DirectInvite?
-    @State private var safety = false
+    @State private var incomingContact: DirectInviteText?
     @State private var settings = false
     @State private var mode = 0
     @State private var banner = false
@@ -34,8 +33,11 @@ struct RootView: View {
     @State private var radioContinue: (() -> Void)?
     @State private var radioAccepted = false
     @Environment(\.scenePhase) private var scenePhase
+    /// DLChat went inactive only because the Face ID sheet came up (see the scene phase handler).
+    @State private var faceIDSheetUp = false
 
     init(start: Screen?) {
+        LaunchTiming.mark("root.init.begin")
         self.start = start
         // Nothing from Send or Receive survives a crash or kill: drafts live in memory only (GroupModel
         // also erases any an older build saved), and shared files left in the temporary folder go now.
@@ -67,8 +69,13 @@ struct RootView: View {
         if arguments.contains("-seed-demo"), !arguments.contains("-fresh-lock"), !appLock.hasPIN {
             _ = appLock.setPIN(Self.demoPIN)
         }
+        // `-demo-faceid`: Face ID on for the demo PIN (simulator with Face ID enrolled), to measure unlocking.
+        if arguments.contains("-seed-demo"), arguments.contains("-demo-faceid"), appLock.hasPIN, !appLock.biometricsOn {
+            _ = appLock.turnOnBiometrics(pin: Self.demoPIN)
+        }
         #endif
         _lock = State(initialValue: appLock)
+        LaunchTiming.mark("root.init.end")
     }
 
     #if DEBUG
@@ -170,12 +177,12 @@ struct RootView: View {
 
     /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
-        let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating || welcoming || addingContact
+        let open = reading || showingQR || playingTones || encryptingWords || settings || radioNotice || picking || creating || welcoming || addingContact
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             reading = false; showingQR = false; playingTones = false; encryptingWords = false
-            safety = false; settings = false; radioNotice = false; picking = false; creating = false; welcoming = false; addingContact = false
+            settings = false; radioNotice = false; picking = false; creating = false; welcoming = false; addingContact = false
         }
         return open
     }
@@ -275,13 +282,12 @@ struct RootView: View {
                         Spacer()
                         LockNowButton { lock.lock() }
                         SettingsButton { settings = true }
-                        SafetyButton { safety = true }
                     }
                     VStack(alignment: .leading, spacing: DLSpace.xs) {
                         HStack {
                             Spacer()
                             LockNowButton { lock.lock() }
-                            SettingsButton { settings = true }; SafetyButton { safety = true }
+                            SettingsButton { settings = true }
                         }
                         pill(oneLine: false)
                     }
@@ -306,6 +312,7 @@ struct RootView: View {
         .overlay { if lock.coversApp { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
         // Locked, or no PIN yet (first launch or an older install): either way nothing shows until a PIN is typed.
         .onChange(of: lock.coversApp, initial: true) { _, locked in
+            LaunchTiming.mark(locked ? "lock.cover" : "unlocked")
             LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
         }
         .tint(Color.dlGo)
@@ -327,8 +334,7 @@ struct RootView: View {
                                    done: { encryptingWords = false })
             }
         }
-        .sheet(isPresented: $safety) { SafetyView(lock: lock, compose: compose, wipe: wipeEverything) { safety = false } }
-        .sheet(isPresented: $settings) { SettingsView(groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
+        .sheet(isPresented: $settings) { SettingsView(lock: lock, compose: compose, groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
         .sheet(isPresented: $addingContact, onDismiss: { incomingContact = nil }) {
             AddContactView(direct: direct, incoming: incomingContact, openChat: { id in
                 addingContact = false
@@ -357,7 +363,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             if let found = GroupInvite(url: url) { open(found) }
-            else if let contact = DirectInvite(text: url.absoluteString) {
+            else if let contact = DirectInviteText(text: url.absoluteString) {
                 closeAll()
                 incomingContact = contact
                 Task { try? await Task.sleep(for: .milliseconds(600)); addingContact = true }
@@ -376,8 +382,17 @@ struct RootView: View {
             PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
         }
         .onChange(of: scenePhase) { _, phase in
+            LaunchTiming.mark("scene.\(phase)")
+            // Locked with Face ID on: ask before anything else here, so the sheet is not kept waiting.
+            if phase == .active { lock.askForBiometricsIfDue() }
             if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
+            // The Face ID sheet makes DLChat inactive while it is up. That is not leaving the app, so relays,
+            // Internet Messages and the radio are not stopped and restarted around it (which made unlocking slow).
+            // Going to the background while the sheet is up still runs everything below.
+            if phase == .inactive, lock.biometricPromptOpen { faceIDSheetUp = true; return }
+            if phase == .active, faceIDSheetUp { faceIDSheetUp = false; return }
+            faceIDSheetUp = false
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             direct.setActive(phase == .active)
@@ -398,6 +413,8 @@ struct RootView: View {
             welcoming = true
         }
         .task {
+            LaunchTiming.mark("root.task.begin")
+            defer { LaunchTiming.mark("root.task.end") }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
@@ -410,6 +427,7 @@ struct RootView: View {
                 direct.setPrivateRelays([relay])
             }
             await groups.seedDemoIfNeeded()
+            groups.seedHistoryIfAsked()
             #endif
             compose.syncGroup()
             decode.refreshKeys()
@@ -424,13 +442,12 @@ struct RootView: View {
             case .tones: showTones()
             case .create: creating = true
             case .groups: picking = true
-            case .practice, .radio, .settings: settings = true
+            case .practice, .radio, .settings, .safety: settings = true
             case .meshmap: mode = 3
             case .notice: afterRadioNotice(showTones)
             case .chat:
                 if let group = groups.activeGroup { chatSelection = .group(group.id) }
                 mode = 2
-            case .safety: safety = true
             // First run (or no group and the question never answered): the PIN screen first, then "Create a
             // group for friends or family?", unless an invite link is already opening Join. Asked once: after
             // Skip, later launches open on the app with no group.

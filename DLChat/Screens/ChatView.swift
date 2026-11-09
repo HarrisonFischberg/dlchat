@@ -51,8 +51,8 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let open = mesh.open {
-                // A plain Meshtastic chat chosen under the group pill. The group's own chat is untouched.
-                MeshChatView(mesh: mesh, conversation: open, groupName: group?.name).id(open)
+                // A plain Meshtastic chat chosen in the Chat drawer; "Chats" above is the only way back. The group's own chat is untouched.
+                MeshChatView(mesh: mesh, conversation: open).id(open)
             } else if group == nil {
                 note("Create or join a group first (top left).")
                 Spacer()
@@ -543,13 +543,9 @@ private struct ChatComposer: View {
                 .accessibilityValue(compose.readOnce ? "On" : "Off")
                 .accessibilityIdentifier("chat-read-once")
                 TextField("Message", text: Bindable(compose).text, axis: .vertical)
-                    .lineLimit(1...5)
                     .focused($focused)
-                    .font(.dl(.body))
-                    .foregroundStyle(Color.dlText)
                     .chatKeyboard()
-                    .padding(.vertical, 12)
-                    .frame(minHeight: DLSize.control)
+                    .chatBox()
                     .accessibilityIdentifier("chat-field")
                     // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
                     // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.

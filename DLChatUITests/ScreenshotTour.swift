@@ -71,8 +71,7 @@ final class ScreenshotTour: XCTestCase {
             if share.exists { share.tap(); settle(1); shot(app, "new-group-phrase") }
         }
 
-        // Safety and Settings.
-        app = open("safety"); shot(app, "safety")
+        // Settings, with Safety at the top.
         app = open("settings"); shot(app, "settings")
         for id in ["settings-online", "settings-radio"] {
             let toggle = app.switches[id]

@@ -80,7 +80,24 @@ struct DLFieldStyle: ViewModifier {
     }
 }
 
+/// Every chat's message box (group Chat, Meshtastic chats, Internet Messages) works like Messages:
+/// one line when empty, taller with each line of text up to `maxLines`, then the text scrolls inside
+/// the box. After Send the box is empty again, so it drops back to one line.
+struct ChatBoxStyle: ViewModifier {
+    static let maxLines = 5
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(1...Self.maxLines)
+            .font(.dl(.body))
+            .foregroundStyle(Color.dlText)
+            .padding(.vertical, 12)
+            .frame(minHeight: DLSize.control)
+    }
+}
+
 extension View {
+    func chatBox() -> some View { modifier(ChatBoxStyle()) }
+
     func dlField(focused: Bool, minHeight: CGFloat = 0, onTap: (() -> Void)? = nil) -> some View {
         modifier(DLFieldStyle(focused: focused, minHeight: minHeight, onTap: onTap))
     }

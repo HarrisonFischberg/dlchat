@@ -395,6 +395,36 @@ final class DirectModel {
         return pending
     }
 
+    /// Posts the full invite, sealed, for its short link. True once a relay took it; then the short link
+    /// works. A private-relays-only invite stays a full link, since this would put it on public relays.
+    func publishLink(for pending: PendingInvite) async -> Bool {
+        guard pending.route.usesPublic else { return false }
+        await waitForTor()
+        guard canConnect, let event = try? Direct.linkEvent(for: pending.invite) else { return false }
+        let pool = RelayPool()
+        pool.connect(online.relays.compactMap(URL.init(string:)), via: port)
+        defer { pool.disconnect() }
+        return await pool.publish(event, timeout: .seconds(20)) > 0
+    }
+
+    /// The invite behind a short link, fetched from the relays, or nil if none had it within `timeout`.
+    func fetchInvite(_ link: DirectInviteLink, timeout: Duration = .seconds(45)) async -> DirectInvite? {
+        await waitForTor()
+        guard canConnect else { return nil }
+        let pool = RelayPool()
+        var found: DirectInvite?
+        pool.onEvent = { event in if found == nil { found = Direct.invite(from: event, link: link) } }
+        pool.connect(online.relays.compactMap(URL.init(string:)), via: port)
+        defer { pool.disconnect() }
+        // Back past the blur on created_at (up to 2 days) and the invite's own day.
+        pool.subscribe(Online.filter(mailboxes: Direct.linkMailboxes(link), since: Date().addingTimeInterval(-3 * 86_400)))
+        let deadline = ContinuousClock.now + timeout
+        while found == nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        return found
+    }
+
     func cancelInvite(_ id: UUID) {
         guard let pending = store.pending.first(where: { $0.id == id }) else { return }
         store.pending.removeAll { $0.id == id }
