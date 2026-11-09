@@ -7,20 +7,24 @@ struct ChatTarget: Equatable {
     var room: String
 }
 
-/// Pick a chat (only when there is more than one group or room) and send into it.
+/// Pick a chat (only when there is more than one group or room) and post into it. The screen's other
+/// buttons go in `before` and `after`, so they all sit together at the bottom of the same scroll.
 /// `send` returns the problem to show, or nil once it is on its way.
-struct PostToChatSection: View {
+struct PostToChatSection<Before: View, After: View>: View {
     let groups: [ChatGroup]
     @Binding var target: ChatTarget
     let what: String
+    /// "Send" or "Share": the button reads "<verb> in <group name>".
+    var verb = "Send"
     let send: () -> String?
+    @ViewBuilder var before: () -> Before
+    @ViewBuilder var after: () -> After
     @State private var problem: String?
 
     private var group: ChatGroup? { groups.first { $0.id == target.groupID } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.sm) {
-            Text("Send in Chat").font(.dl(.headline)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
             if groups.count > 1 {
                 Picker("Chat", selection: Binding(get: { target.groupID }, set: { target = ChatTarget(groupID: $0, room: "") })) {
                     ForEach(groups) { Text($0.name).tag($0.id) }
@@ -35,20 +39,22 @@ struct PostToChatSection: View {
                 }
                 .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
             }
-            Text("Posts \(what) in \(group?.name ?? "the chat"). Everyone there can tap it to decrypt it in Receive.")
+            Text("\(verb) in \(group?.name ?? "Chat") posts \(what) in its chat. Everyone there can tap it to decrypt it in Receive.")
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.dl(.footnote)).foregroundStyle(Color.dlWarn)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("post-chat-problem")
             }
-            Button("Send in \(group?.name ?? "Chat")") { problem = send() }
+            before()
+            Button("\(verb) in \(group?.name ?? "Chat")") { problem = send() }
                 .buttonStyle(.dlPrimary).accessibilityIdentifier("post-chat-send")
+            after()
         }
         .onChange(of: target) { problem = nil }
     }
 }
 
-/// Send > Encrypt Words: the sealed words, already on the clipboard, and a way to post them in Chat.
+/// Send > Encrypt Words: the sealed words, with Share in the chosen chat or Copy to clipboard (to send them any other way).
 struct EncryptedWordsView: View {
     let groups: [ChatGroup]
     @State var target: ChatTarget
@@ -63,38 +69,51 @@ struct EncryptedWordsView: View {
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: DLSpace.md) {
-                    HStack {
-                        Text("Encrypted words").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
-                            .frame(minWidth: DLSize.control, minHeight: DLSize.control)
-                            .accessibilityIdentifier("encrypted-words-close")
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DLSpace.md) {
+                        HStack {
+                            Text("Encrypted words").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
+                                .frame(minWidth: DLSize.control, minHeight: DLSize.control)
+                                .accessibilityIdentifier("encrypted-words-close")
+                        }
+                        Text("\(words.count) words").font(.dl(.headline)).foregroundStyle(Color.dlSoft)
+                        Text(words.joined(separator: " ")).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.dlPanel, in: RoundedRectangle.panel())
+                            .accessibilityIdentifier("encrypted-words")
+                        Text("Only your group can decrypt them, in Receive.")
+                            .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: DLSpace.md)
+                        PostToChatSection(groups: groups, target: $target, what: "these words", verb: "Share") {
+                            post(words, target)
+                        } before: {
+                            EmptyView()
+                        } after: {
+                            Button(copied ? "Copied for 1 minute" : "Copy to clipboard") {
+                                Hygiene.copyPlaintext(words.joined(separator: " "))
+                                copied = true
+                            }
+                            .buttonStyle(.dlSecondary).disabled(words.isEmpty)
+                            .accessibilityIdentifier("encrypted-words-copy")
+                            .accessibilityHint("Then paste them into any app. The clipboard clears after 1 minute.")
+                            .sensoryFeedback(.success, trigger: copied) { _, now in now }
+                        }
                     }
-                    Text("\(words.count) words").font(.dl(.headline)).foregroundStyle(Color.dlSoft)
-                    Text(words.joined(separator: " ")).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
-                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.dlPanel, in: RoundedRectangle.panel())
-                        .accessibilityIdentifier("encrypted-words")
-                    Label(copied ? "Copied to your clipboard for 1 minute." : "Not copied yet.", systemImage: "doc.on.doc")
-                        .font(.dl(.subheadline, .semibold)).foregroundStyle(copied ? Color.dlGo : Color.dlSoft)
-                        .accessibilityIdentifier("encrypted-words-copied")
-                    Text("Paste them into any chat app, or send them in Chat below. Only your group can decrypt them, in Receive.")
-                        .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
-                    PostToChatSection(groups: groups, target: $target, what: "these words") { post(words, target) }
+                    .padding(DLSpace.md)
+                    .frame(minHeight: geo.size.height)
                 }
-                .padding(DLSpace.md)
             }
         }
         .preferredColorScheme(.dark)
         .onChange(of: target, initial: true) { _, chat in
-            // Each chat has its own phrase, so the words are sealed again for the chat chosen.
-            guard let sealed = seal(chat) else { words = []; copied = false; return }
-            words = sealed
-            Hygiene.copyPlaintext(sealed.joined(separator: " "))
-            copied = true
+            // Each chat has its own phrase, so the words are sealed again for the chat chosen. Nothing is
+            // copied until Copy to clipboard is tapped.
+            words = seal(chat) ?? []
+            copied = false
         }
     }
 }

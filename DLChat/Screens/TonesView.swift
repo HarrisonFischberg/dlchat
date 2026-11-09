@@ -27,38 +27,36 @@ struct TonePlayView: View {
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("tones-close")
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DLSpace.md) {
-                        Text("About \(Int(TonePlayer.duration(of: samples).rounded(.up))) seconds of sound")
-                            .font(.dl(.title, .bold)).foregroundStyle(Color.dlText).accessibilityIdentifier("tones-length")
-                        Text("Hold the phone speaker close to the radio microphone and set the phone volume to about three quarters. Press the radio's talk button, then Play. The sound starts with a steady tone so a voice-activated radio can open.")
-                            .font(.dl(.body)).foregroundStyle(Color.dlSoft)
-                        ProgressView(value: player.progress).tint(Color.dlGo).accessibilityLabel("Playback progress")
-                        status
-                        ForEach(player.warnings, id: \.self) { RouteWarning(text: $0) }
-                        if let file = soundFile {
-                            ShareLink(item: file, preview: SharePreview("DLChat message")) {
-                                Label("Share as a sound file", systemImage: "square.and.arrow.up")
-                                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
+                // Play, Send in the chat and Share as a sound file sit together at the bottom of the same scroll.
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: DLSpace.md) {
+                            Text("About \(Int(TonePlayer.duration(of: samples).rounded(.up))) seconds of sound")
+                                .font(.dl(.title, .bold)).foregroundStyle(Color.dlText).accessibilityIdentifier("tones-length")
+                            Text("Hold the phone speaker close to the radio microphone and set the phone volume to about three quarters. Press the radio's talk button, then Play. The sound starts with a steady tone so a voice-activated radio can open.")
+                                .font(.dl(.body)).foregroundStyle(Color.dlSoft)
+                            ProgressView(value: player.progress).tint(Color.dlGo).accessibilityLabel("Playback progress")
+                            status
+                            ForEach(player.warnings, id: \.self) { RouteWarning(text: $0) }
+                            Text("Only phones in this group can read it. Radio tones can be heard by anyone, and they cannot be decoded without the phrase.")
+                                .font(.footnote).foregroundStyle(Color.dlSoft)
+                            Spacer(minLength: DLSpace.md)
+                            if let chat, let bound = Binding($target) {
+                                PostToChatSection(groups: chat.groups, target: bound, what: "this sound") {
+                                    chat.post(bound.wrappedValue)
+                                } before: {
+                                    playButton
+                                } after: {
+                                    shareButton
+                                }
+                            } else {
+                                playButton
+                                shareButton
                             }
-                            .buttonStyle(.dlSecondary)
-                            .accessibilityIdentifier("tones-share")
-                            Text("Send it in any chat. The other person saves it to Files, then opens it in Receive > Open a sound file. Send it as a file, not a voice message: voice messages are squeezed and may not decode.")
-                                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                         }
-                        Text("Only phones in this group can read it. Radio tones can be heard by anyone, and they cannot be decoded without the phrase.")
-                            .font(.footnote).foregroundStyle(Color.dlSoft)
-                        if let chat, let bound = Binding($target) {
-                            PostToChatSection(groups: chat.groups, target: bound, what: "this sound") { chat.post(bound.wrappedValue) }
-                                .padding(.top, DLSpace.sm)
-                        }
+                        .frame(minHeight: geo.size.height)
                     }
                 }
-                let busy = player.state == .playing || player.state == .starting
-                Button(busy ? "Stop" : player.state == .finished ? "Play again" : "Play") {
-                    if busy { player.stop() } else { player.play(samples) }
-                }
-                .buttonStyle(.dlPrimary).accessibilityIdentifier("tones-play")
             }
             .padding(DLSpace.md)
         }
@@ -68,6 +66,27 @@ struct TonePlayView: View {
         .onDisappear {
             player.stop()
             if let soundFile { try? FileManager.default.removeItem(at: soundFile) }
+        }
+    }
+
+    private var playButton: some View {
+        let busy = player.state == .playing || player.state == .starting
+        return Button(busy ? "Stop" : player.state == .finished ? "Play again" : "Play") {
+            if busy { player.stop() } else { player.play(samples) }
+        }
+        .buttonStyle(.dlPrimary).accessibilityIdentifier("tones-play")
+    }
+
+    @ViewBuilder private var shareButton: some View {
+        if let file = soundFile {
+            ShareLink(item: file, preview: SharePreview("DLChat message")) {
+                Label("Share as a sound file", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, minHeight: DLSize.control)
+            }
+            .buttonStyle(.dlSecondary)
+            .accessibilityIdentifier("tones-share")
+            Text("The other person saves it to Files, then opens it in Receive > Open a sound file. Send it as a file, not a voice message: voice messages are squeezed and may not decode.")
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
         }
     }
 

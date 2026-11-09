@@ -160,7 +160,7 @@ final class GroupModel {
         retention = value
     }
 
-    /// `opened`: decrypted in Receive. Kept for History, never shown in Chat.
+    /// `opened`: decrypted in Receive. Only its fingerprint is kept (for "Already received"), never its words.
     /// `chat`: arrived by a chat carrier, so read receipts may report it.
     func record(_ message: ReadMessage, from keySet: KeySet, opened: Bool = false, chat: Bool = false) -> RecordResult {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
@@ -181,8 +181,8 @@ final class GroupModel {
 
     func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
 
-    /// Received messages only (History and export); sent ones live in the chat.
-    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing } }
+    /// Received chat messages only (export); sent ones live in the chat, and Receive keeps no words.
+    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing && !$0.isOpenedInReceive } }
 
     func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
 

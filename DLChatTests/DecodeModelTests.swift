@@ -183,7 +183,7 @@ final class DecryptedStaysOutOfChatTests: XCTestCase {
         }
     }
 
-    /// Words typed or pasted in Receive: shown there and kept in History, never in Chat.
+    /// Words typed or pasted in Receive: shown there only. Not kept (no export), never in Chat.
     func testDecryptedWordsAreNotInChat() throws {
         let (groups, decode, compose, group) = try make()
         compose.text = "meet at the church at noon"
@@ -191,7 +191,7 @@ final class DecryptedStaysOutOfChatTests: XCTestCase {
         decode.paste(words.joined(separator: " "))
         guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
         XCTAssertEqual(message.text, "meet at the church at noon")
-        XCTAssertEqual(groups.messages().map(\.text), ["meet at the church at noon"], "kept for History")
+        XCTAssertTrue(groups.messages().isEmpty, "Receive keeps no words to export")
         XCTAssertTrue(chatTexts(groups, group).isEmpty)
     }
 

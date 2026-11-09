@@ -50,7 +50,8 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var via: String? = nil
     /// How many relays accepted it, when it went online.
     var relays: Int? = nil
-    /// Opened in Receive (words, sound, QR, a sound file): kept for History, never shown in Chat.
+    /// Opened in Receive (words, sound, QR, a sound file): only the fingerprint is kept, with empty text, so a
+    /// repeat can be told. Never shown in Chat or exported.
     /// Chat shows only the "Decrypted" note the person sends with Acknowledged.
     var opened: Bool? = nil
     /// Received chat: the sender's call sign, when their message carried one.
