@@ -1,12 +1,14 @@
 #!/bin/sh
 # One-command setup of a DLChat private relay on a fresh Debian or Ubuntu server, run as root:
 #   scp -r relay root@SERVER:/root/ && ssh root@SERVER sh /root/relay/deploy/setup.sh
+# Works on Raspberry Pi OS Lite (64-bit) too: build with GOARCH=arm64.
 # Installs Tor from the distribution, builds nothing on the server (copy the prebuilt binary to
 # /root/relay/dlchat-relay first, see README), runs the relay as an unprivileged user on 127.0.0.1,
 # and publishes it only as a Tor onion service. Prints the onion address to put in the app.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 BIN="$HERE/../dlchat-relay"
+[ -f "$BIN" ] && chmod +x "$BIN"
 [ -x "$BIN" ] || { echo "Missing $BIN (build it with: GOOS=linux GOARCH=amd64 go build -o dlchat-relay .)"; exit 1; }
 
 apt-get update -q
