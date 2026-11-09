@@ -37,6 +37,34 @@ final class ChatUITests: XCTestCase {
         shot(app, "chat-sent")
     }
 
+    /// Once a message is sent, the box empties for the next one, with the keyboard still up,
+    /// and stays empty (the draft autosave must not bring the sent text back).
+    func testSendEmptiesTheMessageBox() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("box should empty")
+        app.buttons["chat-send"].tap()
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: box should empty.'")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10))
+        let empty = NSPredicate(format: "NOT (value CONTAINS 'box should empty')")
+        expectation(for: empty, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        sleep(1)  // past the draft autosave
+        XCTAssertFalse((field.value as? String ?? "").contains("box should empty"), "still in the box: \(field.value ?? "")")
+        XCTAssertFalse(app.buttons["chat-send"].isEnabled, "Send is off once the box is empty")
+        // The keyboard stays up, and the next message types into an empty box.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard stays up after Send")
+        field.typeText("next one")
+        XCTAssertEqual(field.value as? String, "next one")
+    }
+
     /// The ^ menu says what is connected and lets the person choose; with nothing chosen, nothing is sent.
     func testSendByMenuShowsWhatIsConnectedAndCanTurnRelaysOff() throws {
         let app = openChat()

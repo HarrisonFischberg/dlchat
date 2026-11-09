@@ -399,6 +399,8 @@ private struct ChatComposer: View {
     let onSend: () -> String?
     @FocusState private var focused: Bool
     @State private var problem: String?
+    /// A new box after each send: ends voice typing, which would otherwise write the sent text back.
+    @State private var field = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
@@ -432,8 +434,14 @@ private struct ChatComposer: View {
                     .padding(.vertical, 12)
                     .frame(minHeight: DLSize.control)
                     .accessibilityIdentifier("chat-field")
+                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+                    .task(id: field) { if field > 0 { focused = true } }
+                    .id(field)
                     .onChange(of: compose.text) { problem = nil }
-                Button { problem = onSend(); if problem != nil { Haptics.warn() } } label: {
+                Button {
+                    problem = onSend()
+                    if problem != nil { Haptics.warn() } else { field += 1 }
+                } label: {
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: Circle())
