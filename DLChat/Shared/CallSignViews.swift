@@ -44,7 +44,8 @@ struct CallSignEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.sm) {
             HStack(spacing: DLSpace.sm) {
-                TextField("e.g. HF", text: $letters)
+                // The system placeholder grey fails the contrast audit on the panel, so it uses the soft text colour.
+                TextField("", text: $letters, prompt: Text("e.g. HF").foregroundStyle(Color.dlSoft))
                     .focused($focused)
                     .textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
                     .dlField(focused: focused) { focused = true }
