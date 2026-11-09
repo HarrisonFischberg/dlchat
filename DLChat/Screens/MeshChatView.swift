@@ -171,13 +171,10 @@ private struct MeshComposer: View {
             }
             HStack(alignment: .bottom, spacing: DLSpace.xs) {
                 TextField("Meshtastic message", text: $text, axis: .vertical)
-                    .lineLimit(1...5)
                     .focused($focused)
-                    .font(.dl(.body))
-                    .foregroundStyle(Color.dlText)
                     .chatKeyboard()
-                    .padding(.vertical, 12).padding(.leading, 12)
-                    .frame(minHeight: DLSize.control)
+                    .chatBox()
+                    .padding(.leading, 12)
                     .accessibilityIdentifier("mesh-field")
                     // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
                     .task(id: field) { if field > 0 { focused = true } }
