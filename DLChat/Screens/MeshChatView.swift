@@ -2,14 +2,12 @@ import DLCore
 import SwiftUI
 import UIKit
 
-/// A plain Meshtastic chat, opened from the Meshtastic section under the group pill: one of the radio's
+/// A plain Meshtastic chat, opened from the Chat drawer (or the group pill): one of the radio's
 /// channels (the public one), or one radio directly. Talks with people on the stock Meshtastic app, so
 /// nothing here is sealed with a DLChat phrase, and the screen says so before anything is typed.
 struct MeshChatView: View {
     let mesh: MeshtasticModel
     let conversation: MeshConversation
-    /// The active DLChat group's name, for the way back.
-    let groupName: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,23 +23,12 @@ struct MeshChatView: View {
 
     private var title: String { mesh.title(of: conversation) }
 
+    /// The way back is the "Chats" bar above (or the Chat tab), which also names the chat; this line says what kind it is.
     private var header: some View {
-        HStack(spacing: DLSpace.xs) {
-            Button { Haptics.tap(); mesh.openConversation(nil) } label: {
-                Label(groupName.map { "Back to \($0)" } ?? "Back to group chat", systemImage: "chevron.left")
-                    .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
-                    .frame(minHeight: DLSize.control)
-            }
-            .accessibilityIdentifier("mesh-chat-back")
-            Spacer(minLength: DLSpace.xs)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText).lineLimit(1)
-                Text(kindLine).dlCaps(.caption)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-        }
-        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+        Text(kindLine).dlCaps(.caption)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+            .accessibilityIdentifier("mesh-chat-kind")
     }
 
     private var kindLine: String {

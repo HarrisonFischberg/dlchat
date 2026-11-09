@@ -51,8 +51,8 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let open = mesh.open {
-                // A plain Meshtastic chat chosen under the group pill. The group's own chat is untouched.
-                MeshChatView(mesh: mesh, conversation: open, groupName: group?.name).id(open)
+                // A plain Meshtastic chat chosen in the Chat drawer; "Chats" above is the only way back. The group's own chat is untouched.
+                MeshChatView(mesh: mesh, conversation: open).id(open)
             } else if group == nil {
                 note("Create or join a group first (top left).")
                 Spacer()
