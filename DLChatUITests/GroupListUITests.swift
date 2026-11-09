@@ -165,8 +165,11 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.buttons["share-qr"].waitForExistence(timeout: 10))
         // Closing before Save asks first: a friend may already be in the group.
         app.buttons["Close"].tap()
-        XCTAssertTrue(app.buttons["Keep going"].waitForExistence(timeout: 5))
-        app.buttons["Keep going"].tap()
+        let ask = app.sheets["Close without saving this group?"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 5))
+        // Shown as a popover, the dialog drops its Keep going (cancel) button: a tap outside it keeps going.
+        if app.buttons["Keep going"].exists { app.buttons["Keep going"].tap() } else { app.otherElements["PopoverDismissRegion"].tap() }
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["share-qr"].exists)
     }
 
