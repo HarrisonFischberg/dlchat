@@ -308,7 +308,9 @@ final class AppLock {
     func unlockWithBiometrics(reason: String = "Unlock DLChat") async -> Bool {
         guard isLocked, biometricsOn, !unreadable else { return false }
         biometricAskedThisLock = true
+        LaunchTiming.mark("faceid.ask")
         let result = await biometrics.read(reason: reason)
+        LaunchTiming.mark("faceid.answer")
         // The app may have been wiped or unlocked while the sheet was up.
         guard isLocked, biometricsOn else { return false }
         switch result {

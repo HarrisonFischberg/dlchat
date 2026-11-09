@@ -412,12 +412,29 @@ final class GroupBook {
 
     private func loadStore() throws -> StoreFile {
         guard let data = try vault.readStore() else { return StoreFile() }
+        LaunchTiming.mark("store.decode")
         return try Self.decoder.decode(StoreFile.self, from: data)
     }
 
     private func saveStore(_ file: StoreFile) throws {
         try vault.writeStore(try Self.encoder.encode(file))
     }
+
+    #if DEBUG
+    /// `-seed-history N` (demo vault only): N chat messages in the first group, to measure launch with a long history.
+    func seedHistory(_ count: Int, now: Date = Date()) throws {
+        var file = try loadStore()
+        guard let group = file.groups.first, file.messages.count < count else { return }
+        for i in file.messages.count..<count {
+            let at = now.addingTimeInterval(TimeInterval(i - count) * 60)
+            file.messages.append(StoredMessage(
+                id: "seed-\(i)", groupID: group.id, room: "", text: "Seeded message \(i): need water at the north gate by noon",
+                sentAt: at, recordedAt: at, repairedWord: nil, duress: false, timesHeard: 1))
+        }
+        file.retention = .forever
+        try saveStore(file)
+    }
+    #endif
 
     private static func draftKey(_ id: UUID?) -> String { id?.uuidString ?? "none" }
 

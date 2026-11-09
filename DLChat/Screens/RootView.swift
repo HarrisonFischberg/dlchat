@@ -36,6 +36,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     init(start: Screen?) {
+        LaunchTiming.mark("root.init.begin")
         self.start = start
         // Nothing from Send or Receive survives a crash or kill: drafts live in memory only (GroupModel
         // also erases any an older build saved), and shared files left in the temporary folder go now.
@@ -67,8 +68,13 @@ struct RootView: View {
         if arguments.contains("-seed-demo"), !arguments.contains("-fresh-lock"), !appLock.hasPIN {
             _ = appLock.setPIN(Self.demoPIN)
         }
+        // `-demo-faceid`: Face ID on for the demo PIN (simulator with Face ID enrolled), to measure unlocking.
+        if arguments.contains("-seed-demo"), arguments.contains("-demo-faceid"), appLock.hasPIN, !appLock.biometricsOn {
+            _ = appLock.turnOnBiometrics(pin: Self.demoPIN)
+        }
         #endif
         _lock = State(initialValue: appLock)
+        LaunchTiming.mark("root.init.end")
     }
 
     #if DEBUG
@@ -306,6 +312,7 @@ struct RootView: View {
         .overlay { if lock.coversApp { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
         // Locked, or no PIN yet (first launch or an older install): either way nothing shows until a PIN is typed.
         .onChange(of: lock.coversApp, initial: true) { _, locked in
+            LaunchTiming.mark(locked ? "lock.cover" : "unlocked")
             LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
         }
         .tint(Color.dlGo)
@@ -376,6 +383,7 @@ struct RootView: View {
             PrivacyCoverWindow.set(visible: scenePhase != .active || Hygiene.screenIsCaptured)
         }
         .onChange(of: scenePhase) { _, phase in
+            LaunchTiming.mark("scene.\(phase)")
             if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
@@ -398,6 +406,8 @@ struct RootView: View {
             welcoming = true
         }
         .task {
+            LaunchTiming.mark("root.task.begin")
+            defer { LaunchTiming.mark("root.task.end") }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
             // UI tests point online chat at a local address so they never post to real relays.
@@ -410,6 +420,7 @@ struct RootView: View {
                 direct.setPrivateRelays([relay])
             }
             await groups.seedDemoIfNeeded()
+            groups.seedHistoryIfAsked()
             #endif
             compose.syncGroup()
             decode.refreshKeys()

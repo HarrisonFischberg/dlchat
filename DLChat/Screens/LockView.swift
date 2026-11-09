@@ -99,6 +99,7 @@ struct LockView: View {
             }
         }
         .onAppear {
+            LaunchTiming.mark("lock.appear")
             biometryName = lock.biometrics.kind ?? "Face ID"
             askForBiometrics()
         }
