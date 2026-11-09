@@ -11,6 +11,8 @@ public struct ReadMessage: Equatable {
     public let keysIndex: Int
     /// Set when one word had to be changed or filled in. The screen must say so and name the word.
     public let repair: Repaired?
+    /// The sender's call sign, when their Chat message carried one (see `CallSign`).
+    public var callSign: CallSign? = nil
 
     /// Bit 0 of the flags: the sender marked the message as sent under pressure (blueprint section 7).
     public var duress: Bool { flags & 1 != 0 }
@@ -96,16 +98,23 @@ public enum Receiver {
         var end = 0
         guard var text = try? TextCodec.decode(opened.body, end: &end) else { return nil }
         // Encrypted words or sound posted in Chat: shown as their marker and words (see `ChatCarry`).
+        // Trailers after END, in order: punctuation (plain text only), then the call sign.
+        // Older senders send none; each is found by its own marker, so a missing one is skipped.
+        var after = end
         if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) {
             text = carried
+            after = end + 8 + Int(opened.body.value(at: end, width: 8)) * WordList.bitsPerWord
         } else {
-            // Chat text's ! ? . , ride after END (see `Punctuation`); older senders send none.
+            // Chat text's ! ? . , ride after END (see `Punctuation`).
             let words = text.split(separator: " ").map(String.init)
             let marks = Punctuation.read(opened.body, from: end, wordCount: words.count)
-            if !marks.isEmpty { text = Punctuation.apply(marks, to: words) }
+            if !marks.isEmpty {
+                text = Punctuation.apply(marks, to: words)
+                after = end + Punctuation.trailerBits(count: marks.count)
+            }
         }
         return ReadMessage(
             text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
-            keysIndex: opened.keysIndex, repair: repair)
+            keysIndex: opened.keysIndex, repair: repair, callSign: CallSign.read(opened.body, from: after))
     }
 }

@@ -53,6 +53,8 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     /// Opened in Receive (words, sound, QR, a sound file): kept for History, never shown in Chat.
     /// Chat shows only the "Decrypted" note the person sends with Acknowledged.
     var opened: Bool? = nil
+    /// Received chat: the sender's call sign, when their message carried one.
+    var callSign: CallSign? = nil
 
     var isOutgoing: Bool { outgoing == true }
     var isOpenedInReceive: Bool { opened == true }

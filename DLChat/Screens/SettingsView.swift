@@ -38,6 +38,10 @@ struct SettingsView: View {
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
 
+                    heading("Call sign")
+                    CallSignEditor(groups: groups)
+                    note("Up to 4 letters or numbers and a colour. Friends see it on your Chat messages so they know who wrote what. It's sealed inside each message, so relays and radios never see it. Anyone in a group can pick any call sign, so it isn't proof of who sent something. Wipe removes it.")
+
                     heading("Online chat")
                     Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)

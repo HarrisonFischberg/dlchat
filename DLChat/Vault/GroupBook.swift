@@ -155,7 +155,7 @@ final class GroupBook {
         file.messages.append(StoredMessage(
             id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
             recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
-            opened: opened ? true : nil))
+            opened: opened ? true : nil, callSign: message.callSign))
         return .new
     }
 
@@ -263,6 +263,17 @@ final class GroupBook {
         try vault.secret(account: Self.masterAccount(group.id)).map { Keys(masterData: $0, room: room) }
     }
 
+    // MARK: Call sign
+
+    /// This phone's call sign, kept in the sealed store so a wipe removes it with everything else.
+    func callSign() throws -> CallSign? { try loadStore().callSign }
+
+    func setCallSign(_ value: CallSign?) throws {
+        var file = try loadStore()
+        file.callSign = value
+        try saveStore(file)
+    }
+
     // MARK: Relay
 
     func relayStore() throws -> RelayStore { try loadStore().relay }
@@ -284,6 +295,7 @@ final class GroupBook {
         var activeGroupID: UUID?
         /// Identities (hashes, no text) of messages that must not be stored again, until the date.
         var forgotten: [String: Date] = [:]
+        var callSign: CallSign?
 
         /// Relays keep events `Online.lifetime`; subscriptions reach 3 days further back than the last look.
         static let forgetFor = Online.lifetime + 3 * 86_400
@@ -308,6 +320,7 @@ final class GroupBook {
             relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
             activeGroupID = try c.decodeIfPresent(UUID.self, forKey: .activeGroupID)
             forgotten = try c.decodeIfPresent([String: Date].self, forKey: .forgotten) ?? [:]
+            callSign = try c.decodeIfPresent(CallSign.self, forKey: .callSign)
         }
     }
 

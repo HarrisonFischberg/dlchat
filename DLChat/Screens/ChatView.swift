@@ -122,6 +122,8 @@ struct ChatView: View {
                                                bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
             let carried = ChatCarry.parse(m.text)
             let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
+                if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
                 if let carried {
                     carriedLabel(carried, mine: mine)
                 } else if m.text == DecodeModel.acknowledgedText {
@@ -157,7 +159,7 @@ struct ChatView: View {
             if !mine { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel((mine ? "You: " : "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". " + detail(m))
+        .accessibilityLabel((mine ? "You: " : m.callSign.map { "From \($0.letters): " } ?? "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". " + detail(m))
     }
 
     private func spoken(_ text: String, carried: ChatCarry.Carried?) -> String {
@@ -282,7 +284,7 @@ enum ChatSender {
                      relaysAllSkipped: Bool = false) -> String? {
         guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == room })
         else { return "This group's key is missing. Join it again with its phrase." }
-        guard let frame = try? Composer.composeNearby(text: text, keys: keySet.keys, flags: flags)
+        guard let frame = try? Composer.composeNearby(text: text, keys: keySet.keys, flags: flags, callSign: groups.callSign)
         else { return "Type a message with letters or numbers first." }
         let wire = NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
         // Every carrier drops a frame over this size, so say so before the field is cleared.

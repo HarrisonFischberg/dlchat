@@ -135,6 +135,34 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertTrue(relaunched.transient.isEmpty)
     }
 
+    /// Settings > Call sign: sealed into the sender's chat messages, shown with what the friend
+    /// receives (kept or read once), kept across a relaunch, and gone after a wipe.
+    func testCallSignTravelsSealedAndAWipeRemovesIt() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        XCTAssertNil(a.groups.callSign)
+        let sign = try XCTUnwrap(CallSign("hf", color: 2))
+        a.groups.setCallSign(sign)
+        XCTAssertEqual(a.groups.callSign?.letters, "HF")
+
+        XCTAssertTrue(b.online.store(wire: wire("on my way", from: a)))
+        let stored = try XCTUnwrap(b.groups.chatMessages(groupID: b.groups.groups[0].id).first)
+        XCTAssertEqual(stored.text, "on my way")
+        XCTAssertEqual(stored.callSign, sign)
+        XCTAssertTrue(b.online.store(wire: wire("read me once", from: a, readOnce: true)))
+        XCTAssertEqual(b.online.transient.first?.callSign, sign)
+
+        // Without one, nothing is shown.
+        XCTAssertTrue(a.online.store(wire: wire("no sign here", from: b)))
+        XCTAssertNil(a.groups.chatMessages(groupID: a.groups.groups[0].id).first { $0.text == "no sign here" }?.callSign)
+
+        a.groups.reload()
+        XCTAssertEqual(a.groups.callSign, sign, "kept in the sealed store")
+        XCTAssertTrue(a.groups.wipeEverything())
+        XCTAssertNil(a.groups.callSign)
+    }
+
     /// CODE_AUDIT §5.5: with retention "Don't keep", a message nothing took is still queued, and a
     /// sent one shows for the session without being stored.
     func testRetentionOffQueuesUnsentAndShowsSentForTheSession() async throws {

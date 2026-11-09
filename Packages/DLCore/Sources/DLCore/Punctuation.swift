@@ -93,6 +93,9 @@ public enum Punctuation {
         return result
     }
 
+    /// Bits a trailer of `count` marks takes after END (magic, count, marks, check), so what follows it is found.
+    public static func trailerBits(count: Int) -> Int { 16 + 8 + count * (8 + markBits) + 8 }
+
     /// `words` joined by spaces, each followed by its marks.
     public static func apply(_ marks: [Mark], to words: [String]) -> String {
         var out = words
