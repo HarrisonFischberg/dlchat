@@ -1,6 +1,6 @@
 import XCTest
 
-/// With a PIN set, the lock button locks the app at once; the PIN opens it again.
+/// The lock button locks the app at once; the PIN opens it again.
 final class LockNowUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -12,23 +12,11 @@ final class LockNowUITests: XCTestCase {
         return app
     }
 
-    private func setPIN(_ app: XCUIApplication) {
-        app.buttons["safety-button"].tap()
-        let pin = app.secureTextFields["safety-New PIN"]
-        XCTAssertTrue(pin.waitForExistence(timeout: 10))
-        pin.tap()
-        pin.typeText("246810")
-        app.staticTexts["Safety"].tap()
-        app.buttons["Set PIN"].tap()
-        app.buttons["Done"].tap()
-    }
-
+    /// The `-seed-demo` vault comes with the demo PIN 246810, since a PIN is always required.
     func testLockNowLocksAndPINUnlocks() throws {
         let app = launch([])
-        XCTAssertFalse(app.buttons["lock-now"].exists, "hidden until a PIN is set")
-        setPIN(app)
         let lockNow = app.buttons["lock-now"]
-        XCTAssertTrue(lockNow.waitForExistence(timeout: 10))
+        XCTAssertTrue(lockNow.waitForExistence(timeout: 10), "always shown: there is always a PIN")
         shot(app, "lock-now-on")
         lockNow.tap()
         let unlock = app.buttons["lock-unlock"]

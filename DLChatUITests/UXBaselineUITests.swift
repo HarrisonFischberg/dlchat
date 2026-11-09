@@ -70,24 +70,38 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
-    func testRemovePINAsksFirst() throws {
+    /// The PIN is required: Safety offers no way to remove it, only to change it (typed twice).
+    func testPINCanBeChangedButNotRemoved() throws {
         let app = launch()
         app.buttons["safety-button"].tap()
         let pin = app.secureTextFields["safety-New PIN"]
         XCTAssertTrue(pin.waitForExistence(timeout: 10))
-        pin.tap()
-        pin.typeText("246810")
-        app.staticTexts["Safety"].tap()
-        app.buttons["Set PIN"].tap()
+        XCTAssertFalse(app.buttons["safety-remove-pin"].exists)
+        XCTAssertFalse(app.buttons["Remove PIN"].exists)
+        let again = app.secureTextFields["safety-New PIN again"]
 
-        let remove = app.buttons["safety-remove-pin"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 10))
-        remove.tap()
-        let confirm = app.buttons["Remove both PINs"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["PIN removed."].exists, "nothing is removed before the confirmation")
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["PIN removed."].waitForExistence(timeout: 10))
+        pin.tap(); pin.typeText("135790")
+        again.tap(); again.typeText("135791")
+        app.staticTexts["Safety"].tap()
+        app.buttons["safety-change-pin"].tap()
+        XCTAssertTrue(app.staticTexts["The two PINs did not match."].waitForExistence(timeout: 5))
+
+        pin.tap(); pin.typeText("135790")
+        again.tap(); again.typeText("135790")
+        app.staticTexts["Safety"].tap()
+        app.buttons["safety-change-pin"].tap()
+        XCTAssertTrue(app.staticTexts["PIN changed."].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+
+        app.buttons["lock-now"].tap()
+        let unlock = app.buttons["lock-unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        for digit in "246810" { app.buttons[String(digit)].tap() }
+        unlock.tap()
+        XCTAssertTrue(app.staticTexts["Wrong PIN."].waitForExistence(timeout: 5), "the old PIN no longer opens it")
+        for digit in "135790" { app.buttons[String(digit)].tap() }
+        unlock.tap()
+        XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
     }
 
     func testShorterRetentionAsksFirst() throws {
