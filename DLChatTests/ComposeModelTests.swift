@@ -22,7 +22,8 @@ final class ComposeModelTests: XCTestCase {
         _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
     }
 
-    func testDraftSurvivesRelaunch() throws {
+    /// Harold's rule: if the app crashes or is killed, nothing typed in Send remains.
+    func testDraftDoesNotSurviveRelaunch() throws {
         let vault = makeVault()
         try addGroup(vault)
 
@@ -30,13 +31,49 @@ final class ComposeModelTests: XCTestCase {
         first.syncGroup()
         first.text = "need water at north gate"
         first.flush()
+        XCTAssertEqual(first.text, "need water at north gate")
 
         // A new model on the same vault is what a killed and relaunched app builds.
         let second = ComposeModel(groups: GroupModel(vault: vault))
         second.syncGroup()
-        XCTAssertEqual(second.text, "need water at north gate")
-        XCTAssertEqual(second.count, Composer.wordCount(text: "need water at north gate"))
-        XCTAssertGreaterThan(second.count, 0)
+        XCTAssertEqual(second.text, "")
+        XCTAssertEqual(second.count, 0)
+        let id = try XCTUnwrap(try GroupBook(vault: vault).groups().first?.id)
+        XCTAssertEqual(try GroupBook(vault: vault).draft(for: id), "", "no draft reaches the store")
+    }
+
+    /// Builds up to 15 saved drafts in the store; the first launch of this build erases them.
+    func testDraftSavedByAnOlderBuildIsErasedAtLaunch() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        let book = GroupBook(vault: vault)
+        let id = try XCTUnwrap(try book.groups().first?.id)
+        try book.setDraft("left by build 15", for: id)
+        try book.setDraft("typed before a group", for: nil)
+
+        let compose = ComposeModel(groups: GroupModel(vault: vault))
+        compose.syncGroup()
+
+        XCTAssertEqual(compose.text, "")
+        XCTAssertEqual(try book.draft(for: id), "")
+        XCTAssertEqual(try book.draft(for: nil), "")
+    }
+
+    func testDraftIsKeptWhenSwitchingGroups() throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        try addGroup(vault)
+        let model = GroupModel(vault: vault)
+        let compose = ComposeModel(groups: model)
+        compose.syncGroup()
+        compose.text = "meet at the old barn"
+
+        model.setActive(try XCTUnwrap(model.groups.last))
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "")
+        model.setActive(try XCTUnwrap(model.groups.first))
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "meet at the old barn")
     }
 
     func testDraftIsPerGroupAndNotInTheStoreInPlaintext() throws {
@@ -63,9 +100,8 @@ final class ComposeModelTests: XCTestCase {
         groups.reload()
         model.syncGroup()
         XCTAssertEqual(model.text, "meet at the church")
-        let book = GroupBook(vault: vault)
-        XCTAssertEqual(try book.draft(for: groups.groups.first?.id), "meet at the church")
-        XCTAssertEqual(try book.draft(for: nil), "")
+        XCTAssertEqual(groups.draft(for: groups.groups.first?.id), "meet at the church")
+        XCTAssertEqual(groups.draft(for: nil), "")
     }
 
     func testRemovingTheActiveGroupDoesNotWriteItsDraftBack() throws {
@@ -134,4 +170,48 @@ final class ComposeModelTests: XCTestCase {
         XCTAssertNotNil(model.problem)
         XCTAssertTrue(model.words.isEmpty)
     }
+
+    /// Voice typing writes the text it heard back into the box after Send empties it. That echo is
+    /// dropped, and the emptied box is what gets saved as the draft.
+    func testSentTextWrittenBackByVoiceTypingIsDropped() async throws {
+        let vault = makeVault()
+        try addGroup(vault)
+        let groups = GroupModel(vault: vault)
+        let model = ComposeModel(groups: groups)
+        model.syncGroup()
+        model.text = "meet at the bridge"
+        model.flush()
+        model.sent()
+        XCTAssertEqual(model.text, "")
+
+        model.text = "meet at the bridge"  // dictation's write-back
+        XCTAssertEqual(model.text, "")
+        XCTAssertEqual(model.count, 0)
+        model.text = "meet at the bridge "  // with the space dictation adds
+        XCTAssertEqual(model.text, "")
+
+        // Something new is typed as usual.
+        model.text = "meet at the gate"
+        XCTAssertEqual(model.text, "meet at the gate")
+        model.text = ""
+        try await Task.sleep(for: .milliseconds(600))  // past the draft autosave
+        XCTAssertEqual(ComposeModel(groups: GroupModel(vault: vault)).draftAfterSync, "")
+    }
+
+    func testSentEchoOnlyMatchesTheSameTextSoonAfter() {
+        var echo = SentEcho()
+        let start = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(echo.isEcho("", now: start), "nothing sent yet")
+        echo.sent("hello porch", now: start)
+        XCTAssertTrue(echo.isEcho("hello porch", now: start.addingTimeInterval(1)))
+        XCTAssertTrue(echo.isEcho(" hello porch ", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("hello", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("", now: start.addingTimeInterval(1)))
+        XCTAssertFalse(echo.isEcho("hello porch", now: start.addingTimeInterval(SentEcho.window + 1)), "sending it again later is fine")
+    }
+}
+
+private extension ComposeModel {
+    /// The draft a fresh model loads for the first group.
+    var draftAfterSync: String { syncGroup(); return text }
 }

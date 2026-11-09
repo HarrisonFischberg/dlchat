@@ -9,11 +9,11 @@ Audit run in T020 (2026-11-03) from a code grep of `DLChat/` and prior screensho
 | Item | Status (present / missing / N/A) | Reason | Evidence (file:line or screenshot) |
 | --- | --- | --- | --- |
 | Drag-to-reorder for orderable lists | present | Group list has EditButton reorder plus VoiceOver Move up/down (T023) | `Screens/GroupListView.swift`; `GroupBookTests` |
-| Long-press context menu on items | present | Groups and History rows have context menus (T023); Copy text stays on received messages | `GroupListView.swift`; `HistoryView.swift` |
-| Swipe actions on rows | present | Trailing swipe deletes a group (with confirmation) or a single message (T023). No leading action: nothing to pin or complete | `GroupListView.swift`; `HistoryView.swift` |
+| Long-press context menu on items | present | Group rows have context menus (T023). The History list was removed 2026-11-09 at the owner's request (messages live in each group's Chat) | `GroupListView.swift` |
+| Swipe actions on rows | present | Trailing swipe deletes a group (with confirmation) (T023). Deleting a single message went with the History list (2026-11-09); retention and wipe still erase messages | `GroupListView.swift` |
 | Pull-to-refresh | N/A | No remote data; the app has no network | `HygieneTests` network scan |
 | Pinch / double-tap zoom | N/A | No photos, maps or canvases; QR codes are shown large and fixed, and the camera scanner is full screen | `Screens/QRView.swift`, `t013-qr.png` |
-| Text fields: keyboard dismiss, Return, keyboard type, autofill | present | `scrollDismissesKeyboard`, `submitLabel`, `asciiCapable` for words, `numberPad` for PINs, autofill off (`textContentType(.none)`) and autocorrect off by design | `ReceiveView.swift:36-38,78`; `SafetyView.swift:64,71`; `GroupSetupView.swift:50,72-94`; `HistoryView.swift:37-38,63` |
+| Text fields: keyboard dismiss, Return, keyboard type, autofill | present | `scrollDismissesKeyboard`, `submitLabel`, `asciiCapable` for words, `numberPad` for PINs, autofill off (`textContentType(.none)`) and autocorrect off by design | `ReceiveView.swift:36-38,78`; `SafetyView.swift:64,71`; `GroupSetupView.swift:50,72-94` |
 | Undo instead of confirm for destructive actions | present (by confirmation) | Undo is impossible for these: wipe is hold-to-confirm; a shorter retention and group removal ask first with a confirmation dialog (T025, T023), which the baseline allows when undo cannot work | `Components.swift` (`RetentionPicker`, `HoldToWipeButton`); `SafetyView.swift`; UI test `testShorterRetentionAsksFirst` (Remove PIN was dropped 2026-11-09: the PIN is required) |
 | Autosave drafts | present | Draft survives kill and relaunch, stored in the sealed store | T008 acceptance; `Vault/ComposeModel.swift`; activity T008 |
 | Shake / Cmd-Z undo and redo | N/A | Entry has its own Undo button for the last word. System shake undo is left out on purpose: a jostled phone in the field should not undo typing. No Cmd-Z: iPhone only, no hardware keyboard target (`docs/audit-opus.md`) | `ReceiveView.swift:59`; `PracticeView.swift:180` |
@@ -21,8 +21,8 @@ Audit run in T020 (2026-11-03) from a code grep of `DLChat/` and prior screensho
 | Optimistic UI with rollback | N/A | No remote actions to fail; local writes happen before the UI moves on | No network code |
 | Haptics on meaningful events only | present | Used for wipe warning, wrong PIN, tone sent, QR scanned, group created, phrase QR hold; none on taps or typing | `Components.swift:124`; `LockView.swift:68,71`; `TonesView.swift:103`; `QRView.swift:75,118`; `GroupSetupView.swift:161`; `RootView.swift:160` |
 | Buttons show pressed, disabled and in-progress states; no double-submit | present (partly) | Pressed state (spring scale) and disabled states exist; there is no in-progress state because actions are instant. Double-submit guard on send not separately tested | `Components.swift:21`; `ReceiveView.swift:59` |
-| Search on collections over ~15 items | present | History is searchable | `HistoryView.swift:59` |
-| Sort and filter, choice remembered | N/A | History is newest first with search, and has no sort or filter choice to remember; rooms are separate stores, not a filter (`docs/audit-opus.md`) | `HistoryView.swift` |
+| Search on collections over ~15 items | N/A | The searchable History list was removed 2026-11-09 (owner's request); Chat shows each group's messages in order | `ChatView.swift` |
+| Sort and filter, choice remembered | N/A | Chat is in time order with no sort or filter choice to remember; rooms are separate stores, not a filter (`docs/audit-opus.md`) | `ChatView.swift` |
 | Back swipe works; deep links; state restoration | present (partly) | Sheets and navigation use system back and dismiss. Deep links are N/A on purpose: no URL scheme, so no link handler attack surface (`docs/audit-opus.md`). Drafts and groups restore after relaunch; the open screen does not (the lock screen asks for the PIN first) | Grep: no `onOpenURL`, no `SceneStorage` |
 | Keyboard shortcuts and menu-bar commands | N/A | iPhone only, portrait only (`TARGETED_DEVICE_FAMILY = 1`) | `project.pbxproj` build settings |
 | Share sheet, copy, export | present | ShareLink for text export; Copy text uses a local-only expiring pasteboard; QR for messages and phrase | `SettingsView.swift:46`; `Shared/Hygiene.swift:10`; `ReceiveView.swift:135` |
@@ -42,10 +42,11 @@ Audit run in T020 (2026-11-03) from a code grep of `DLChat/` and prior screensho
 
 ## Accessibility audit
 
-`UXBaselineUITests.testAccessibilityAuditOnTheMainScreens` runs `performAccessibilityAudit()` on Send, Receive, Settings and Safety. It passes with two recorded exceptions:
+`UXBaselineUITests.testAccessibilityAuditOnTheMainScreens` runs `performAccessibilityAudit()` on Send, Receive, Settings (top and scrolled) and Safety. It passes with three recorded exceptions:
 
 1. Dynamic Type findings on buttons and text inside a `ViewThatFits` (top bar, `ButtonPair`, Send screen). The audit changes the text size, the layout swaps, and the audit reports the font as unsupported; which element it names varies by run. Not proven to be a false positive, only unexplained; the AXXL and AXXXL screenshots show the labels scaling. The audit did find one real problem, fixed here: button labels truncated at the largest sizes and a clipped placeholder in the Receive word field.
 2. Contrast on disabled controls (dimmed Undo, Set PIN): exempt under WCAG 1.4.3.
+3. Contrast on an element cut off by the screen edge or by the edge of the Settings scroll view (2026-11-09: the Notifications row at the bottom of Settings once the Call sign section pushed it down, and a note half-scrolled under the top of the sheet). The audit measured the half-hidden text against what lies past the edge. Settings is now audited at the top and twice more after scrolling, so every row is also checked fully on screen.
 
 Not run: audit on the lock screen, Tones, QR, Nearby, Practice, group list, History and document screens; no VoiceOver pass on a device.
 

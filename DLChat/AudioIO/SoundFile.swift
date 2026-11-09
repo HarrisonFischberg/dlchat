@@ -7,9 +7,12 @@ enum SoundFile {
     /// Longest file Receive reads, so a huge recording cannot use up memory.
     static let maxSeconds = 180.0
 
+    /// The shared file's name in the temporary folder. A crash can leave it there; launch removes it.
+    static let fileName = "DLChat message.wav"
+
     /// Writes the tones as a 16-bit WAV in the temporary folder (replaced on each share).
     static func write(_ samples: [Float]) -> URL? {
-        let url = FileManager.default.temporaryDirectory.appending(path: "DLChat message.wav")
+        let url = FileManager.default.temporaryDirectory.appending(path: fileName)
         try? FileManager.default.removeItem(at: url)
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Modem.sampleRate,
                                        AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,

@@ -20,11 +20,22 @@ enum Hygiene {
             options: [.localOnly: true, .expirationDate: now.addingTimeInterval(pasteboardLifetime)])
     }
 
-    /// Wipe: removes the text this app copied, if it is still on the pasteboard, and forgets the radio-rules notice.
+    /// Wipe: removes the text this app copied, if it is still on the pasteboard, forgets the radio-rules notice
+    /// and turns keyboard autocorrect back off.
     @MainActor static func clearAfterWipe(pasteboard: UIPasteboard = .general, defaults: UserDefaults = .standard) {
         if let copied = lastCopied, let text = pasteboard.string, digest(text) == copied { pasteboard.items = [] }
         lastCopied = nil
         RadioNotice.reset(defaults)
+        KeyboardPrivacy.reset(defaults)
+    }
+
+    /// Files Send writes to the temporary folder for sharing. Normally removed when their screen closes;
+    /// a crash or kill skips that, so every launch removes them too.
+    static let leftoverFiles = [SoundFile.fileName, "DLChat invite.png"]
+
+    /// At launch: removes what a crash or kill left from Send in the temporary folder.
+    static func removeLeftoverFiles(in folder: URL = FileManager.default.temporaryDirectory) {
+        for name in leftoverFiles { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
     }
 
     /// True while the screen is being recorded, mirrored or shared (AirPlay, QuickTime, screen recording).

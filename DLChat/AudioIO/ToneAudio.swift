@@ -11,17 +11,26 @@ final class TonePlayer {
     private(set) var state: State = .idle
     private(set) var progress = 0.0
     private(set) var warnings: [String] = []
+    /// Silences the burst (it keeps playing, so it still finishes and opens). Can be changed while it plays.
+    var muted = false { didSet { player?.volume = Self.outputVolume(volume, muted: muted) } }
 
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var player: AVAudioPlayerNode?
+    @ObservationIgnored private var volume: Float = 1
     @ObservationIgnored private var run = 0
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
 
     /// Seconds the burst takes, shown before it is played.
     static func duration(of samples: [Float]) -> Double { Double(samples.count) / Modem.sampleRate }
 
-    func play(_ samples: [Float]) {
+    /// What the player node is set to: `volume` (0...1), or nothing when muted.
+    nonisolated static func outputVolume(_ volume: Float, muted: Bool) -> Float { muted ? 0 : min(max(volume, 0), 1) }
+
+    /// Plays at `volume` of full level (Send keeps full level for radios). The `.playback` session
+    /// plays even with the iPhone's silent switch on.
+    func play(_ samples: [Float], volume: Float = 1) {
         stop()
+        self.volume = volume
         guard !samples.isEmpty, let buffer = AudioResampler.buffer(samples, rate: Modem.sampleRate) else {
             state = .failed("There is nothing to play yet.")
             return
@@ -50,6 +59,7 @@ final class TonePlayer {
             case .success(let box):
                 self.engine = box.engine
                 self.player = box.player
+                box.player.volume = Self.outputVolume(self.volume, muted: self.muted)
             }
             self.refreshWarnings()
             self.routeObserver = NotificationCenter.default.addObserver(

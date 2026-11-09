@@ -51,7 +51,12 @@ final class DecodeModelTests: XCTestCase {
             for word in sentWords(compose, "meet at the bridge") { decode.typed = word; XCTAssertTrue(decode.submit()) }
             guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
             XCTAssertEqual(message.readOnce, on)
-            XCTAssertEqual(groups.messages().isEmpty, on, "kept only when not read once")
+            // Receive keeps no words (Send/Receive layout): an ordinary message leaves only its fingerprint,
+            // for "Already received"; a read-once one leaves nothing.
+            let stored = try GroupBook(vault: vault).messages()
+            XCTAssertEqual(stored.isEmpty, on, "fingerprint kept only when not read once")
+            XCTAssertTrue(stored.allSatisfy { $0.text.isEmpty && $0.isOpenedInReceive }, "no words kept from Receive")
+            XCTAssertTrue(groups.messages().isEmpty, "nothing from Receive shows as a received chat message")
         }
     }
 
@@ -151,10 +156,160 @@ final class DecodeModelTests: XCTestCase {
     }
 }
 
-final class GotItTextTests: XCTestCase {
-    func testQuotesAtMostThreeWords() {
-        XCTAssertEqual(DecodeModel.gotItText(for: "need water at north gate"), "Got it: need water at...")
-        XCTAssertEqual(DecodeModel.gotItText(for: "ok"), "Got it: ok")
-        XCTAssertEqual(DecodeModel.gotItText(for: "  "), "Got it.")
+/// Decrypting in Receive never puts the message in Chat; only Acknowledged posts "Decrypted".
+@MainActor
+final class DecryptedStaysOutOfChatTests: XCTestCase {
+    private var cleanup: [() -> Void] = []
+
+    override func tearDown() {
+        cleanup.forEach { $0() }
+        cleanup = []
+    }
+
+    private func make() throws -> (GroupModel, DecodeModel, ComposeModel, ChatGroup) {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-ack-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        cleanup.append { try? vault.wipe() }
+        let group = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        let groups = GroupModel(vault: vault)
+        let decode = DecodeModel(groups: groups)
+        decode.refreshKeys()
+        let compose = ComposeModel(groups: groups)
+        compose.syncGroup()
+        return (groups, decode, compose, group)
+    }
+
+    private func chatTexts(_ groups: GroupModel, _ group: ChatGroup) -> [String] { groups.chatMessages(groupID: group.id).map(\.text) }
+
+    private func assertNoPlaintextInChat(_ groups: GroupModel, _ group: ChatGroup, _ plain: String,
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        for text in chatTexts(groups, group) {
+            XCTAssertFalse(text.contains(plain), "decrypted words in Chat: \(text)", file: file, line: line)
+        }
+    }
+
+    /// Words typed or pasted in Receive: shown there only. Not kept (no export), never in Chat.
+    func testDecryptedWordsAreNotInChat() throws {
+        let (groups, decode, compose, group) = try make()
+        compose.text = "meet at the church at noon"
+        let words = try XCTUnwrap(compose.sealedWords(for: group, room: ""))
+        decode.paste(words.joined(separator: " "))
+        guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
+        XCTAssertEqual(message.text, "meet at the church at noon")
+        XCTAssertTrue(groups.messages().isEmpty, "Receive keeps no words to export")
+        XCTAssertTrue(chatTexts(groups, group).isEmpty)
+    }
+
+    /// Encrypt Words and Encrypt Sound posted in Chat (as relays or the radio deliver them), then
+    /// decrypted in Receive: Chat holds only the encrypted bubbles, never what they say.
+    func testCarriedWordsAndSoundFromChatDecryptWithoutPostingThem() throws {
+        let (groups, decode, compose, group) = try make()
+        let keySet = try XCTUnwrap(groups.keySets().first { $0.groupID == group.id && $0.room.isEmpty })
+
+        compose.text = "need water at north gate"
+        let wordsText = try XCTUnwrap(ChatCarry.text(words: try XCTUnwrap(compose.sealedWords(for: group, room: ""))))
+        compose.text = "bring the radio to the barn"
+        let soundText = try XCTUnwrap(compose.sealedSound(for: group, room: ""))
+        for text in [wordsText, soundText] {
+            // What the carrier (relay or radio) delivers: the chat message holding the encrypted frame.
+            let wire = NearbyWire.wire(frame: try Composer.composeNearby(text: text, keys: keySet.keys, flags: 0), ttl: RelayStore.startTTL)
+            let carried = try XCTUnwrap(Receiver.readNearby(wire: wire, trying: [keySet.keys]))
+            XCTAssertEqual(groups.record(carried, from: keySet), .new)
+        }
+        XCTAssertEqual(chatTexts(groups, group).count, 2)
+
+        // Words: tapped in Chat, then Decrypt in Receive.
+        decode.paste(try XCTUnwrap(ChatCarry.parse(wordsText)).words.joined(separator: " "))
+        guard case .message(let fromWords, _) = decode.outcome else { return XCTFail("words not decoded") }
+        XCTAssertEqual(fromWords.text, "need water at north gate")
+        // Sound: tapped in Chat, then Decrypt Sound in Receive.
+        decode.clear()
+        XCTAssertTrue(decode.readHeard(try XCTUnwrap(ChatCarry.parse(soundText)).payload))
+        guard case .message(let fromSound, _) = decode.outcome else { return XCTFail("sound not decoded") }
+        XCTAssertEqual(fromSound.text, "bring the radio to the barn")
+
+        XCTAssertEqual(Set(chatTexts(groups, group)), [wordsText, soundText], "only the encrypted bubbles")
+        assertNoPlaintextInChat(groups, group, "need water")
+        assertNoPlaintextInChat(groups, group, "bring the radio")
+    }
+
+    /// Acknowledged posts exactly "Decrypted": no word of the message.
+    func testAcknowledgedTextIsOnlyDecrypted() {
+        XCTAssertEqual(DecodeModel.acknowledgedText, "Decrypted")
+    }
+}
+
+@MainActor
+final class ReceiveLeavesNothingTests: XCTestCase {
+    /// Undo past the last word, then again with nothing left, leaves an empty, usable Receive.
+    func testUndoToZeroWordsAndBeyond() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-undo-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        defer { try? vault.wipe() }
+        _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        let groups = GroupModel(vault: vault)
+        let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+        decode.refreshKeys()
+        compose.syncGroup()
+        compose.text = "meet at the bridge"
+        XCTAssertTrue(compose.prepareWords())
+        for word in compose.words { decode.add(word) }
+        guard case .message = decode.outcome else { return XCTFail("not decoded") }
+        for _ in compose.words { decode.undo() }
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.outcome, .typing)
+        decode.undo()
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.gaps, 0)
+        decode.add(compose.words[0])
+        XCTAssertEqual(decode.entered, [compose.words[0]])
+    }
+
+    /// A relaunch builds new models on the same vault: Send and Receive start empty.
+    func testRelaunchShowsEmptySendAndReceive() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "dlchat-relaunch-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)", directory: dir)
+        defer { try? vault.wipe() }
+        _ = try GroupBook(vault: vault).add(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
+        do {
+            let groups = GroupModel(vault: vault)
+            let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+            decode.refreshKeys()
+            compose.syncGroup()
+            compose.text = "meet at the bridge"
+            XCTAssertTrue(compose.prepareWords())
+            decode.typed = "half"
+            decode.pendingSound = Data([1, 2, 3])
+            for word in compose.words.prefix(3) { decode.add(word) }
+            compose.text = "a second secret draft"
+            compose.flush()
+        }
+        let groups = GroupModel(vault: vault)
+        let decode = DecodeModel(groups: groups), compose = ComposeModel(groups: groups)
+        decode.refreshKeys()
+        compose.syncGroup()
+        XCTAssertEqual(compose.text, "")
+        XCTAssertTrue(compose.words.isEmpty)
+        XCTAssertTrue(decode.entered.isEmpty)
+        XCTAssertEqual(decode.typed, "")
+        XCTAssertNil(decode.pendingSound)
+        XCTAssertEqual(decode.outcome, .typing)
+    }
+
+    /// A sound file or picture invite left in the temporary folder by a crash is removed at launch.
+    func testLeftoverSharedFilesAreRemoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "dlchat-left-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let other = folder.appending(path: "keep.txt")
+        try Data("x".utf8).write(to: other)
+        for name in Hygiene.leftoverFiles { try Data("tones".utf8).write(to: folder.appending(path: name)) }
+
+        Hygiene.removeLeftoverFiles(in: folder)
+
+        for name in Hygiene.leftoverFiles {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: name).path), name)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path), "only DLChat's own files go")
     }
 }

@@ -22,16 +22,23 @@ final class GroupModel {
     /// Bumped when a chat message is stored, so the chat screen reloads.
     var chatVersion = 0
     private(set) var activeID: UUID?
+    /// Groups this phone has read receipts on for (cached: each store read decrypts the file).
+    private(set) var receiptGroups: Set<UUID> = []
 
     /// The group Send, History and rooms follow: the chosen one, else the first in the list.
     var activeGroup: ChatGroup? { groups.first { $0.id == activeID } ?? groups.first }
 
     let vault: Vault
     private let book: GroupBook
+    /// Unsent Send text per group (`nil` key: no group yet). Memory only: a crash, kill or relaunch
+    /// leaves no draft behind (Harold's rule: nothing from Send or Receive survives the app closing).
+    @ObservationIgnored private var drafts: [UUID?: String] = [:]
 
     init(vault: Vault = Vault()) {
         self.vault = vault
         book = GroupBook(vault: vault)
+        // Builds up to 15 saved drafts in the store; erase any left there.
+        try? book.dropDrafts()
         reload()
     }
 
@@ -47,6 +54,7 @@ final class GroupModel {
             wipeFailed = true
         }
         retention = .standard
+        drafts = [:]
         reload()
         return !wipeFailed
     }
@@ -55,10 +63,14 @@ final class GroupModel {
         do {
             groups = try book.groups()
             activeID = try book.activeGroupID()
+            callSign = try book.callSign()
+            receiptGroups = try book.receiptGroups()
             loadFailed = false
         } catch {
             groups = []
             activeID = nil
+            callSign = nil
+            receiptGroups = []
             loadFailed = true
         }
     }
@@ -111,7 +123,7 @@ final class GroupModel {
     @discardableResult
     func remove(_ group: ChatGroup) -> Bool {
         defer { reload() }
-        do { try book.removeGroup(group); return true } catch { return false }
+        do { try book.removeGroup(group); drafts[group.id] = nil; return true } catch { return false }
     }
 
     func deleteMessage(_ message: StoredMessage) {
@@ -122,12 +134,11 @@ final class GroupModel {
 
     func safetyWords(of group: ChatGroup) -> [String] { ((try? book.keys(for: group)) ?? nil)?.safetyWords ?? [] }
 
-    func draft(for groupID: UUID?) -> String {
-        (try? book.draft(for: groupID)) ?? ""
-    }
+    func draft(for groupID: UUID?) -> String { drafts[groupID] ?? "" }
 
+    /// Keeps the draft in memory only; nothing is written to the store.
     func setDraft(_ text: String, for groupID: UUID?) throws {
-        try book.setDraft(text, for: groupID)
+        drafts[groupID] = text.isEmpty ? nil : text
     }
 
     // MARK: Rooms, received messages, retention
@@ -139,6 +150,14 @@ final class GroupModel {
 
     private(set) var retention = Retention.standard
 
+    /// What friends see on this phone's Chat messages (Settings > Call sign). Sealed inside each message.
+    private(set) var callSign: CallSign?
+
+    func setCallSign(_ value: CallSign?) {
+        try? book.setCallSign(value)
+        callSign = value
+    }
+
     func loadRetention() { retention = (try? book.retention()) ?? .standard }
 
     func setRetention(_ value: Retention) {
@@ -146,10 +165,12 @@ final class GroupModel {
         retention = value
     }
 
-    func record(_ message: ReadMessage, from keySet: KeySet) -> RecordResult {
+    /// `opened`: decrypted in Receive. Only its fingerprint is kept (for "Already received"), never its words.
+    /// `chat`: arrived by a chat carrier, so read receipts may report it.
+    func record(_ message: ReadMessage, from keySet: KeySet, opened: Bool = false, chat: Bool = false) -> RecordResult {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return .new }
         defer { chatVersion += 1 }
-        return (try? book.record(message, group: group, room: keySet.room)) ?? .new
+        return (try? book.record(message, group: group, room: keySet.room, opened: opened, chat: chat)) ?? .new
     }
 
     /// Deleted, purged or already read once: a relay's copy is not shown again.
@@ -165,20 +186,47 @@ final class GroupModel {
 
     func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
 
-    /// Received messages only (History and export); sent ones live in the chat.
-    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing } }
+    /// Received chat messages only (export); sent ones live in the chat, and Receive keeps no words.
+    func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing && !$0.isOpenedInReceive } }
 
     func activeGroupMessages() -> [StoredMessage] { messages().filter { $0.groupID == activeGroup?.id } }
 
-    /// Sent and received for one group, oldest first.
+    /// Sent and received by chat for one group, oldest first. Messages decrypted in Receive are left out:
+    /// their words never show in Chat.
     func chatMessages(groupID: UUID) -> [StoredMessage] {
-        ((try? book.messages(groupID: groupID)) ?? []).sorted { $0.recordedAt < $1.recordedAt }
+        ((try? book.messages(groupID: groupID)) ?? []).filter { !$0.isOpenedInReceive }.sorted { $0.recordedAt < $1.recordedAt }
     }
 
     func recordSent(_ message: ReadMessage, from keySet: KeySet, via: String, relays: Int?) {
         guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return }
         try? book.recordSent(message, group: group, room: keySet.room, via: via, relays: relays)
         chatVersion += 1
+    }
+
+    // MARK: Read receipts
+
+    func setReceipts(_ on: Bool, for group: ChatGroup) {
+        try? book.setReceipts(on, for: group.id)
+        reload()
+        chatVersion += 1
+    }
+
+    /// What to send for a group: this phone's reader tag, the group's receipt keys, and the messages not
+    /// yet reported (now marked as reported). Nil when receipts are off or nothing is new.
+    func takeReceipt(for group: ChatGroup) -> (reader: UInt16, keys: Keys, refs: [UInt64])? {
+        guard receiptGroups.contains(group.id), let setting = (try? book.receiptSetting(for: group.id)) ?? nil,
+              let keys = (try? book.keys(for: group)) ?? nil,
+              let refs = try? book.takeUnreported(groupID: group.id), !refs.isEmpty else { return nil }
+        return (setting.reader, keys.receiptKeys, refs)
+    }
+
+    /// Every group's receipt keys, in group order, for opening a receipt.
+    func receiptKeySets() -> [(groupID: UUID, keys: Keys)] {
+        groups.compactMap { group in ((try? book.keys(for: group)) ?? nil).map { (group.id, $0.receiptKeys) } }
+    }
+
+    func applyReceipt(_ receipt: ReadReceipt.Opened, groupID: UUID) {
+        if (try? book.applyReceipt(groupID: groupID, reader: receipt.reader, refs: receipt.refs)) == true { chatVersion += 1 }
     }
 
     /// Drops what has outlived the retention period. Called at launch, on returning to the app, and on each record.
@@ -193,7 +241,7 @@ final class GroupModel {
 #if DEBUG
 extension GroupModel {
     /// `-seed-demo` for simulator screenshots: a separate vault with one throwaway group and a draft.
-    /// Only seeds when that vault is empty, so a relaunch shows what was saved. Add `-reset-demo` for a clean start.
+    /// Only seeds when that vault is empty. Add `-reset-demo` for a clean start.
     static func make(arguments: [String] = ProcessInfo.processInfo.arguments) -> GroupModel {
         guard arguments.contains("-seed-demo") else {
             let vault = Vault()

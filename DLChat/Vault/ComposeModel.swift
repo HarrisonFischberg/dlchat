@@ -2,14 +2,22 @@ import DLCore
 import Foundation
 import Observation
 
-/// The message being written. The text is autosaved to the sealed store per group, so a kill or
-/// relaunch brings it back. The spoken words are made only when the person asks to read them.
+/// The message being written. The text is kept per group in memory only, so switching groups keeps
+/// it but a crash, kill or relaunch does not bring it back. The spoken words are made only when the
+/// person asks to read them.
 @MainActor
 @Observable
 final class ComposeModel {
     var text = "" {
         didSet {
             guard text != oldValue else { return }
+            // Voice typing writing the message it just sent back into the box: keep the box empty.
+            if echo.isEcho(text) {
+                text = ""
+                count = 0
+                scheduleSave()
+                return
+            }
             count = Composer.wordCount(text: text)
             scheduleSave()
         }
@@ -34,6 +42,7 @@ final class ComposeModel {
     @ObservationIgnored private var loadedFor: UUID?
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var echo = SentEcho()
 
     init(groups: GroupModel) {
         self.groups = groups
@@ -57,7 +66,7 @@ final class ComposeModel {
         if saved.isEmpty, !carried.isEmpty { flush() }
     }
 
-    /// Writes the draft now. Used on backgrounding, where a delayed save might not run.
+    /// Keeps the draft (in memory) now. Used on backgrounding, where a delayed save might not run.
     func flush() {
         saveTask?.cancel()
         guard loaded else { return }
@@ -149,6 +158,7 @@ final class ComposeModel {
 
     /// After a post in Chat: the draft is sent, so the box empties like Chat's own Send.
     func sent() {
+        echo.sent(text)
         text = ""
         readOnce = false
         duress = false
@@ -160,7 +170,7 @@ final class ComposeModel {
         guard let group else { problem = "Create or join a group first."; return nil }
         do {
             guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
-            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags)
+            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags, callSign: groups.callSign)
             problem = nil
             return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
         } catch {

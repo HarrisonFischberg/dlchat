@@ -10,6 +10,7 @@ struct SafetyView: View {
     @State private var pin = ""
     @State private var pinAgain = ""
     @State private var duress = ""
+    @State private var biometricPIN = ""
     @State private var note = ""
     @FocusState private var focused: Bool
 
@@ -60,6 +61,7 @@ struct SafetyView: View {
                             duress = ""; focused = false
                         }
                         .buttonStyle(.dlSecondary).disabled(duress.isEmpty)
+                        biometricsSection
                     } else {
                         // Only right after a wipe: the app asks for a new PIN the next time it is opened, or here.
                         Text("Set a PIN of 4, 6 or 8 digits. DLChat asks for it every time you open it. There is no way to recover a forgotten PIN except the wipe.")
@@ -84,6 +86,30 @@ struct SafetyView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// Face ID unlock: off until turned on here with the PIN.
+    @ViewBuilder private var biometricsSection: some View {
+        let name = lock.biometrics.kind ?? "Face ID"
+        Text(name).font(.dl(.headline)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+        Text("Open DLChat with \(name) instead of typing your PIN. The PIN still works and is asked for again if \(name) fails or the faces on this iPhone change. Someone who holds the phone up to your face can open DLChat this way, and \(name) never erases anything, so leave it off if that could happen to you; only the typed duress PIN wipes.")
+            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+        if lock.biometricsOn {
+            Button("Turn off \(name)") {
+                lock.turnOffBiometrics()
+                note = "\(name) is off. DLChat asks for your PIN."
+            }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("safety-biometrics-off")
+        } else {
+            field("Your PIN", text: $biometricPIN)
+            Button("Turn on \(name)") {
+                let result = lock.turnOnBiometrics(pin: biometricPIN)
+                note = result == .on ? "\(name) is on." : result.message.replacingOccurrences(of: "Face ID", with: name)
+                biometricPIN = ""; focused = false
+            }
+            .buttonStyle(.dlSecondary).disabled(biometricPIN.isEmpty)
+            .accessibilityIdentifier("safety-biometrics-on")
+        }
     }
 
     private func field(_ title: String, text: Binding<String>) -> some View {

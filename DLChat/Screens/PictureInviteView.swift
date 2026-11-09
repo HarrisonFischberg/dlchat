@@ -48,17 +48,24 @@ struct PictureInviteView: View {
                     // Hidden until held, so a screenshot of this screen carries the picture but not the words.
                     HoldToReveal(title: "Hold to see the password") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 2), spacing: DLSpace.xs) {
-                            ForEach(Array(password.enumerated()), id: \.offset) { _, word in
-                                Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
-                                    .frame(maxWidth: .infinity, minHeight: 56)
-                                    .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                            // Numbered so the friend types each word into the same numbered box.
+                            ForEach(Array(password.enumerated()), id: \.offset) { index, word in
+                                HStack(spacing: DLSpace.xs) {
+                                    SlotNumber(number: index + 1)
+                                    Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, DLSpace.sm)
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                                .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
                             }
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Password: \(password.joined(separator: " "))")
                         .accessibilityIdentifier("picture-password")
                     }
-                    Text("Send the picture any way you like. More words is harder to guess. Never put the words in the same message, or in a screenshot with the picture: without them the picture opens nothing, even if Messages or iCloud keeps a copy. A screenshot of the picture works as well as the picture itself. The picture does not say how many words there are. Your friend opens it in DLChat under Join, Open a picture invite.")
+                    Text("Read the words in number order, 1 first. Your friend types each one into the box with the same number. Send the picture any way you like. More words is harder to guess. Never put the words in the same message, or in a screenshot with the picture: without them the picture opens nothing, even if Messages or iCloud keeps a copy. A screenshot of the picture works as well as the picture itself. The picture does not say how many words there are. Your friend opens it in DLChat under Join, Open a picture invite.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                     if let file {
                         ShareLink(item: file) { Text("Share the picture") }

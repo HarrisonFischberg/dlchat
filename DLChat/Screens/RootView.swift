@@ -30,6 +30,9 @@ struct RootView: View {
 
     init(start: Screen?) {
         self.start = start
+        // Nothing from Send or Receive survives a crash or kill: drafts live in memory only (GroupModel
+        // also erases any an older build saved), and shared files left in the temporary folder go now.
+        Hygiene.removeLeftoverFiles()
         let model = GroupModel.make()
         _groups = State(initialValue: model)
         let decodeModel = DecodeModel(groups: model)
@@ -43,6 +46,7 @@ struct RootView: View {
         _online = State(initialValue: onlineModel)
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
+        meshModel.useArchive(MeshArchiveFile(vault: model.vault))  // kept Meshtastic chats, only if the person chose to keep them
         _mesh = State(initialValue: meshModel)
         let appLock = AppLock(vault: model.vault) {
             Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
@@ -137,23 +141,21 @@ struct RootView: View {
         radioNotice = true
     }
 
-    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
-    /// "Reply: got it": switch to the message's group and room and put the reply in Send. Only offered
-    /// when that group has no draft, so a draft is never merged into the reply or moved to another room.
-    private func replyInSend(_ text: String, groupID: UUID, room: String) {
-        guard !hasDraft(groupID) else { return }
-        if let group = groups.groups.first(where: { $0.id == groupID }) { groups.setActive(group) }
+    /// Receive > Acknowledged: posts "Decrypted" (never the message) in the chat the message was sealed for,
+    /// then shows that chat. Returns the problem to show, or nil once it is on its way.
+    private func acknowledge(groupID: UUID, room: String) -> String? {
+        guard let chat = groups.groups.first(where: { $0.id == groupID }) else { return "That group is gone." }
+        let room = chat.rooms.contains(room) ? room : ""
+        if let problem = ChatSender.send(text: DecodeModel.acknowledgedText, flags: 0, group: chat, room: room,
+                                         groups: groups, online: online, mesh: mesh) { return problem }
+        if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
         compose.syncGroup()
-        compose.room = room
-        compose.text = text
-        mode = 0
+        mesh.openConversation(nil)  // the group's own chat, not a plain Meshtastic one
+        mode = 2
+        return nil
     }
 
-    private func hasDraft(_ groupID: UUID) -> Bool {
-        let text = compose.group?.id == groupID ? compose.text : groups.draft(for: groupID)
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
+    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
         let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
@@ -218,7 +220,8 @@ struct RootView: View {
                     decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
                 }, openSound: { sound in
                     decode.clear(); decode.pendingSound = sound; mode = 1
-                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                canRead: scenePhase == .active && !lock.coversApp) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
 
             }
         }
@@ -296,7 +299,7 @@ struct RootView: View {
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
             // Not on .inactive (Control Center, a call banner): only when DLChat really leaves or returns.
-            if phase == .background { mesh.setForeground(false) } else if phase == .active { mesh.setForeground(true) }
+            if phase == .background { mesh.setForeground(false); mesh.saveNow() } else if phase == .active { mesh.setForeground(true); mesh.purgeExpired() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
         // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.
@@ -365,7 +368,8 @@ private struct SendView: View {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                // Words are sent lowercase, so no capitals; autocorrect helps (real words cost fewer words).
+                .proseKeyboard(.never)
                 // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
                 .lineLimit(5, reservesSpace: true)
                 .dlField(focused: focused, minHeight: 140) { focused = true }
@@ -396,11 +400,6 @@ private struct SendView: View {
                 .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Toggle("Read once", isOn: Bindable(compose).readOnce)
-                .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo)
-                .frame(minHeight: DLSize.control)
-                .accessibilityHint("Receivers on this version see it once and do not keep it in History. Older versions keep it.")
-                .accessibilityIdentifier("read-once")
             if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }

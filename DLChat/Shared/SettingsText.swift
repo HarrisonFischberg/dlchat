@@ -4,7 +4,7 @@ import Foundation
 /// exists yet (launch blockers 4 and 7), so none is named here. Nothing below claims legal review.
 enum SettingsText {
     static let protectedList = [
-        "Message text and drafts are sealed on this phone and excluded from backups.",
+        "Messages in Chat and History are sealed on this phone and excluded from backups. What you type in Send and Receive is kept in memory only: closing the app, or a crash, erases it.",
         "Phrases and keys sit in the Keychain, on this phone only.",
         "Anyone without your phrase hears only gibberish words or sound.",
         "A wipe, or the duress PIN, erases all of it: the sealed file is deleted and its key is dropped from the Keychain.",
@@ -50,7 +50,7 @@ enum SettingsText {
 
     static let privacy = Document(id: "privacy", title: "Privacy", paragraphs: [
         "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company, except a bug report you choose to send from Settings.",
-        "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), drafts, and your PIN hashes.",
+        "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), and your PIN hashes. Unsent text in Send and Receive is never saved.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
         "The Mesh Map uses this phone's location only while it is open, to show how far away other radios are. The location stays on this phone and is never saved or sent. Worldwide radios are a download of meshmap.net's public list, through Tor when Tor is on; nothing is uploaded.",
         "The Mesh Map's street map downloads map pictures from OpenFreeMap (OpenStreetMap data) only through Tor, so OpenFreeMap sees a Tor address, not this phone's. With Tor off the street map does not load and a radar is shown instead. Map pictures are not saved on this phone.",

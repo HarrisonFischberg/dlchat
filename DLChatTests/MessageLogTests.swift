@@ -48,6 +48,28 @@ final class MessageLogTests: XCTestCase {
         XCTAssertEqual(kept[0].text, "need water at north gate")
     }
 
+    /// Opened in Receive: only its fingerprint is kept (repeats), with no words, and marked so Chat leaves it
+    /// out. If the same message later comes by chat itself it is a chat message after all, words included.
+    func testOpenedInReceiveIsMarkedAndAChatCopyClearsIt() throws {
+        let (book, group) = try makeBook()
+        let message = try read("need water at north gate", book: book, group: group)
+        XCTAssertEqual(try book.record(message, group: group, room: "", opened: true), .new)
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true])
+        XCTAssertEqual(try book.messages().map(\.text), [""], "no words kept from Receive")
+        XCTAssertEqual(try book.record(message, group: group, room: "", opened: true), .repeated(firstHeard: try book.messages()[0].recordedAt))
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [true], "heard again in Receive: still kept out of Chat")
+        _ = try book.record(message, group: group, room: "")
+        XCTAssertEqual(try book.messages().map(\.isOpenedInReceive), [false])
+        XCTAssertEqual(try book.messages().map(\.text), ["need water at north gate"])
+    }
+
+    /// Stores written before this field existed read as ordinary chat messages.
+    func testOlderStoredMessagesAreNotOpened() throws {
+        let json = #"{"id":"x","groupID":"\#(UUID().uuidString)","room":"","text":"hi","sentAt":0,"recordedAt":0,"duress":false,"timesHeard":1}"#
+        let stored = try JSONDecoder().decode(StoredMessage.self, from: Data(json.utf8))
+        XCTAssertFalse(stored.isOpenedInReceive)
+    }
+
     func testDifferentMessagesAreNotDuplicates() throws {
         let (book, group) = try makeBook()
         let a = try read("need water at the north gate", book: book, group: group)
@@ -134,7 +156,8 @@ final class MessageLogTests: XCTestCase {
     }
 
     func testReceiveReadsRoomMessageAndSendUsesRoom() async throws {
-        let groups = GroupModel(vault: makeVault())
+        let vault = makeVault()
+        let groups = GroupModel(vault: vault)
         try groups.save(name: "Maple", prepared: PreparedGroup(phrase: try Phrase.generate(words: 10)))
         groups.addRoom("north", to: try XCTUnwrap(groups.groups.first))
         XCTAssertEqual(groups.groups.first?.rooms, ["north"])
@@ -149,7 +172,8 @@ final class MessageLogTests: XCTestCase {
         for word in compose.words { decode.add(word) }
         guard case .message(let message, _) = decode.outcome else { return XCTFail("room message not read") }
         XCTAssertEqual(message.text, "room message")
-        XCTAssertEqual(groups.messages().first?.room, "north")
+        // Receive keeps only a fingerprint (no words), filed under the room it was sealed for.
+        XCTAssertEqual(try GroupBook(vault: vault).messages().first?.room, "north")
 
         // The same words with the default room cannot be read.
         compose.room = ""
@@ -159,7 +183,9 @@ final class MessageLogTests: XCTestCase {
         for word in compose.words { decode.add(word) }
         guard case .message(let main, _) = decode.outcome else { return XCTFail("main not read") }
         XCTAssertEqual(main.text, "main message")
-        XCTAssertEqual(Set(groups.messages().map(\.room)), ["", "north"])
+        let stored = try GroupBook(vault: vault).messages()
+        XCTAssertEqual(Set(stored.map(\.room)), ["", "north"])
+        XCTAssertTrue(stored.allSatisfy { $0.text.isEmpty }, "Receive keeps no words")
     }
 
     // MARK: Retention

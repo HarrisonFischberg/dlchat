@@ -433,3 +433,23 @@
 - After a wipe (duress PIN or panic wipe) the new-PIN screen waits until the app is next left or launched, so a duress unlock still looks like a normal unlock in the moment.
 - No Face ID (a face can be forced and would bypass the duress PIN). Wrong tries keep the existing growing wait (30 s doubling, capped at 1 h); no auto-wipe. Meshtastic radio pairing PIN untouched.
 - DEBUG: `-seed-demo` vault gets the demo PIN 246810 so UI tests and screenshots skip setup; `-fresh-lock` leaves it out. New UI test FirstLaunchPINUITests; unit tests for the new state.
+
+## 2026-11-09 Decrypted messages stay out of Chat; Acknowledged posts "Decrypted" (owner request)
+- Before: a message opened in Receive (typed or pasted words, Encrypt Words or Encrypt Sound tapped in Chat, QR, sound file) was stored with the received messages, and Chat showed it as a received bubble in plain words on that phone. It was never sent to anyone else.
+- Now it is stored marked `opened` (kept for History and repeat checks, under the same retention setting) and Chat leaves it out. The same message also arriving by chat itself (relays or radio) clears the mark.
+- Receive's result card: "Copy text" and "Reply: got it" are gone (owner's choice). The only action is **Acknowledged**, which sends the single word "Decrypted" by the chat's usual routes (radio, relays) to the group and room the message was sealed for, then opens that chat. Chat draws it as "Decrypted" with an open-lock symbol. Not acknowledged, nothing is posted. Older builds show it as the plain word "Decrypted".
+- No new vendor or data flow: the note goes by the existing Chat routes and holds no word of the message.
+- Decrypt Sound (Receive): plays at 75% of the earlier level (Send's tones stay at full level for radios) and has a Mute / Unmute button under it, usable before or during playback; muted, it still plays through silently and the message still opens. The tone player already uses the `.playback` audio session, so it plays with the silent switch on (now checked by a test).
+
+## 2026-11-09 Opt-in read receipts per group (owner: "read receipts enabled on the chat if the group accepts it")
+- Design: docs/design/read-receipts.md. No member list exists, so each person accepts for themselves: Group details > Read receipts, off by default, both ways or not at all. "Read by N" counts only others who turned it on.
+- DLCore `ReadReceipt`: sealed frame under the group master with an untypeable room word, so older builds cannot open it and show nothing; reader tag (16 bits, random per turn-on) + up to 15 40-bit message refs, about 100 bytes (radio limit 233). New DLCore tests ReadReceiptTests.
+- App: refs set only for chat arrivals (radio, relays) and our own sent messages; never for messages decrypted on Receive or Encrypt Words/Sound bubbles ("Decrypted" covers those by hand). Sent from ChatView 2 s after it shows the group chat, app active and unlocked; by radio and relays, never queued. Shown in the line under a sent message. All state in the sealed store (wipe/Remove group erase it). New unit tests ReadReceiptBookTests.
+- Privacy costs stated in the app and data inventory: reveals when you read; one more sealed post per receipt; radio transmits with its node ID in the clear.
+
+## 2026-11-09 Send/Receive layout (owner request)
+
+- Encrypt Sound: Play, Send in <group> and Share as a sound file sit together at the bottom of one scroll.
+- Encrypt Words: two buttons, Share in <group> and Copy to clipboard; nothing is copied until asked.
+- Receive: Paste encrypted words + Decrypt at the top; Decrypt Word by Word opens the one-word field (no "Type a word" on the main page); a decrypted message fills the page with Acknowledged and Clear.
+- "Received messages and rooms" removed from Receive (rooms live in group details, retention in Settings, messages in Chat). Receive now keeps only a message's fingerprint (for "Already received"), never its words. Per-message delete/search went with History (UndoDeleteUITests removed with it).

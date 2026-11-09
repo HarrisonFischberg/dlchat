@@ -116,4 +116,32 @@ final class ToneAudioTests: XCTestCase {
         player.play([])
         XCTAssertEqual(player.state, .failed("There is nothing to play yet."))
     }
+
+    // MARK: Decrypt Sound level and Mute
+
+    /// Decrypt Sound starts a quarter quieter than Send; Mute silences it; levels stay within 0...1.
+    func testDecryptSoundIsQuieterAndMuteSilencesIt() {
+        XCTAssertEqual(ReceiveView.decryptSoundVolume, 0.75, accuracy: 0.001)
+        XCTAssertEqual(TonePlayer.outputVolume(ReceiveView.decryptSoundVolume, muted: false), 0.75, accuracy: 0.001)
+        XCTAssertEqual(TonePlayer.outputVolume(ReceiveView.decryptSoundVolume, muted: true), 0)
+        XCTAssertEqual(TonePlayer.outputVolume(1, muted: false), 1, "Send keeps full level for radios")
+        XCTAssertEqual(TonePlayer.outputVolume(3, muted: false), 1)
+        XCTAssertEqual(TonePlayer.outputVolume(-1, muted: false), 0)
+    }
+
+    /// Mute can be set before playing and stays set.
+    func testMuteCanBeSetBeforePlaying() {
+        let player = TonePlayer()
+        player.muted = true
+        player.play([], volume: ReceiveView.decryptSoundVolume)
+        XCTAssertTrue(player.muted)
+    }
+
+    /// The tone player uses the `.playback` audio session, which plays with the iPhone's silent switch on.
+    func testTonesPlayWithTheSilentSwitchOn() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "DLChat/AudioIO/ToneAudio.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains("session.setCategory(.playback"), "TonePlayer must use the .playback category")
+    }
 }
