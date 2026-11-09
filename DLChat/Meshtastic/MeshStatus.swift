@@ -15,7 +15,10 @@ enum MeshStatus {
         case .disconnected: return "\(name) is out of reach, off, or in use by another phone. Reconnecting when it is free."
         case .busy: return "Radio busy: another app on this iPhone, likely Meshtastic, is using \(name). DLChat connects when it lets go."
         case .released: return mesh.letGoByHand ? "Let go of \(name) so another app can use it." : "Let go of \(name) while DLChat was in the background. Taking it back…"
-        case .ready: return "Sending and receiving by radio through \(name)"
+        case .ready:
+            _ = mesh.mineVersion
+            return mesh.isMine ? "Sending and receiving by radio through \(name)"
+                               : "Connected to \(name). If it's yours, confirm it in Settings so DLChat can turn off its location sharing."
         }
     }
 }

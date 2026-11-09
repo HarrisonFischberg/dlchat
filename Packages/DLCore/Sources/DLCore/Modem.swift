@@ -28,6 +28,11 @@ public enum Modem {
     static let amplitude: Float = 0.9
     static let taperSamples = 16
 
+    /// Seconds a burst carrying `count` payload bytes plays for, without making its samples.
+    public static func duration(bytes count: Int) -> Double {
+        Double((leadInSymbols + preamble.count + headerSymbols + 2 * (count + bodyParity)) * symbolSamples) / sampleRate
+    }
+
     /// A burst carrying `payload` (1 to `maxPayload` bytes), ready to play.
     public static func encode(_ payload: [UInt8]) -> [Float] {
         precondition((1...maxPayload).contains(payload.count), "payload size out of range")

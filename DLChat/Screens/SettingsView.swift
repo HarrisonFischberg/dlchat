@@ -109,8 +109,10 @@ struct SettingsView: View {
                             .foregroundStyle(mesh.licensed ? Color.dlWarn : Color.dlSoft)
                             .accessibilityIdentifier("settings-radio-status")
                         if mesh.savedRadio == nil {
+                            note("DLChat connects to the nearest Meshtastic radio it finds, with nothing to tap.")
+                            // Radios passed over (forgotten, or a PIN not entered) can still be picked by hand.
                             ForEach(mesh.radios) { radio in
-                                Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                                Button("Connect to \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
                             }
                         } else {
                             switch mesh.status {
@@ -127,7 +129,21 @@ struct SettingsView: View {
                                 Button("Let go of radio") { mesh.letGo() }.buttonStyle(.dlSecondary)
                                     .accessibilityIdentifier("settings-radio-letgo")
                             }
-                            if mesh.regionUnset, mesh.status == .ready, !mesh.applying {
+                            if mesh.autoPicked != nil || mesh.status == .connecting {
+                                note("The first time, iOS may ask for the radio's Bluetooth PIN. It shows on the radio's screen, or is 123456 on radios with a fixed PIN. iOS requires this once per radio and DLChat cannot skip it. If no PIN is entered, DLChat moves on to the next radio it finds.")
+                                    .accessibilityIdentifier("settings-radio-pin")
+                            }
+                            let _ = mesh.mineVersion  // isMine lives in UserDefaults; this redraws when it changes
+                            if !mesh.isMine {
+                                note("DLChat connected to the nearest radio on its own. Radios without a screen often use the same PIN, so it could be someone else's. Until you confirm it's yours, DLChat changes nothing on it: it does not turn off its location sharing or set its region.")
+                                Button("This is my radio") { mesh.confirmMine() }
+                                    .buttonStyle(.dlPrimary).accessibilityIdentifier("settings-radio-mine")
+                            }
+                            let others = mesh.radios.filter { $0.id != mesh.savedRadio }
+                            ForEach(others) { radio in
+                                Button("Use \(radio.name) instead") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
+                            }
+                            if mesh.isMine, mesh.regionUnset, mesh.status == .ready, !mesh.applying {
                                 if let region = mesh.suggestedRegion {
                                     note("This radio has no region yet, so it cannot send. Set it to \(region.name), from your phone's country? Only pick a region where you are: radio frequencies are set by law.")
                                     Button("Set region: \(region.name)") { mesh.setSuggestedRegion() }
@@ -153,7 +169,7 @@ struct SettingsView: View {
                         note(mesh.letsGoInBackground
                              ? "A radio talks to one app at a time. DLChat lets go when you switch away, so the Meshtastic app can use it, and takes it back when you return. Radio messages cannot notify you while DLChat is closed."
                              : "DLChat stays connected while in the background, so radio messages can notify you while the phone is locked. Tap Let go of radio before using the Meshtastic app.")
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
+                        note("Once a radio is yours (chosen by hand, or confirmed), DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
                     heading("Keep messages for")

@@ -53,6 +53,15 @@ struct StoredMessage: Codable, Identifiable, Equatable {
 
     var isOutgoing: Bool { outgoing == true }
 
+    /// What History and exports show: encrypted words or sound posted in Chat are labelled, not shown raw.
+    var shownText: String {
+        switch ChatCarry.parse(text)?.kind {
+        case .words?: return "Encrypted words: " + (ChatCarry.parse(text)?.words.joined(separator: " ") ?? "")
+        case .sound?: return "Encrypted sound (open it from Chat)"
+        case nil: return text
+        }
+    }
+
     static func identity(of message: ReadMessage, groupID: UUID, room: String) -> String {
         var data = Data(groupID.uuidString.utf8)
         data.append(0)

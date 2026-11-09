@@ -5,8 +5,11 @@ struct TonePlayView: View {
     let samples: [Float]
     let lock: AppLock
     let wipe: () -> Bool
+    /// Send > Encrypt Sound: also offers to post the sound in a chosen chat.
+    var chat: ToneChat?
     let done: () -> Void
     @State private var player = TonePlayer()
+    @State private var target: ChatTarget?
     @State private var safety = false
     @State private var soundFile: URL?
     @Environment(\.scenePhase) private var scenePhase
@@ -16,7 +19,7 @@ struct TonePlayView: View {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: DLSpace.md) {
                 HStack {
-                    Text("Play as sound").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
+                    Text("Encrypt Sound").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     SafetyButton { safety = true }
@@ -45,6 +48,10 @@ struct TonePlayView: View {
                         }
                         Text("Only phones in this group can read it. Radio tones can be heard by anyone, and they cannot be decoded without the phrase.")
                             .font(.footnote).foregroundStyle(Color.dlSoft)
+                        if let chat, let bound = Binding($target) {
+                            PostToChatSection(groups: chat.groups, target: bound, what: "this sound") { chat.post(bound.wrappedValue) }
+                                .padding(.top, DLSpace.sm)
+                        }
                     }
                 }
                 let busy = player.state == .playing || player.state == .starting
@@ -57,7 +64,7 @@ struct TonePlayView: View {
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { player.stop(); let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
-        .onAppear { soundFile = SoundFile.write(samples) }
+        .onAppear { soundFile = SoundFile.write(samples); target = chat?.start }
         .onDisappear {
             player.stop()
             if let soundFile { try? FileManager.default.removeItem(at: soundFile) }
@@ -73,6 +80,14 @@ struct TonePlayView: View {
         case .failed(let note): RouteWarning(text: note)
         }
     }
+}
+
+/// Encrypt Sound's chats: where it can be posted, which one first, and how to post it.
+struct ToneChat {
+    let groups: [ChatGroup]
+    let start: ChatTarget
+    /// Returns the problem to show, or nil once it is on its way.
+    let post: (ChatTarget) -> String?
 }
 
 /// Listens for a tone burst from a radio speaker. Foreground only: it stops when the app is not on screen.

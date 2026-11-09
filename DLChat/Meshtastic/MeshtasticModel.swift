@@ -54,6 +54,19 @@ final class MeshtasticModel {
     /// Location fix tried once per connection run, so a radio that refuses it is reported, not looped on.
     @ObservationIgnored private var locationTried = false
     @ObservationIgnored private let country: () -> String?
+    /// How long to listen before picking a radio, so the nearest of several can be heard first.
+    @ObservationIgnored private let pickDelay: Duration
+    @ObservationIgnored private var pickTask: Task<Void, Never>?
+    /// A radio picked on its own that has not finished connecting; passed over if it never does.
+    @ObservationIgnored private var pickWatch: Task<Void, Never>?
+    @ObservationIgnored private let pickTimeout: Duration
+    /// Radios not to pick on their own again this run: forgotten, or never finished connecting
+    /// (another person's radio, or its PIN was not entered).
+    @ObservationIgnored private var passedOver: Set<UUID> = []
+    /// The radio DLChat picked on its own, while it is still connecting (for Settings to explain the PIN).
+    private(set) var autoPicked: UUID?
+    /// Bumped when `isMine` changes, so screens redraw (it lives in UserDefaults).
+    private(set) var mineVersion = 0
 
     /// The person tapped "Let go of radio": stays let go until they tap "Use radio here" or pick a radio.
     private(set) var letGoByHand = false
@@ -63,11 +76,30 @@ final class MeshtasticModel {
     @ObservationIgnored private var letGoForBackground = false
 
     static let onKey = "mesh.on", radioKey = "mesh.radio", backgroundKey = "mesh.letGoInBackground"
+    /// The saved radio was picked on its own and the person has not yet said it is theirs.
+    static let unconfirmedKey = "mesh.radio.unconfirmed"
+
+    /// The saved radio is the person's own: chosen by hand, or confirmed after DLChat picked it.
+    /// Until then DLChat changes nothing on it (location, region): it may be a stranger's radio
+    /// with a fixed or no PIN.
+    var isMine: Bool {
+        guard let saved = savedRadio else { return false }
+        return defaults.string(forKey: Self.unconfirmedKey) != saved.uuidString
+    }
+
+    /// "This is my radio": DLChat may now turn off its location sharing and offer to set its region.
+    func confirmMine() {
+        defaults.removeObject(forKey: Self.unconfirmedKey)
+        mineVersion += 1
+        if status == .ready { turnOffLocationIfNeeded() }
+    }
 
     init(defaults: UserDefaults = .standard, country: @escaping () -> String? = { Locale.current.region?.identifier },
-         makeLink: (() -> RadioLink)? = nil) {
+         pickDelay: Duration = .seconds(3), pickTimeout: Duration = .seconds(90), makeLink: (() -> RadioLink)? = nil) {
         self.defaults = defaults
         self.country = country
+        self.pickDelay = pickDelay
+        self.pickTimeout = pickTimeout
         self.makeLink = makeLink ?? { MeshtasticLink() }
         letsGoInBackground = defaults.object(forKey: Self.backgroundKey) as? Bool ?? true
         // On by default (owner decision 2026-11-08): once a radio is chosen, DLChat keeps reconnecting to it.
@@ -85,7 +117,7 @@ final class MeshtasticModel {
 
     /// Sets the suggested region on a radio that has none. The radio restarts to apply it.
     func setSuggestedRegion() {
-        guard regionUnset, let node = myNode, let raw = loraRaw, let region = suggestedRegion else { return }
+        guard isMine, regionUnset, let node = myNode, let raw = loraRaw, let region = suggestedRegion else { return }
         applying = true
         link?.write(Meshtastic.adminPacket(Meshtastic.setRegion(region.code, currentLoRa: raw), to: node, id: Self.packetID()))
         askForConfig()
@@ -148,20 +180,71 @@ final class MeshtasticModel {
         resetSettings()  // read fresh when taken back; another app may have changed them
     }
 
-    func choose(_ radio: RadioLinkRadio) {
+    func choose(_ radio: RadioLinkRadio) { connect(to: radio, picked: false) }
+
+    private func connect(to radio: RadioLinkRadio, picked: Bool) {
         letGoByHand = false
         letGoForBackground = false
         if status == .released { status = .connecting }
+        pickTask?.cancel(); pickTask = nil
+        pickWatch?.cancel(); pickWatch = nil
+        if let current = savedRadio, current != radio.id { link?.disconnect(); resetSettings(); myNode = nil; licensed = false }
+        autoPicked = picked ? radio.id : nil
+        if picked {
+            pickWatch = Task { [weak self, pickTimeout] in
+                try? await Task.sleep(for: pickTimeout)
+                guard let self, !Task.isCancelled, self.autoPicked == radio.id else { return }
+                self.passOver(radio.id)
+            }
+        }
         defaults.set(radio.id.uuidString, forKey: Self.radioKey)
+        if picked { defaults.set(radio.id.uuidString, forKey: Self.unconfirmedKey) } else { defaults.removeObject(forKey: Self.unconfirmedKey) }
+        mineVersion += 1
         radioName = radio.name
         link?.connect(radio.id)
+    }
+
+    /// No radio chosen yet: after a short listen, connect to the strongest radio found, with no button to press.
+    /// iOS may still ask for the radio's PIN the first time; a radio that never finishes connecting
+    /// (someone else's, or a PIN not entered) is passed over for the next one.
+    private func pickIfNeeded() {
+        guard isOn, savedRadio == nil, pickTask == nil else { return }
+        pickTask = Task { [weak self, pickDelay] in
+            try? await Task.sleep(for: pickDelay)
+            guard let self, !Task.isCancelled else { return }
+            self.pickTask = nil
+            guard self.isOn, self.savedRadio == nil,
+                  let best = self.radios.filter({ !self.passedOver.contains($0.id) }).max(by: { $0.rssi < $1.rssi }) else { return }
+            self.connect(to: best, picked: true)
+        }
+    }
+
+    /// An automatically picked radio that never finished connecting: drop it and try the next one.
+    private func passOver(_ id: UUID) {
+        passedOver.insert(id)
+        autoPicked = nil
+        pickWatch = nil
+        defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
+        link?.disconnect()
+        radioName = nil
+        licensed = false
+        myNode = nil
+        resetSettings()
+        link?.scan()
+        pickIfNeeded()
     }
 
     func forget() {
         letGoByHand = false
         letGoForBackground = false
         if status == .released { status = .searching }
+        // Forgotten on purpose: not picked again on its own until DLChat restarts, but still listed to choose.
+        if let saved = savedRadio { passedOver.insert(saved) }
+        pickWatch?.cancel(); pickWatch = nil
+        autoPicked = nil
         defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
         link?.disconnect()
         radioName = nil
         licensed = false
@@ -196,8 +279,9 @@ final class MeshtasticModel {
         let link = makeLink()
         self.link = link
         link.onFound = { [weak self] radio in
-            guard let self, !self.radios.contains(where: { $0.id == radio.id }) else { return }
-            self.radios.append(radio)
+            guard let self else { return }
+            if let i = self.radios.firstIndex(where: { $0.id == radio.id }) { self.radios[i] = radio } else { self.radios.append(radio) }
+            self.pickIfNeeded()
         }
         link.onState = { [weak self] in self?.linkState($0) }
         link.onFrame = { [weak self] in self?.frame($0) }
@@ -207,6 +291,9 @@ final class MeshtasticModel {
     private func stop() {
         letGoByHand = false
         letGoForBackground = false
+        pickTask?.cancel(); pickTask = nil
+        pickWatch?.cancel(); pickWatch = nil
+        autoPicked = nil
         link?.disconnect()
         link = nil
         status = .off
@@ -293,8 +380,12 @@ final class MeshtasticModel {
             primaryChannel = (raw, precision)
         case .configComplete(let id) where id == configID && status != .released:
             status = .ready
+            // Connected and talking: this radio is kept and reconnected to from now on.
+            pickWatch?.cancel(); pickWatch = nil
+            autoPicked = nil
             applying = false
-            turnOffLocationIfNeeded()
+            // Not confirmed as theirs: change nothing on a radio that may belong to someone else.
+            if isMine { turnOffLocationIfNeeded() }
         case .rebooted:
             guard status != .released else { break }
             status = .connecting
@@ -332,7 +423,9 @@ final class MeshtasticModel {
     /// Panic wipe and duress: disconnect and forget the radio and the setting.
     func wipe() {
         stop()
+        passedOver = []
         defaults.removeObject(forKey: Self.radioKey)
+        defaults.removeObject(forKey: Self.unconfirmedKey)
         defaults.set(false, forKey: Self.onKey)  // a wipe leaves the radio off, like online chat
         isOn = false
         radioName = nil

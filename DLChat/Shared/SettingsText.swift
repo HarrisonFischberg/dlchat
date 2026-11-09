@@ -88,7 +88,7 @@ enum MessageExport {
             if !m.room.isEmpty { head += " / \(m.room)" }
             if m.duress { head += " (sent under pressure)" }
             lines.append(head)
-            lines.append(m.text)
+            lines.append(m.shownText)
             lines.append("")
         }
         return lines.joined(separator: "\n")

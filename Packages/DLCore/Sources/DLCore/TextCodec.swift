@@ -75,7 +75,14 @@ public enum TextCodec {
 
     /// Reads tokens until END; anything after it (padding) is ignored.
     public static func decode(_ bits: Bits) throws -> String {
+        var end = 0
+        return try decode(bits, end: &end)
+    }
+
+    /// As `decode`, and sets `end` to the bit just after END, where padding (or a `ChatCarry` frame) starts.
+    public static func decode(_ bits: Bits, end: inout Int) throws -> String {
         var position = 0
+        defer { end = position }
         var words: [String] = []
         while true {
             let token = try next(in: bits, at: &position)
