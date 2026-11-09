@@ -111,9 +111,8 @@ struct MeshChatView: View {
                 .padding(DLSpace.md)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.last?.id, initial: true) { _, last in
-                if let last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) } }
-            }
+            .accessibilityIdentifier("mesh-chat-scroll")
+            .modifier(StaysAtNewest(proxy: proxy, conversation: conversation, newest: messages.last?.id))
         }
     }
 

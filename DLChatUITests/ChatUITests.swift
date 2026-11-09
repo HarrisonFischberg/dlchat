@@ -109,6 +109,67 @@ final class ChatUITests: XCTestCase {
         shot(app, "settings-radio")
     }
 
+    /// Chat stays at the newest message: after sending, even when scrolled up to read history; when the
+    /// keyboard closes; and when the tab is opened again.
+    func testChatStaysAtTheNewestMessage() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        // Enough messages to fill more than a screen.
+        for n in 1...12 { send(app, field, "note \(n)") }
+        let scroll = app.scrollViews["chat-scroll"]
+        XCTAssertTrue(atBottom(app, scroll, "note 12"), "after sending")
+
+        // Scrolled up to read history: sending again comes back down.
+        for _ in 0..<3 { scroll.swipeDown() }
+        XCTAssertFalse(atBottom(app, scroll, "note 12"), "the swipe scrolled up")
+        send(app, field, "note 13")
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "sending while scrolled up")
+
+        // Closing the keyboard (by dragging the conversation) ends at the newest message.
+        scroll.swipeDown()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.keyboards.firstMatch)
+        wait(for: [gone], timeout: 5)
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard closed")
+
+        // Opening the keyboard again keeps the newest message above it.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard opened")
+
+        // Leaving Chat and coming back opens at the newest message.
+        app.buttons["Receive"].tap()
+        app.buttons["Chat"].tap()
+        XCTAssertTrue(atBottom(app, app.scrollViews["chat-scroll"], "note 13"), "reopening Chat")
+        shot(app, "chat-at-newest")
+    }
+
+    private func send(_ app: XCUIApplication, _ field: XCUIElement, _ text: String) {
+        if !app.keyboards.firstMatch.exists { field.tap() }
+        field.typeText(text)
+        app.buttons["chat-send"].tap()
+        XCTAssertTrue(bubble(app, text).waitForExistence(timeout: 10), text)
+    }
+
+    private func bubble(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "You: \(text).")).firstMatch
+    }
+
+    /// The message's bubble is on screen, inside the conversation and above the message box.
+    private func atBottom(_ app: XCUIApplication, _ scroll: XCUIElement, _ text: String) -> Bool {
+        let b = bubble(app, text), field = app.textFields["chat-field"]
+        let deadline = Date().addingTimeInterval(3)
+        repeat {
+            if b.exists, field.exists, !b.frame.isEmpty,
+               b.frame.minY >= scroll.frame.minY - 1, b.frame.maxY <= min(scroll.frame.maxY, field.frame.minY) + 1 { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < deadline
+        return false
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways
