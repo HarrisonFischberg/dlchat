@@ -40,7 +40,7 @@ struct SafetyView: View {
 
                     Text("PIN").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
                     if lock.hasPIN {
-                        Text("DLChat asks for your PIN every time you open it. The PIN cannot be turned off, only changed.")
+                        Text("DLChat asks for your PIN every time you open it. The PIN cannot be turned off, only changed. A new PIN can be 4, 6 or 8 digits.")
                             .font(.dl(.body)).foregroundStyle(Color.dlText)
                         field("New PIN", text: $pin)
                         field("New PIN again", text: $pinAgain)
@@ -62,7 +62,7 @@ struct SafetyView: View {
                         .buttonStyle(.dlSecondary).disabled(duress.isEmpty)
                     } else {
                         // Only right after a wipe: the app asks for a new PIN the next time it is opened, or here.
-                        Text("Set a PIN of \(AppLock.minimumLength) or more digits. DLChat asks for it every time you open it. There is no way to recover a forgotten PIN except the wipe.")
+                        Text("Set a PIN of 4, 6 or 8 digits. DLChat asks for it every time you open it. There is no way to recover a forgotten PIN except the wipe.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                         field("New PIN", text: $pin)
                         field("New PIN again", text: $pinAgain)

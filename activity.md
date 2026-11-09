@@ -414,7 +414,7 @@
 - Found while testing: a screenshot of the invite screen showed the password words too. They now sit behind "Hold to see the password" (same HoldToReveal as the phrase); UI test checks they are hidden. Screen text warns against a screenshot with the words.
 
 ## 2026-11-09 App PIN required (owner: "you must use a pin every time you open it")
-- AppLock.mustCreatePIN: a phone with no PIN (new install, or an install from before this change) gets a create-a-PIN screen (typed twice, 6+ digits) in the lock window, above everything, before any other screen. It cannot be skipped; leaving and relaunching keep asking.
+- AppLock.mustCreatePIN: a phone with no PIN (new install, or an install from before this change) gets a create-a-PIN screen (typed twice, 4, 6 or 8 digits, picked on the screen; 6 is the default) in the lock window, above everything, before any other screen. It cannot be skipped; leaving and relaunching keep asking.
 - Locks on every cold start and every move to the background (unchanged, no grace period). Remove PIN is gone from Safety; Change PIN (typed twice) replaces it.
 - After a wipe (duress PIN or panic wipe) the new-PIN screen waits until the app is next left or launched, so a duress unlock still looks like a normal unlock in the moment.
 - No Face ID (a face can be forced and would bypass the duress PIN). Wrong tries keep the existing growing wait (30 s doubling, capped at 1 h); no auto-wipe. Meshtastic radio pairing PIN untouched.

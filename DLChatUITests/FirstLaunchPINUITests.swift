@@ -58,4 +58,43 @@ final class FirstLaunchPINUITests: XCTestCase {
         XCTAssertTrue(app.buttons["lock-unlock"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["lock-create"].exists)
     }
+
+    func testFourAndEightDigitPINsCanBeChosen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-fresh-lock"]
+        app.launch()
+        let create = app.buttons["lock-create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 20))
+
+        // 8 digits: 6 is not enough, and a ninth digit is ignored.
+        app.buttons["8 digits"].tap()
+        type(app, "135790")
+        XCTAssertFalse(create.isEnabled)
+        type(app, "247")
+        create.tap()
+        type(app, "13579024")
+        create.tap()
+        XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
+
+        // Wipe from Safety, then the next open asks for a new PIN: pick 4 digits.
+        app.buttons["safety-button"].tap()
+        let wipe = app.buttons["Wipe everything"]
+        XCTAssertTrue(wipe.waitForExistence(timeout: 10))
+        wipe.press(forDuration: 3.6)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        app.buttons["4 digits"].tap()
+        type(app, "1357")
+        create.tap()
+        type(app, "1357")
+        create.tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let unlock = app.buttons["lock-unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        type(app, "1357")
+        unlock.tap()
+        XCTAssertFalse(unlock.waitForExistence(timeout: 2))
+    }
 }
