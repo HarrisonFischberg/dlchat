@@ -446,3 +446,10 @@
 - DLCore `ReadReceipt`: sealed frame under the group master with an untypeable room word, so older builds cannot open it and show nothing; reader tag (16 bits, random per turn-on) + up to 15 40-bit message refs, about 100 bytes (radio limit 233). New DLCore tests ReadReceiptTests.
 - App: refs set only for chat arrivals (radio, relays) and our own sent messages; never for messages decrypted on Receive or Encrypt Words/Sound bubbles ("Decrypted" covers those by hand). Sent from ChatView 2 s after it shows the group chat, app active and unlocked; by radio and relays, never queued. Shown in the line under a sent message. All state in the sealed store (wipe/Remove group erase it). New unit tests ReadReceiptBookTests.
 - Privacy costs stated in the app and data inventory: reveals when you read; one more sealed post per receipt; radio transmits with its node ID in the clear.
+
+## 2026-11-09 Send/Receive layout (owner request)
+
+- Encrypt Sound: Play, Send in <group> and Share as a sound file sit together at the bottom of one scroll.
+- Encrypt Words: two buttons, Share in <group> and Copy to clipboard; nothing is copied until asked.
+- Receive: Paste encrypted words + Decrypt at the top; Decrypt Word by Word opens the one-word field (no "Type a word" on the main page); a decrypted message fills the page with Acknowledged and Clear.
+- "Received messages and rooms" removed from Receive (rooms live in group details, retention in Settings, messages in Chat). Receive now keeps only a message's fingerprint (for "Already received"), never its words. Per-message delete/search went with History (UndoDeleteUITests removed with it).

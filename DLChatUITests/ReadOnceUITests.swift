@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Send screen offers "Read once".
+/// "Read once" lives on Chat's eye button only: Receive keeps no words, so Send no longer needs the switch.
 final class ReadOnceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -12,12 +12,17 @@ final class ReadOnceUITests: XCTestCase {
         return app
     }
 
-    func testReadOnceSwitchWithFlagOn() throws {
+    func testReadOnceIsInChatNotSend() throws {
         let app = launch([])
-        let toggle = app.switches["read-once"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertFalse(app.switches["read-once"].exists, "no Read once switch on Send")
+        app.buttons["Chat"].tap()
+        let on = app.buttons["online-on"]
+        if on.waitForExistence(timeout: 10) { on.tap() }
+        let eye = app.buttons["chat-read-once"]
+        XCTAssertTrue(eye.waitForExistence(timeout: 10))
+        XCTAssertEqual(eye.value as? String, "Off")
+        eye.tap()
+        XCTAssertEqual(eye.value as? String, "On")
         shot(app, "read-once-on")
     }
 

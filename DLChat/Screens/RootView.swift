@@ -400,11 +400,6 @@ private struct SendView: View {
                 .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Toggle("Read once", isOn: Bindable(compose).readOnce)
-                .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo)
-                .frame(minHeight: DLSize.control)
-                .accessibilityHint("Receivers on this version see it once and do not keep it in History. Older versions keep it.")
-                .accessibilityIdentifier("read-once")
             if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }

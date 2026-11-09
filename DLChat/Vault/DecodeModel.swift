@@ -21,6 +21,8 @@ final class DecodeModel {
     var typed = ""
     /// An encrypted sound tapped in Chat, waiting in Receive for Decrypt Sound (the tone frame's bytes).
     var pendingSound: Data?
+    /// Receive > Decrypt Word by Word: the one-word field is open, for words read out on a call or a radio.
+    var wordByWord = false
     /// Set when the message on screen was heard before; the time it was first recorded.
     private(set) var heardBefore: Date?
 
@@ -85,6 +87,7 @@ final class DecodeModel {
 
     func clear() {
         pendingSound = nil
+        wordByWord = false
         lastShown = nil
         entered = []
         typed = ""
@@ -183,7 +186,8 @@ final class DecodeModel {
         } else if let last = lastShown, last.message == message {
             result = last.result
         } else if keySets.indices.contains(message.keysIndex) {
-            // Kept for History; Chat never shows it (only the "Decrypted" note Acknowledged sends).
+            // Only a fingerprint is kept, to spot a repeat; the words are not saved, and Chat never shows them
+            // (only the "Decrypted" note Acknowledged sends).
             result = groups.record(message, from: keySets[message.keysIndex], opened: true)
             lastShown = (message, result)
         } else {

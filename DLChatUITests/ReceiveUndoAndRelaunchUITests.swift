@@ -16,6 +16,11 @@ final class ReceiveUndoAndRelaunchUITests: XCTestCase {
         let receive = app.buttons["Receive"]
         XCTAssertTrue(receive.waitForExistence(timeout: 20))
         receive.tap()
+        // Receive opens paste-first (Send/Receive layout); typed words are one tap away.
+        XCTAssertTrue(app.descendants(matching: .any)["paste-field"].waitForExistence(timeout: 10), "Receive opens empty, paste-first")
+        let byWord = app.buttons["decrypt-word-by-word"]
+        XCTAssertTrue(byWord.waitForExistence(timeout: 5))
+        byWord.tap()
         XCTAssertTrue(app.textFields["word-field"].waitForExistence(timeout: 10))
     }
 
@@ -27,8 +32,8 @@ final class ReceiveUndoAndRelaunchUITests: XCTestCase {
         for _ in 0..<3 { missed.tap() }
         let undo = app.buttons["Undo"].firstMatch
         for _ in 0..<3 { undo.tap() }
-        // Back to an empty Receive: the paste box shows again and the app is still running.
-        XCTAssertTrue(app.descendants(matching: .any)["paste-field"].waitForExistence(timeout: 5))
+        // Back to no words: the word box is still there and the app is still running.
+        XCTAssertTrue(app.textFields["word-field"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertFalse(undo.isEnabled)
         // And Receive still works after it.
@@ -47,7 +52,7 @@ final class ReceiveUndoAndRelaunchUITests: XCTestCase {
         openReceive(app)
         let missed = app.buttons["Missed a word"]
         for _ in 0..<2 { missed.tap() }
-        XCTAssertFalse(app.descendants(matching: .any)["paste-field"].exists, "words entered")
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.isEnabled, "words entered")
 
         // Killed with no chance to clean up (like a crash), then opened again on the same vault.
         app.terminate()
@@ -60,8 +65,9 @@ final class ReceiveUndoAndRelaunchUITests: XCTestCase {
         let compose = again.descendants(matching: .any)["compose-field"].firstMatch
         XCTAssertTrue(compose.waitForExistence(timeout: 10))
         XCTAssertEqual(compose.value as? String ?? "", "Type your message", "Send is empty (placeholder shows)")
+        // Receive has no words: it opens paste-first (only shown when no words are entered),
+        // and word by word starts empty.
         openReceive(again)
-        XCTAssertTrue(again.descendants(matching: .any)["paste-field"].waitForExistence(timeout: 5), "Receive has no words")
         XCTAssertFalse(again.buttons["Undo"].firstMatch.isEnabled)
     }
 }

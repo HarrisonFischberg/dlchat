@@ -147,7 +147,8 @@ final class GroupBook {
     }
 
     /// Keeps a received message, or says it was heard before. With retention off nothing is kept
-    /// and a repeat cannot be told. `opened`: decrypted in Receive, so kept for History only, never shown in Chat.
+    /// and a repeat cannot be told. `opened`: decrypted in Receive. Only its fingerprint is kept (to spot a repeat),
+    /// never its words, and it is never shown in Chat.
     /// `chat`: it came in by a chat carrier (relays, radio), so read receipts may report it. Never for a
     /// message decrypted on Receive: that is acknowledged only by hand ("Decrypted").
     @discardableResult
@@ -159,7 +160,10 @@ final class GroupBook {
         if let i = file.messages.firstIndex(where: { $0.id == id }) {
             file.messages[i].timesHeard += 1
             // The same message also came by chat itself (relays or radio): it belongs in Chat after all.
-            if !opened { file.messages[i].opened = nil }
+            if !opened, file.messages[i].isOpenedInReceive {
+                file.messages[i].opened = nil
+                file.messages[i].text = message.text
+            }
             if chat, !opened, file.messages[i].receiptRef == nil {
                 file.messages[i].receiptRef = ReadReceipt.ref(of: message, room: room)
             }
@@ -167,7 +171,7 @@ final class GroupBook {
         }
         guard file.retention != .off else { return .new }
         file.messages.append(StoredMessage(
-            id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
+            id: id, groupID: group.id, room: room.lowercased(), text: opened ? "" : message.text, sentAt: message.sentAt,
             recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
             opened: opened ? true : nil, callSign: message.callSign, replyTo: message.replyTo?.fingerprint,
             receiptRef: chat && !opened ? ReadReceipt.ref(of: message, room: room) : nil))
