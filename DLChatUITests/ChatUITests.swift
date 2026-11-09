@@ -101,10 +101,14 @@ final class ChatUITests: XCTestCase {
         let toggle = app.switches["settings-online"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         // Safety comes first in Settings, so the connection switches are further down.
-        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        // Slow swipes until the whole switch is inside the scroll view: a tap during a fling only stops the scroll.
+        let scroll = app.scrollViews["settings-scroll"]
+        for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scroll.swipeUp(velocity: .slow) }
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
+        // The relay list sits in the folded "Relays" row.
+        app.buttons["settings-fold-relays"].tap()
         XCTAssertTrue(app.staticTexts["ws://127.0.0.1:1"].waitForExistence(timeout: 5))
         shot(app, "settings-online")
     }

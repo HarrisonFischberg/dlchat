@@ -133,7 +133,9 @@ final class UXBaselineUITests: XCTestCase {
         let settings = app.scrollViews["settings-scroll"]
         try audit(app, clippedBy: settings)
         // Settings (which holds Safety) is longer than the screen: the rows below the first screen are audited once scrolled to.
-        for _ in 0..<3 { settings.swipeUp(); try audit(app, clippedBy: settings) }
+        // Wait for the fling to stop: an audit taken mid-scroll samples pixels from a different offset than the frames.
+        let title = app.staticTexts["Settings"]
+        for _ in 0..<3 { settings.swipeUp(); waitUntilStill(title); try audit(app, clippedBy: settings) }
         app.buttons["Done"].tap()
     }
 
@@ -162,6 +164,17 @@ final class UXBaselineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Radio ID"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["!000000a1"].exists)
         try audit(app)
+    }
+
+    /// Returns once the element's frame stops changing between two looks 0.25 s apart (scrolling has ended).
+    private func waitUntilStill(_ element: XCUIElement) {
+        var last = element.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.25)
+            let now = element.frame
+            if now == last { return }
+            last = now
+        }
     }
 
     /// Runs the system audit. Three recorded exceptions (docs/ux-baseline.md, "Accessibility audit"):

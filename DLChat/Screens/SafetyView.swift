@@ -170,7 +170,8 @@ struct SettingsFold<Content: View>: View {
                     Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: DLSpace.xs)
-                    if let summary { Text(summary).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft) }
+                    // Tracking widens the frame past Manrope's "f" overhang, which the audit reports as clipped ("Off").
+                    if let summary { Text(summary).font(.dl(.subheadline)).tracking(1).foregroundStyle(Color.dlSoft) }
                     Image(systemName: "chevron.right").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlSoft)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .accessibilityHidden(true)
