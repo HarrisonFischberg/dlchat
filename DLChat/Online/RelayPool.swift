@@ -21,7 +21,9 @@ final class RelayPool {
     private var filter: [String: Any]?
     private var socksPort: UInt16?
     private let isolation = UUID().uuidString
-    private var session = RelayPool.session(socksPort: nil, isolation: "")
+    /// Made on first connect and invalidated on disconnect: an URLSession lives (with its sockets and
+    /// threads) until it is invalidated, and a new pool is made every time OnlineModel reconnects.
+    private var session: URLSession?
 
     var connectedCount: Int { relays.values.filter(\.isOpen).count }
     /// Addresses of the relays connected right now.
@@ -29,13 +31,14 @@ final class RelayPool {
 
     /// `socksPort`: Tor's local proxy; when set, every relay socket (and its DNS lookup) goes through it.
     func connect(_ urls: [URL], via socksPort: UInt16? = nil) {
-        if socksPort != self.socksPort {
+        if socksPort != self.socksPort || session == nil {
             relays.values.forEach { $0.close() }
             relays = [:]
             self.socksPort = socksPort
-            session.invalidateAndCancel()
+            session?.invalidateAndCancel()
             session = Self.session(socksPort: socksPort, isolation: isolation)
         }
+        guard let session else { return }
         let wanted = Set(urls.map(\.absoluteString))
         for (url, relay) in relays where !wanted.contains(url) { relay.close(); relays[url] = nil }
         for url in urls where relays[url.absoluteString] == nil {
@@ -52,6 +55,8 @@ final class RelayPool {
     func disconnect() {
         relays.values.forEach { $0.close() }
         relays = [:]
+        session?.invalidateAndCancel()
+        session = nil
         onConnected?(0)
     }
 
