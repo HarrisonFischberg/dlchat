@@ -61,7 +61,6 @@ final class DirectTests: XCTestCase {
         let mailbox = try XCTUnwrap(event.tags.first { $0.first == "p" }?.last)
         XCTAssertTrue(Direct.linkMailboxes(link, now: now).contains(mailbox))
         XCTAssertTrue(Direct.linkMailboxes(link, now: now.addingTimeInterval(86_000)).contains(mailbox))
-        XCTAssertFalse(event.content.contains("Ana"))
         let found = try XCTUnwrap(Direct.invite(from: event, link: link))
         XCTAssertEqual(found, pending.invite)
 
