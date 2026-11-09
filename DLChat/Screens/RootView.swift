@@ -13,6 +13,8 @@ struct RootView: View {
     @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
+    @State private var banner = false
+    @State private var bannerHide: Task<Void, Never>?
     @State private var reading = false
     @State private var showingQR = false
     @State private var playingTones = false
@@ -166,6 +168,16 @@ struct RootView: View {
 
             }
         }
+        // A message arrived while another tab is showing: a small banner, no words, that opens Chat.
+        .overlay(alignment: .top) { NewMessageBanner(visible: banner) { mode = 2; banner = false } }
+        .onChange(of: online.arrivals) { _, _ in
+            guard mode != 2, scenePhase == .active, !lock.isLocked else { return }
+            banner = true
+            UIAccessibility.post(notification: .announcement, argument: "New message")
+            bannerHide?.cancel()
+            bannerHide = Task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { banner = false } }
+        }
+        .onChange(of: mode) { _, m in if m == 2 { banner = false } }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
         .overlay { if lock.isLocked { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
         .onChange(of: lock.isLocked, initial: true) { _, locked in
@@ -399,5 +411,34 @@ private struct TeleprompterView: View {
         }
         .sheet(isPresented: $safety) { SafetyView(lock: lock, wipe: { let ok = wipe(); if ok { done() }; return ok }) { safety = false } }
         .onAppear { step = Launch().screen == .readout ? 2 : 0 }
+    }
+}
+
+/// The in-app "New message" banner: no group, sender or words, just a way into Chat.
+private struct NewMessageBanner: View {
+    let visible: Bool
+    let open: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if visible {
+                Button(action: open) {
+                    HStack(spacing: DLSpace.sm) {
+                        Circle().fill(Color.dlGo).frame(width: 8, height: 8).accessibilityHidden(true)
+                        Text("New message").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
+                        Text("Open Chat").font(.dl(.subheadline)).foregroundStyle(Color.dlGo)
+                    }
+                    .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
+                    .background(Color.dlPanel, in: Capsule())
+                    .overlay { Capsule().stroke(Color.dlHairline, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, DLSpace.xs)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("new-message-banner")
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: visible)
     }
 }

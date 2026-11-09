@@ -39,6 +39,12 @@ final class OnlineModel {
     @ObservationIgnored private var pools: [UUID: RelayPool] = [:]
     @ObservationIgnored private let cloud: CloudCarrier
     @ObservationIgnored private var active = false
+    /// Counts messages newly stored from any carrier, so RootView can show the in-app banner.
+    private(set) var arrivals = 0
+    /// Leaving the screen keeps relays open this long (iOS allows about 30 seconds), so a quick reply still notifies.
+    static let backgroundGrace: Duration = .seconds(25)
+    @ObservationIgnored private var graceTask: Task<Void, Never>?
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var torStarting = false
     /// Bumped whenever Tor is turned off or wiped, so a start that finishes late is ignored.
@@ -202,8 +208,38 @@ final class OnlineModel {
 
     /// Foreground or not: sockets only run while the app is active.
     func setActive(_ value: Bool) {
-        active = value
+        graceTask?.cancel()
+        graceTask = nil
+        guard !value else {
+            endBackgroundTask()
+            active = true
+            refresh()
+            return
+        }
+        guard active, backgroundTask == .invalid else { return }
+        // Leaving the screen: keep listening briefly, then close every socket as before.
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "dlchat-relays") { [weak self] in
+            MainActor.assumeIsolated { self?.goInactive() }
+        }
+        graceTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.backgroundGrace)
+            guard !Task.isCancelled else { return }
+            self?.goInactive()
+        }
+    }
+
+    private func goInactive() {
+        graceTask?.cancel()
+        graceTask = nil
+        active = false
         refresh()
+        endBackgroundTask()
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     /// Groups changed: watch their mailboxes.
@@ -359,8 +395,10 @@ final class OnlineModel {
             groups.forget(message, from: keySet)
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
+            arrivals += 1
             Notifier.newMessage()
         } else if groups.record(message, from: keySet) == .new {
+            arrivals += 1
             Notifier.newMessage()
         }
         return true
@@ -368,6 +406,9 @@ final class OnlineModel {
 
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
     func wipe() {
+        graceTask?.cancel()
+        graceTask = nil
+        endBackgroundTask()
         disconnectAll()
         let cloud = cloud
         if CloudCarrier.isConfigured { Task { await cloud.wipe() } }
