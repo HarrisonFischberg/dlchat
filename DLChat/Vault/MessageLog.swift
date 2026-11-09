@@ -50,8 +50,12 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var via: String? = nil
     /// How many relays accepted it, when it went online.
     var relays: Int? = nil
+    /// Opened in Receive (words, sound, QR, a sound file): kept for History, never shown in Chat.
+    /// Chat shows only the "Decrypted" note the person sends with Acknowledged.
+    var opened: Bool? = nil
 
     var isOutgoing: Bool { outgoing == true }
+    var isOpenedInReceive: Bool { opened == true }
 
     /// What History and exports show: encrypted words or sound posted in Chat are labelled, not shown raw.
     var shownText: String {

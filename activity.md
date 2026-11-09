@@ -433,3 +433,9 @@
 - After a wipe (duress PIN or panic wipe) the new-PIN screen waits until the app is next left or launched, so a duress unlock still looks like a normal unlock in the moment.
 - No Face ID (a face can be forced and would bypass the duress PIN). Wrong tries keep the existing growing wait (30 s doubling, capped at 1 h); no auto-wipe. Meshtastic radio pairing PIN untouched.
 - DEBUG: `-seed-demo` vault gets the demo PIN 246810 so UI tests and screenshots skip setup; `-fresh-lock` leaves it out. New UI test FirstLaunchPINUITests; unit tests for the new state.
+
+## 2026-11-09 Decrypted messages stay out of Chat; Acknowledged posts "Decrypted" (owner request)
+- Before: a message opened in Receive (typed or pasted words, Encrypt Words or Encrypt Sound tapped in Chat, QR, sound file) was stored with the received messages, and Chat showed it as a received bubble in plain words on that phone. It was never sent to anyone else.
+- Now it is stored marked `opened` (kept for History and repeat checks, under the same retention setting) and Chat leaves it out. The same message also arriving by chat itself (relays or radio) clears the mark.
+- Receive's result card: "Copy text" and "Reply: got it" are gone (owner's choice). The only action is **Acknowledged**, which sends the single word "Decrypted" by the chat's usual routes (radio, relays) to the group and room the message was sealed for, then opens that chat. Chat draws it as "Decrypted" with an open-lock symbol. Not acknowledged, nothing is posted. Older builds show it as the plain word "Decrypted".
+- No new vendor or data flow: the note goes by the existing Chat routes and holds no word of the message.

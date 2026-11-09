@@ -137,23 +137,21 @@ struct RootView: View {
         radioNotice = true
     }
 
-    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
-    /// "Reply: got it": switch to the message's group and room and put the reply in Send. Only offered
-    /// when that group has no draft, so a draft is never merged into the reply or moved to another room.
-    private func replyInSend(_ text: String, groupID: UUID, room: String) {
-        guard !hasDraft(groupID) else { return }
-        if let group = groups.groups.first(where: { $0.id == groupID }) { groups.setActive(group) }
+    /// Receive > Acknowledged: posts "Decrypted" (never the message) in the chat the message was sealed for,
+    /// then shows that chat. Returns the problem to show, or nil once it is on its way.
+    private func acknowledge(groupID: UUID, room: String) -> String? {
+        guard let chat = groups.groups.first(where: { $0.id == groupID }) else { return "That group is gone." }
+        let room = chat.rooms.contains(room) ? room : ""
+        if let problem = ChatSender.send(text: DecodeModel.acknowledgedText, flags: 0, group: chat, room: room,
+                                         groups: groups, online: online, mesh: mesh) { return problem }
+        if groups.activeGroup?.id != chat.id { groups.setActive(chat) }
         compose.syncGroup()
-        compose.room = room
-        compose.text = text
-        mode = 0
+        mesh.openConversation(nil)  // the group's own chat, not a plain Meshtastic one
+        mode = 2
+        return nil
     }
 
-    private func hasDraft(_ groupID: UUID) -> Bool {
-        let text = compose.group?.id == groupID ? compose.text : groups.draft(for: groupID)
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
+    /// Closes every screen and sheet at once, without animation (they may hold plaintext). Returns whether any was open.
     @discardableResult private func closeAll() -> Bool {
         let open = reading || showingQR || playingTones || encryptingWords || safety || settings || radioNotice || picking || creating
         var instant = Transaction()
@@ -218,7 +216,7 @@ struct RootView: View {
                     decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
                 }, openSound: { sound in
                     decode.clear(); decode.pendingSound = sound; mode = 1
-                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, reply: replyInSend, hasDraft: hasDraft).id(groups.wipes) }
+                }) } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
 
             }
         }
