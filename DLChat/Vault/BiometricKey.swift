@@ -61,11 +61,11 @@ struct KeychainBiometricKey: BiometricKey {
         let context = LAContext()
         context.localizedFallbackTitle = "Use PIN"
         context.localizedCancelTitle = "Use PIN"
+        context.localizedReason = reason
         var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         q[kSecUseAuthenticationContext as String] = context
-        q[kSecUseOperationPrompt as String] = reason
         let request = q
         // SecItemCopyMatching waits for the Face ID sheet, so it must not run on the main thread.
         return await Task.detached {
