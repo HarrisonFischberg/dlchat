@@ -81,7 +81,7 @@ final class HygieneTests: XCTestCase {
     /// Exact strings and secrets never autocorrect, whatever the switch says: a "fix" would corrupt
     /// them, and the keyboard would learn the phrase or a PIN.
     func testSecretAndExactFieldsNeverAutocorrect() throws {
-        let ids = ["join-phrase", "backup-check-field", "picture-password-field", "word-field", "paste-field",
+        let ids = ["join-phrase", "backup-check-field", "picture-password-slot-", "word-field", "paste-field",
                    "practice-field", "room-field", "group-room-field", "settings-relay-field", "safety-\\("]
         let all = try sources(under: ["DLChat/Screens", "DLChat/Shared"])
         var seen = Set<String>()
