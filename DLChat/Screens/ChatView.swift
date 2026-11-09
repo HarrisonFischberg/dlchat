@@ -28,6 +28,8 @@ struct ChatView: View {
     @State private var replyingTo: StoredMessage?
     /// The original a tapped quote jumped to, lit briefly so the eye finds it.
     @State private var flashed: String?
+    /// Long-pressed > Delete: asks once, then removes it from this phone only.
+    @State private var deleting: StoredMessage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var group: ChatGroup? { groups.activeGroup }
@@ -91,6 +93,13 @@ struct ChatView: View {
             if let openWords { Button("Decrypt in Receive") { Haptics.tap(); openWords(carried.words) } }
         } message: { carried in
             Text("\(carried.words.count) words. Copy them, then paste them in Receive and tap Decrypt.")
+        }
+        .confirmationDialog("Delete this message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { m in
+            Button("Delete", role: .destructive) { delete(m) }.accessibilityIdentifier("chat-delete-confirm")
+        } message: { m in
+            Text("It's removed from this phone only. Friends keep their copy."
+                 + (m.isOutgoing && m.via == "queued" ? " It hasn't gone out yet, so it won't be sent." : ""))
         }
     }
 
@@ -158,9 +167,9 @@ struct ChatView: View {
                         .font(.dl(.body, .semibold)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
                         .accessibilityIdentifier("chat-decrypted")
                 } else {
+                    // Copy lives in the long-press menu (with Reply and Delete), so no text selection here.
                     Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
                         .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
                 }
                 // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
                 let stuck = m.via == "queued" && !online.isOn
@@ -174,15 +183,20 @@ struct ChatView: View {
             .background(mine ? Color.dlText : Color.dlPanel, in: shape)
             .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
             .overlay { if flashed == m.id { shape.stroke(Color.dlGo, lineWidth: 2) } }
-            if let carried {
-                // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
-                Button { Haptics.tap(); tapped(carried) } label: { content }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
-                    .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
-            } else {
-                content
+            Group {
+                if let carried {
+                    // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
+                    Button { Haptics.tap(); tapped(carried) } label: { content }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
+                        .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
+                } else {
+                    content
+                }
             }
+            // Long press: Copy, Reply, Delete. The lift shows only the bubble, not the row around it.
+            .contentShape(.contextMenuPreview, shape)
+            .contextMenu { menu(for: m, carried: carried) }
             if !mine { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .combine)
@@ -190,6 +204,32 @@ struct ChatView: View {
                             + (m.replyTo != nil ? "Reply to " + quoteSpoken(m) + ". " : "") + detail(m))
         .accessibilityAction(named: "Reply") { if canReply(m) { reply(to: m) } }
         .accessibilityAction(named: "Show original") { if let original = original(of: m) { jump(to: original, proxy: proxy) } }
+        .accessibilityAction(named: "Delete") { deleting = m }
+    }
+
+    // MARK: Long press
+
+    @ViewBuilder private func menu(for m: StoredMessage, carried: ChatCarry.Carried?) -> some View {
+        if carried == nil, m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) != .orderedSame {
+            Button { Haptics.tap(); Hygiene.copyPlaintext(m.text) } label: { Label("Copy", systemImage: "doc.on.doc") }
+        }
+        if canReply(m) {
+            Button { reply(to: m) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+        }
+        Button(role: .destructive) { deleting = m } label: { Label("Delete", systemImage: "trash") }
+            .accessibilityIdentifier("chat-delete")
+    }
+
+    /// From this phone only: a kept message is erased from the sealed store (and a relay's copy is not
+    /// taken in again); one shown for this session only is dropped from memory. Nothing is sent to friends.
+    private func delete(_ m: StoredMessage) {
+        Haptics.tap()
+        if replyingTo?.id == m.id { replyingTo = nil }
+        if online.transient.contains(where: { $0.id == m.id }) || online.unkept.contains(where: { $0.id == m.id }) {
+            online.dismiss(id: m.id)
+        } else {
+            groups.deleteMessage(m)
+        }
     }
 
     // MARK: Replies

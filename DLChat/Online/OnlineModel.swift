@@ -419,6 +419,12 @@ final class OnlineModel {
         return true
     }
 
+    /// Chat > long press > Delete on a message held only in memory (read once, or "Don't keep").
+    func dismiss(id: String) {
+        transient.removeAll { $0.id == id }
+        unkept.removeAll { $0.id == id }
+    }
+
     /// Panic wipe and duress: drop every socket, forget the settings and anything in memory.
     func wipe() {
         graceTask?.cancel()
