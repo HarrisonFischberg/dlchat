@@ -33,7 +33,7 @@ struct LockView: View {
                         HStack(spacing: DLSpace.sm) {
                             Color.clear.frame(maxWidth: .infinity, minHeight: 64)
                             key("0")
-                            Button { if !digits.isEmpty { digits.removeLast() } } label: {
+                            Button { Haptics.tap(); if !digits.isEmpty { digits.removeLast() } } label: {
                                 Image(systemName: "delete.left").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                                     .frame(maxWidth: .infinity, minHeight: 64)
                                     .background(Color.dlPanel, in: RoundedRectangle.panel())
@@ -52,7 +52,7 @@ struct LockView: View {
     }
 
     private func key(_ digit: String) -> some View {
-        Button { if digits.count < 32 { digits.append(digit) } } label: {
+        Button { Haptics.tap(); if digits.count < 32 { digits.append(digit) } } label: {
             Text(digit).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.dlPanel, in: RoundedRectangle.panel())

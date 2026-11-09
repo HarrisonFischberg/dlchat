@@ -21,7 +21,7 @@ struct SafetyView: View {
                     HStack {
                         Text("Safety").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     HoldToWipeButton { let ok = wipe(); if ok { done() }; return ok }
@@ -54,7 +54,7 @@ struct SafetyView: View {
                         Button("Remove PIN") { confirmRemove = true }
                             .buttonStyle(.dlSecondary).accessibilityIdentifier("safety-remove-pin")
                             .confirmationDialog("Remove the PIN and the duress PIN?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                                Button("Remove both PINs", role: .destructive) { lock.removePINs(); note = "PIN removed." }
+                                Button("Remove both PINs", role: .destructive) { Haptics.tap(); lock.removePINs(); note = "PIN removed." }
                             } message: {
                                 Text("The app will no longer lock. You would set new PINs to bring the lock back.")
                             }
@@ -95,7 +95,7 @@ struct SafetyButton: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "shield.lefthalf.filled").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlPanel, in: Circle())

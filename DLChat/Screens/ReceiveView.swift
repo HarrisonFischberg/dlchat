@@ -35,7 +35,7 @@ struct ReceiveView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: DLSpace.xs) {
                             ForEach(decode.suggestions, id: \.self) { s in
-                                Button { decode.add(s); focused = true } label: {
+                                Button { Haptics.tap(); decode.add(s); focused = true } label: {
                                     Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                         .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                                         .background(Color.dlPanel, in: Capsule())
@@ -47,7 +47,7 @@ struct ReceiveView: View {
                 // Words copied out of a chat app (Send > Copy the words on the other phone).
                 if decode.entered.isEmpty {
                     PasteButton(payloadType: String.self) { strings in
-                        Task { @MainActor in decode.paste(strings.joined(separator: " ")) }
+                        Task { @MainActor in Haptics.tap(); decode.paste(strings.joined(separator: " ")) }
                     }
                     .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).tint(Color.dlPanel)
                     .frame(maxWidth: .infinity, minHeight: DLSize.control)
@@ -69,7 +69,7 @@ struct ReceiveView: View {
                         }
                     }
                     .accessibilityElement(children: .contain)
-                    Button("Start over") { decode.clear() }
+                    Button("Start over") { Haptics.tap(); decode.clear() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
                 }
                 // Typing heard words is the main job here; the other ways a message arrives sit below it.

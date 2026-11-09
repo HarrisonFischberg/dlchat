@@ -40,7 +40,7 @@ struct HistoryView: View {
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .onSubmit(addRoom)
                                 .accessibilityIdentifier("room-field")
-                            Button("Add", action: addRoom)
+                            Button("Add") { Haptics.tap(); addRoom() }
                                 .disabled(newRoom.trimmingCharacters(in: .whitespaces).isEmpty)
                                 .frame(minHeight: DLSize.control)
                         }
@@ -61,7 +61,7 @@ struct HistoryView: View {
             .searchable(text: $query, prompt: "Search messages")
             .navigationTitle("Received")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { Haptics.tap(); done() } } }
             .scrollDismissesKeyboard(.interactively)
         }
         .overlay(alignment: .bottom) { if let pending { undoToast(pending) } }
@@ -78,7 +78,7 @@ struct HistoryView: View {
         HStack {
             Text("Message deleted").font(.dl(.body)).foregroundStyle(Color.dlText)
             Spacer()
-            Button("Undo") { undo() }.font(.dl(.headline)).foregroundStyle(Color.dlGo)
+            Button("Undo") { Haptics.tap(); undo() }.font(.dl(.headline)).foregroundStyle(Color.dlGo)
                 .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                 .accessibilityIdentifier("undo-delete")
         }

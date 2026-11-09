@@ -48,7 +48,7 @@ struct ExperimentsView: View {
                         Text("Experiments").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                     }
                     Text("Test builds only. Changes apply when a screen next opens.")

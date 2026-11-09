@@ -16,7 +16,7 @@ struct RadioNoticeView: View {
                         .accessibilityIdentifier("radio-notice-title")
                     Spacer()
                     if onContinue == nil {
-                        Button("Done", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Done") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                             .accessibilityIdentifier("radio-notice-done")
                     }
@@ -32,7 +32,7 @@ struct RadioNoticeView: View {
                 if let onContinue {
                     Button("I understand, continue", action: onContinue)
                         .buttonStyle(.dlPrimary).accessibilityIdentifier("radio-notice-continue")
-                    Button("Not now", action: done)
+                    Button("Not now") { Haptics.tap(); done() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("radio-notice-cancel")
                 }
@@ -59,7 +59,7 @@ struct PracticeView: View {
                 HStack {
                     Text("Practice").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                     Spacer()
-                    Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                    Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                         .accessibilityIdentifier("practice-close")
                 }
@@ -157,7 +157,7 @@ struct PracticeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: DLSpace.xs) {
                         ForEach(model.suggestions, id: \.self) { s in
-                            Button { model.add(s); focused = true } label: {
+                            Button { Haptics.tap(); model.add(s); focused = true } label: {
                                 Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                     .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                                     .background(Color.dlPanel, in: Capsule())
@@ -181,7 +181,7 @@ struct PracticeView: View {
                 Button("Undo") { model.undo() }.buttonStyle(.dlSecondary).disabled(model.entered.isEmpty)
             }
             if !focused {
-                Button("See the words again") { model.backToWords() }
+                Button("See the words again") { Haptics.tap(); model.backToWords() }
                     .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
             }
         }
