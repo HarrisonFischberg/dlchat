@@ -99,8 +99,10 @@ struct LockView: View {
             }
         }
         .onAppear {
-            biometryName = lock.biometrics.kind ?? "Face ID"
+            LaunchTiming.mark("lock.appear")
+            // Face ID first: reading the kind of biometry takes a moment and only changes a label.
             askForBiometrics()
+            biometryName = lock.biometrics.kind ?? "Face ID"
         }
         // The lock screen goes up as DLChat leaves, so Face ID is asked for when it comes back, not then.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -111,9 +113,8 @@ struct LockView: View {
     /// Asks for Face ID on its own once per lock, only while DLChat is on screen. A cancel leaves the PIN pad
     /// (and the Face ID button) without asking again, even though the sheet closing makes the app active again.
     private func askForBiometrics() {
-        guard UIApplication.shared.applicationState == .active, lock.isLocked, lock.biometricsOn,
-              !lock.biometricAskedThisLock else { return }
-        Task { await lock.unlockWithBiometrics() }
+        guard UIApplication.shared.applicationState == .active else { return }
+        lock.askForBiometricsIfDue()
     }
 
     private func key(_ digit: String) -> some View {

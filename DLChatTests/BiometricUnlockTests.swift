@@ -116,6 +116,35 @@ final class BiometricUnlockTests: XCTestCase {
         XCTAssertFalse(lock.biometricsOn)
     }
 
+    /// Launch and return: Face ID is asked for before the call returns, once per lock, one sheet at a time.
+    func testAskingStartsAtOnceOncePerLockAndNeverTwoSheets() async {
+        let vault = makeVault()
+        let bio = FakeBiometrics()
+        let lock = makeLock(vault, bio)
+        XCTAssertNil(lock.setPIN("246810"))
+        XCTAssertEqual(lock.turnOnBiometrics(pin: "246810"), .on)
+        lock.lock()
+        lock.askForBiometricsIfDue()
+        XCTAssertTrue(lock.biometricPromptOpen, "the sheet is asked for before the call returns")
+        XCTAssertTrue(lock.biometricAskedThisLock)
+        let stacked = await lock.unlockWithBiometrics()
+        XCTAssertFalse(stacked, "a tap on the button while the sheet is up does not ask again")
+        for _ in 0..<500 where lock.isLocked { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(lock.isLocked, "the match unlocks")
+        XCTAssertFalse(lock.biometricPromptOpen)
+        XCTAssertEqual(bio.reads, 1)
+
+        lock.lock()
+        bio.next = .declined
+        lock.askForBiometricsIfDue()
+        for _ in 0..<500 where lock.biometricPromptOpen { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(lock.isLocked)
+        XCTAssertEqual(bio.reads, 2)
+        lock.askForBiometricsIfDue()
+        XCTAssertFalse(lock.biometricPromptOpen, "after a cancel it is not asked again on its own until the next lock")
+        XCTAssertEqual(lock.enter("246810"), .unlocked)
+    }
+
     func testNothingIsAskedWhenOffOrUnlocked() async {
         let vault = makeVault()
         let bio = FakeBiometrics()

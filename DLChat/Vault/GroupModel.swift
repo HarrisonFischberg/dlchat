@@ -46,6 +46,7 @@ final class GroupModel {
     /// reset any screen state that holds plaintext before calling this.
     @discardableResult
     func wipeEverything() -> Bool {
+        book.dropCache()
         do {
             try vault.wipe()
             wipeFailed = false
@@ -263,6 +264,14 @@ extension GroupModel {
         guard let prepared = try? await prepareNew(words: 10) else { return }
         try? save(name: "Demo group", prepared: prepared)
         try? setDraft("need water at north gate", for: activeGroup?.id)
+    }
+
+    /// `-seed-history N`: fills the demo group's history (see `GroupBook.seedHistory`).
+    func seedHistoryIfAsked(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        guard arguments.contains("-seed-demo"), let i = arguments.firstIndex(of: "-seed-history"),
+              arguments.indices.contains(i + 1), let count = Int(arguments[i + 1]) else { return }
+        try? book.seedHistory(count)
+        reload()
     }
 }
 #else
