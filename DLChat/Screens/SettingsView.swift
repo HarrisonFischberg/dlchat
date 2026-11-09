@@ -94,7 +94,7 @@ struct SettingsView: View {
                     }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                         .accessibilityIdentifier("settings-notify")
-                    note("The notification says only \"\(Notifier.text)\": no group, no sender, no words. While DLChat is in the background it stays connected to your radio, so radio messages can notify you with no internet.")
+                    note("The notification says only \"\(Notifier.text)\": no group, no sender, no words. Radio messages can notify you with no internet only while DLChat stays connected to your radio in the background (see Meshtastic radio below).")
                     if notifyDenied {
                         note("Notifications are off for DLChat in iOS. Allow them in iOS Settings > DLChat > Notifications.")
                     }
@@ -113,6 +113,20 @@ struct SettingsView: View {
                                 Button("Pair with \(radio.name)") { mesh.choose(radio) }.buttonStyle(.dlSecondary)
                             }
                         } else {
+                            switch mesh.status {
+                            case .busy:
+                                note("A radio talks to one app at a time. Close the Meshtastic app or disconnect the radio there, and DLChat connects on its own. Using it anyway shares it with that app, and each may miss some messages.")
+                                Button("Use it anyway") { mesh.useHere(evenIfBusy: true) }.buttonStyle(.dlSecondary)
+                                    .accessibilityIdentifier("settings-radio-take")
+                            case .released where mesh.letGoByHand:
+                                Button("Use radio here") { mesh.useHere() }.buttonStyle(.dlPrimary)
+                                    .accessibilityIdentifier("settings-radio-use")
+                            case .released:
+                                EmptyView()
+                            default:
+                                Button("Let go of radio") { mesh.letGo() }.buttonStyle(.dlSecondary)
+                                    .accessibilityIdentifier("settings-radio-letgo")
+                            }
                             if mesh.regionUnset, mesh.status == .ready, !mesh.applying {
                                 if let region = mesh.suggestedRegion {
                                     note("This radio has no region yet, so it cannot send. Set it to \(region.name), from your phone's country? Only pick a region where you are: radio frequencies are set by law.")
@@ -132,7 +146,14 @@ struct SettingsView: View {
                         }
                     }
                     if mesh.isOn {
-                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed. A radio talks to one app at a time: disconnect it in the Meshtastic app, or close that app fully, before using it here.")
+                        Toggle("Let go of the radio when I leave DLChat", isOn: Binding(get: { mesh.letsGoInBackground },
+                                                                                       set: { mesh.setLetsGoInBackground($0) }))
+                            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                            .accessibilityIdentifier("settings-radio-background")
+                        note(mesh.letsGoInBackground
+                             ? "A radio talks to one app at a time. DLChat lets go when you switch away, so the Meshtastic app can use it, and takes it back when you return. Radio messages cannot notify you while DLChat is closed."
+                             : "DLChat stays connected while in the background, so radio messages can notify you while the phone is locked. Tap Let go of radio before using the Meshtastic app.")
+                        note("When you pair a radio, DLChat turns off its GPS and location sharing, and asks before setting a region. DLChat never sends through a radio in licensed (ham) mode, where encryption is not allowed.")
                     }
 
                     heading("Keep messages for")
