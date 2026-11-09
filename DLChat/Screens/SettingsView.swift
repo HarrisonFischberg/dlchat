@@ -7,6 +7,8 @@ struct SettingsView: View {
     let mesh: MeshtasticModel
     let wipe: () -> Bool
     let done: () -> Void
+    @State private var notifyOn = Notifier.isOn()
+    @State private var notifyDenied = false
     @State private var practicing = Launch().screen == .practice
     @State private var showingRules = Launch().screen == .radio
     @State private var document: SettingsText.Document?
@@ -82,8 +84,19 @@ struct SettingsView: View {
                         Toggle("Notify me through iCloud", isOn: Binding(get: { online.cloudOn }, set: { on in Task { await online.setCloud(on) } }))
                             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                             .accessibilityIdentifier("settings-cloud")
-                        note("Also keeps a sealed copy in DLChat's iCloud mailbox so your phone can say \"New message\" when one arrives, with no words in the notification. Needs iCloud signed in. Apple sees which iCloud account posted and when, not what.")
+                        note("Also keeps a sealed copy in DLChat's iCloud mailbox so your phone can notify you even when DLChat is closed. The notification says only \"\(Notifier.text)\". Needs iCloud signed in. Apple sees which iCloud account posted and when, not what.")
                         }
+                    }
+
+                    heading("Notifications")
+                    Toggle("Tell me when a message arrives", isOn: Binding(get: { notifyOn }, set: { on in
+                        Task { notifyOn = await Notifier.setOn(on); notifyDenied = on && !notifyOn }
+                    }))
+                        .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("settings-notify")
+                    note("The notification says only \"\(Notifier.text)\": no group, no sender, no words. While DLChat is in the background it stays connected to your radio, so radio messages can notify you with no internet.")
+                    if notifyDenied {
+                        note("Notifications are off for DLChat in iOS. Allow them in iOS Settings > DLChat > Notifications.")
                     }
 
                     heading("Meshtastic radio")

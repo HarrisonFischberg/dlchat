@@ -56,6 +56,7 @@ struct RootView: View {
         mesh.wipe()
         let wiped = groups.wipeEverything()
         Hygiene.clearAfterWipe()
+        Notifier.wipe()
         return wiped
     }
 
@@ -202,11 +203,13 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
-            if phase != .active { compose.flush() } else { groups.purgeExpired() }
+            if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             if phase == .background { lock.lock() }
         }
         .onChange(of: groups.groups) { _, _ in compose.syncGroup(); decode.refreshKeys(); online.refresh() }
+        // The radio is on by default and starts once there is a group to carry, so Bluetooth is asked for after setup.
+        .onChange(of: groups.groups.isEmpty, initial: true) { _, empty in if !empty { mesh.startIfWanted() } }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
         .onChange(of: groups.wipes) { _, _ in closeAll() }

@@ -82,8 +82,7 @@ final class CloudCarrier {
                                                predicate: NSPredicate(format: "mailbox IN %@", mailboxes),
                                                subscriptionID: Self.subscriptionID, options: [.firesOnRecordCreation])
         let info = CKSubscription.NotificationInfo()
-        info.title = "DLChat"
-        info.alertBody = "New message"
+        info.alertBody = Notifier.text
         info.soundName = "default"
         info.shouldSendContentAvailable = true
         subscription.notificationInfo = info

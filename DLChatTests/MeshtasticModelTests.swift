@@ -103,7 +103,7 @@ final class MeshtasticModelTests: XCTestCase {
         return UserDefaults(suiteName: suite)!
     }
 
-    private struct Phone { let groups: GroupModel; let online: OnlineModel; let mesh: MeshtasticModel; let radio: FakeRadio }
+    private struct Phone { let groups: GroupModel; let online: OnlineModel; let mesh: MeshtasticModel; let radio: FakeRadio; let defaults: UserDefaults }
 
     private func phone(_ phrase: Phrase, node: UInt32, licensed: Bool = false, country: String? = "US",
                        setUp: (FakeRadio) -> Void = { _ in }) throws -> Phone {
@@ -120,7 +120,7 @@ final class MeshtasticModelTests: XCTestCase {
         setUp(radio)
         let mesh = MeshtasticModel(defaults: d, country: { country }) { radio }
         mesh.onWire = { online.store(wire: $0) }
-        return Phone(groups: groups, online: online, mesh: mesh, radio: radio)
+        return Phone(groups: groups, online: online, mesh: mesh, radio: radio, defaults: d)
     }
 
     private func wire(_ text: String, _ p: Phone) throws -> Data {
@@ -128,13 +128,27 @@ final class MeshtasticModelTests: XCTestCase {
         return NearbyWire.wire(frame: try Composer.composeNearby(text: text, keys: keys), ttl: 0)
     }
 
-    func testOffByDefaultAndTouchesNoBluetooth() {
+    /// On by default (owner decision 2026-11-08), but no Bluetooth (and no permission prompt) until
+    /// RootView starts it once a group exists.
+    func testOnByDefaultButTouchesNoBluetoothUntilStarted() {
         var made = false
         let mesh = MeshtasticModel(defaults: defaults()) { made = true; return FakeRadio(node: 1) }
-        XCTAssertFalse(mesh.isOn)
+        XCTAssertTrue(mesh.isOn)
         XCTAssertEqual(mesh.status, .off)
-        XCTAssertFalse(made, "no Bluetooth (and no permission prompt) until the person turns it on")
+        XCTAssertFalse(made, "no Bluetooth before there is a group")
         XCTAssertFalse(mesh.send(Data([1, 2, 3])))
+        mesh.startIfWanted()
+        XCTAssertTrue(made)
+    }
+
+    func testTurnedOffStaysOffAcrossLaunches() {
+        let d = defaults()
+        MeshtasticModel(defaults: d) { FakeRadio(node: 1) }.setOn(false)
+        var made = false
+        let again = MeshtasticModel(defaults: d) { made = true; return FakeRadio(node: 1) }
+        again.startIfWanted()
+        XCTAssertFalse(again.isOn)
+        XCTAssertFalse(made)
     }
 
     func testPairsAndBecomesReadyAfterTheHandshake() throws {
@@ -277,5 +291,10 @@ final class MeshtasticModelTests: XCTestCase {
         XCTAssertFalse(p.mesh.isOn)
         XCTAssertNil(p.mesh.savedRadio)
         XCTAssertEqual(p.mesh.status, .off)
+        var made = false
+        let after = MeshtasticModel(defaults: p.defaults) { made = true; return FakeRadio(node: 1) }
+        after.startIfWanted()
+        XCTAssertFalse(after.isOn, "a wipe leaves the radio off, not back on its default")
+        XCTAssertFalse(made)
     }
 }

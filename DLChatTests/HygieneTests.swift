@@ -65,6 +65,29 @@ final class HygieneTests: XCTestCase {
         }
     }
 
+    /// Notifications show one fixed sentence, never a group, sender or message text (owner decision 2026-11-08).
+    @MainActor func testNotificationsCarryNoMessageContent() throws {
+        XCTAssertEqual(Notifier.text, "DLChat has a notification available for you")
+        let all = try sources(under: ["DLChat"])
+        // Only files that build notification content (local or iCloud push); map pins also have titles.
+        for (path, text) in all where text.contains("UNMutableNotification" + "Content") || text.contains("Notification" + "Info()") {
+            for setter in [".body =", ".title =", ".subtitle =", ".alertBody =", ".title" + "LocalizationKey", ".alert" + "LocalizationKey"] where text.contains(setter) {
+                for line in text.split(separator: "\n") where line.contains(setter) {
+                    XCTAssertTrue(line.contains("Notifier.text") || (path.hasSuffix("DLChat/Shared/Notifier.swift") && line.contains("= text")),
+                                  "\(path): notification text must be Notifier.text: \(line)")
+                }
+            }
+        }
+    }
+
+    @MainActor func testWipeTurnsNotificationsOff() {
+        let defaults = UserDefaults(suiteName: "notify-wipe-test")!
+        defaults.set(true, forKey: Notifier.enabledKey)
+        Notifier.wipe(defaults)
+        XCTAssertFalse(Notifier.isOn(defaults))
+        defaults.removePersistentDomain(forName: "notify-wipe-test")
+    }
+
     func testNoNetworkAPIsInAppOrCore() throws {
         // Names are split so this file does not match its own scan.
         let banned = ["URL" + "Session", "NW" + "Connection", "NW" + "Listener", "CF" + "Socket", "CFStream" + "CreatePair",

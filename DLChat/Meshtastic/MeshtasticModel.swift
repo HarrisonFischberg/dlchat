@@ -56,8 +56,11 @@ final class MeshtasticModel {
         self.defaults = defaults
         self.country = country
         self.makeLink = makeLink ?? { MeshtasticLink() }
-        isOn = defaults.bool(forKey: Self.onKey)
-        if isOn { start() }
+        // On by default (owner decision 2026-11-08): once a radio is chosen, DLChat keeps reconnecting to it.
+        let chosen = defaults.object(forKey: Self.onKey) != nil
+        isOn = chosen ? defaults.bool(forKey: Self.onKey) : Self.onByDefault
+        // A default (never-touched) setting waits for `startIfWanted()`, so iOS asks for Bluetooth after setup, not at first launch.
+        if isOn && chosen { start() }
     }
 
     var savedRadio: UUID? { defaults.string(forKey: Self.radioKey).flatMap(UUID.init(uuidString:)) }
@@ -73,6 +76,12 @@ final class MeshtasticModel {
         link?.write(Meshtastic.adminPacket(Meshtastic.setRegion(region.code, currentLoRa: raw), to: node, id: Self.packetID()))
         askForConfig()
     }
+
+    /// shortcut: the demo vault (UI tests, screenshots) keeps the radio off so no Bluetooth prompt covers the screens.
+    static var onByDefault: Bool { !ProcessInfo.processInfo.arguments.contains("-seed-demo") }
+
+    /// Starts the radio if it is on and not running yet. RootView calls it once a group exists.
+    func startIfWanted() { if isOn { start() } }
 
     func setOn(_ on: Bool) {
         isOn = on
@@ -252,7 +261,8 @@ final class MeshtasticModel {
     /// Panic wipe and duress: disconnect and forget the radio and the setting.
     func wipe() {
         stop()
-        [Self.onKey, Self.radioKey].forEach(defaults.removeObject(forKey:))
+        defaults.removeObject(forKey: Self.radioKey)
+        defaults.set(false, forKey: Self.onKey)  // a wipe leaves the radio off, like online chat
         isOn = false
         radioName = nil
         licensed = false

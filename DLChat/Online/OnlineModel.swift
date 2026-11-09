@@ -355,8 +355,9 @@ final class OnlineModel {
             groups.forget(message, from: keySet)
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1))
-        } else {
-            _ = groups.record(message, from: keySet)
+            Notifier.newMessage()
+        } else if groups.record(message, from: keySet) == .new {
+            Notifier.newMessage()
         }
         return true
     }
