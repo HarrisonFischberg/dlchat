@@ -375,7 +375,7 @@ struct MeshMapView: View {
     @ViewBuilder private var list: some View {
         let rows = Array(shown.prefix(200))
         if rows.isEmpty {
-            Text(mesh.isOn ? "No radios yet. Your radio lists others as it hears them; you can also load worldwide radios below."
+            Text(mesh.isActive ? "No radios yet. Your radio lists others as it hears them; you can also load worldwide radios below."
                            : "Turn on the radio in Settings to see the radios it hears, or load worldwide radios below.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
         }

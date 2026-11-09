@@ -257,7 +257,8 @@ extension GroupModel {
     }
 
     func seedDemoIfNeeded(arguments: [String] = ProcessInfo.processInfo.arguments) async {
-        guard arguments.contains("-seed-demo"), groups.isEmpty else { return }
+        // `-no-demo-group`: the throwaway vault starts with no group, as a first run does (welcome UI test).
+        guard arguments.contains("-seed-demo"), !arguments.contains("-no-demo-group"), groups.isEmpty else { return }
         guard let prepared = try? await prepareNew(words: 10) else { return }
         try? save(name: "Demo group", prepared: prepared)
         try? setDraft("need water at north gate", for: activeGroup?.id)

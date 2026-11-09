@@ -37,10 +37,12 @@ final class HygieneTests: XCTestCase {
         defer { UIPasteboard.remove(withName: board.name) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "app.dlchat.tests.\(UUID().uuidString)"))
         RadioNotice.markSeen(defaults)
+        Onboarding.markDone(defaults)
         Hygiene.copyPlaintext("meet at the bridge", to: board)
         Hygiene.clearAfterWipe(pasteboard: board, defaults: defaults)
         XCTAssertNil(board.string)
         XCTAssertFalse(RadioNotice.seen(defaults))
+        XCTAssertFalse(Onboarding.done(defaults), "after a wipe, setup asks the group question again")
     }
 
     @MainActor func testWipeLeavesPasteboardTextThatIsNotOurs() throws {

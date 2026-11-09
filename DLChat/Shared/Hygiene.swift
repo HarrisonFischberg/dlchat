@@ -27,6 +27,7 @@ enum Hygiene {
         lastCopied = nil
         RadioNotice.reset(defaults)
         KeyboardPrivacy.reset(defaults)
+        Onboarding.reset(defaults)
     }
 
     /// Files Send writes to the temporary folder for sharing. Normally removed when their screen closes;
