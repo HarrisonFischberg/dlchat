@@ -7,7 +7,7 @@ import UIKit
 struct AddContactView: View {
     let direct: DirectModel
     /// An invite link opened from outside (Camera, Messages): starts on "Use their invite" with it.
-    var incoming: DirectInvite?
+    var incoming: DirectInviteText?
     let openChat: (UUID) -> Void
     let done: () -> Void
 
@@ -15,6 +15,9 @@ struct AddContactView: View {
     @State private var mode: Mode = .mine
     @State private var name = ""
     @State private var pending: PendingInvite?
+    /// The link to send: short once the sealed invite is on the relays, else the full one.
+    @State private var shareURL: URL?
+    @State private var finding = false
     @State private var working = false
     @State private var problem: String?
     @State private var pasted = ""
@@ -82,7 +85,7 @@ struct AddContactView: View {
         }
         .fullScreenCover(isPresented: $scanning) {
             QRScanView(title: "Scan their invite", rejected: "That is not a DLChat contact invite.", onFound: { code in
-                guard let invite = DirectInvite(text: code) else { return false }
+                guard let invite = DirectInviteText(text: code) else { return false }
                 pasted = invite.url.absoluteString
                 Task { await accept(invite) }
                 return true
@@ -110,12 +113,20 @@ struct AddContactView: View {
             step(1, "Let them scan this, or send the link")
             QRCodeBox(text: pending.invite.url.absoluteString, label: "QR code with your one-time contact invite")
                 .accessibilityIdentifier("contact-invite-qr")
-            ShareLink(item: pending.invite.url, subject: Text("DLChat invite"),
-                      message: Text("Open this on your iPhone with DLChat installed. It works once.")) {
-                Label("Send the invite link", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+            if let shareURL {
+                ShareLink(item: shareURL, subject: Text("DLChat invite"),
+                          message: Text("Open this on your iPhone with DLChat installed. It works once.")) {
+                    Label("Send the invite link", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.dlSecondary)
+                .accessibilityIdentifier("contact-invite-share")
+            } else {
+                Button {} label: {
+                    HStack { ProgressView(); Text("Preparing the link…") }.frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.dlSecondary).disabled(true)
+                .accessibilityIdentifier("contact-invite-share-preparing")
             }
-            .buttonStyle(.dlSecondary)
-            .accessibilityIdentifier("contact-invite-share")
             Text("Works once, for 24 hours. Anyone who opens it first becomes this contact, so send it only to them, ideally over a channel you trust.")
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
             step(2, "Waiting for their phone")
@@ -147,7 +158,12 @@ struct AddContactView: View {
         problem = nil
         defer { working = false }
         do {
-            pending = try await direct.makeInvite()
+            let made = try await direct.makeInvite()
+            pending = made
+            shareURL = nil
+            working = false
+            // The QR code shows at once; the short link follows once a relay holds the sealed invite.
+            shareURL = await direct.publishLink(for: made) ? made.invite.link.url : made.invite.url
         } catch DirectError.needsNewerSystem {
             problem = "Internet Messages need iOS 26 or later on this iPhone."
         } catch {
@@ -169,21 +185,33 @@ struct AddContactView: View {
             .dlField(focused: pasteFocused) { pasteFocused = true }
             .accessibilityIdentifier("contact-paste")
         Button {
-            guard let invite = DirectInvite(text: pasted) else { problem = "That is not a DLChat contact invite."; return }
+            guard let invite = DirectInviteText(text: pasted) else { problem = "That is not a DLChat contact invite."; return }
             Task { await accept(invite) }
         } label: {
-            HStack { if working { ProgressView() }; Text(working ? "Connecting to Tor…" : "Add contact") }.frame(maxWidth: .infinity)
+            HStack { if working { ProgressView() }; Text(finding ? "Finding their invite…" : working ? "Connecting to Tor…" : "Add contact") }.frame(maxWidth: .infinity)
         }
         .buttonStyle(.dlSecondary).disabled(working || pasted.trimmingCharacters(in: .whitespaces).isEmpty)
         .accessibilityIdentifier("contact-accept")
         step(2, "Then read the safety words to each other", dim: true)
     }
 
-    private func accept(_ invite: DirectInvite) async {
+    private func accept(_ text: DirectInviteText) async {
         direct.setMyName(name)
         working = true
         problem = nil
-        defer { working = false }
+        defer { working = false; finding = false }
+        let invite: DirectInvite
+        switch text {
+        case .full(let full): invite = full
+        case .short(let link):
+            finding = true
+            guard let fetched = await direct.fetchInvite(link) else {
+                problem = "Couldn't find that invite online. It may have been used or expired, or the connection is down. Try again, or scan their QR code."
+                return
+            }
+            invite = fetched
+        }
+        finding = false
         do {
             accepted = try await direct.accept(invite).id
             UINotificationFeedbackGenerator().notificationOccurred(.success)

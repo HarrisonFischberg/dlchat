@@ -14,7 +14,7 @@ struct RootView: View {
     /// Chat's open conversation; nil shows the drawer listing them all.
     @State private var chatSelection: ChatSelection?
     @State private var addingContact = false
-    @State private var incomingContact: DirectInvite?
+    @State private var incomingContact: DirectInviteText?
     @State private var safety = false
     @State private var settings = false
     @State private var mode = 0
@@ -357,7 +357,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             if let found = GroupInvite(url: url) { open(found) }
-            else if let contact = DirectInvite(text: url.absoluteString) {
+            else if let contact = DirectInviteText(text: url.absoluteString) {
                 closeAll()
                 incomingContact = contact
                 Task { try? await Task.sleep(for: .milliseconds(600)); addingContact = true }
