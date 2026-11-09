@@ -11,6 +11,8 @@ public struct ReadMessage: Equatable {
     public let keysIndex: Int
     /// Set when one word had to be changed or filled in. The screen must say so and name the word.
     public let repair: Repaired?
+    /// The earlier Chat message this one answers, when the sender swiped to reply (see `ReplyTo`).
+    public var replyTo: ReplyTo? = nil
 
     /// Bit 0 of the flags: the sender marked the message as sent under pressure (blueprint section 7).
     public var duress: Bool { flags & 1 != 0 }
@@ -96,9 +98,14 @@ public enum Receiver {
         var end = 0
         guard var text = try? TextCodec.decode(opened.body, end: &end) else { return nil }
         // Encrypted words or sound posted in Chat: shown as their marker and words (see `ChatCarry`).
-        if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) { text = carried }
+        // What follows the text (or the carried frame): a reply reference, when there is one.
+        var after = end
+        if let carried = ChatCarry.read(marker: text, body: opened.body, from: end) {
+            text = carried
+            after = end + 8 + Int(opened.body.value(at: end, width: 8)) * WordList.bitsPerWord
+        }
         return ReadMessage(
             text: text, sentAt: opened.sentAt, flags: opened.flags, salt: opened.salt,
-            keysIndex: opened.keysIndex, repair: repair)
+            keysIndex: opened.keysIndex, repair: repair, replyTo: ReplyTo.read(opened.body, from: after))
     }
 }

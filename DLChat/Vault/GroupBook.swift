@@ -152,7 +152,8 @@ final class GroupBook {
         guard file.retention != .off else { return .new }
         file.messages.append(StoredMessage(
             id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
-            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1))
+            recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
+            replyTo: message.replyTo?.fingerprint))
         return .new
     }
 
@@ -172,7 +173,7 @@ final class GroupBook {
             file.messages.append(StoredMessage(
                 id: id, groupID: group.id, room: room.lowercased(), text: message.text, sentAt: message.sentAt,
                 recordedAt: now, repairedWord: nil, duress: message.duress, timesHeard: 1,
-                outgoing: true, via: via, relays: relays))
+                outgoing: true, via: via, relays: relays, replyTo: message.replyTo?.fingerprint))
         }
         try saveStore(file)
     }

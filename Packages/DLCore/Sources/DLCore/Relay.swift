@@ -87,11 +87,15 @@ public struct RelayStore: Codable, Equatable {
 }
 
 extension Composer {
-    /// The frame bytes of a sealed message for Nearby (128-bit tag, as QR and tones).
-    public static func composeNearby(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> Data {
+    /// The frame bytes of a sealed message for Nearby and Chat (128-bit tag, as QR and tones).
+    /// `replyTo`: the earlier message this answers, sealed in after the text (see `ReplyTo`).
+    public static func composeNearby(
+        text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0, replyTo: ReplyTo? = nil
+    ) throws -> Data {
         let tagBits = QRTransport.tagBits
         // Encrypted words or sound posted in Chat go as raw frame bits, not spelled out letter by letter.
-        let coded = try ChatCarry.parse(text).map { try ChatCarry.body($0) } ?? TextCodec.encode(text)
+        var coded = try ChatCarry.parse(text).map { try ChatCarry.body($0) } ?? TextCodec.encode(text)
+        if let replyTo { coded.append(replyTo.bits) }
         let body = WordCodec.pad(coded, tagBits: tagBits)
         let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
         return Data(frame.bits.bytes)

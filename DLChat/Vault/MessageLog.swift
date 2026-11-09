@@ -50,8 +50,13 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     var via: String? = nil
     /// How many relays accepted it, when it went online.
     var relays: Int? = nil
+    /// Chat: the fingerprint of the earlier message this one answers (swipe to reply; see DLCore `ReplyTo`).
+    var replyTo: UInt32? = nil
 
     var isOutgoing: Bool { outgoing == true }
+
+    /// The reference a reply to this message carries. Every phone holding it computes the same one.
+    var reference: ReplyTo { ReplyTo(sentAt: sentAt, text: text) }
 
     /// What History and exports show: encrypted words or sound posted in Chat are labelled, not shown raw.
     var shownText: String {
