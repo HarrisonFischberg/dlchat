@@ -172,6 +172,8 @@ final class MeshtasticModelTests: XCTestCase {
         let got = b.groups.chatMessages(groupID: b.groups.groups[0].id)
         XCTAssertEqual(got.map(\.text), ["need water at north gate"])
         XCTAssertFalse(got[0].isOutgoing)
+        XCTAssertEqual(b.online.arrivals, 1, "a new message raises the in-app banner")
+        XCTAssertEqual(a.online.arrivals, 0, "our own echo is not news")
     }
 
     func testAnotherGroupsMessageIsIgnored() throws {
