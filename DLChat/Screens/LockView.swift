@@ -1,14 +1,25 @@
 import SwiftUI
 import UIKit
 
-/// Shown over everything while a PIN is set and the app is locked. A normal PIN and the duress PIN
-/// both end in the same unlock; nothing here says which one was typed.
+/// Shown over everything while the app is locked, or while it has no PIN yet (then it asks for a new
+/// one, typed twice, and cannot be skipped). A normal PIN and the duress PIN both end in the same unlock;
+/// nothing here says which one was typed.
 struct LockView: View {
     let lock: AppLock
     let wipe: () -> Bool
     @State private var digits = ""
     @State private var note = ""
-    @State private var waitUntil: Date?
+    /// Create mode: the first entry, waiting to be typed again.
+    @State private var firstEntry: String?
+    /// Create mode: the PIN length the person picked.
+    @State private var length = AppLock.defaultLength
+
+    private var creating: Bool { lock.mustCreatePIN && !lock.isLocked }
+
+    private var title: String {
+        guard creating else { return "Enter your PIN" }
+        return firstEntry == nil ? "Create a PIN" : "Type it again"
+    }
     private let rows = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]
 
     var body: some View {
@@ -16,8 +27,24 @@ struct LockView: View {
             Color.dlNight.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: DLSpace.md) {
-                    Text("Enter your PIN").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
+                    Text(title).font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
                         .padding(.top, DLSpace.lg)
+                        .accessibilityIdentifier("lock-title")
+                    if creating && firstEntry == nil {
+                        Text("DLChat asks for this PIN every time you open it. A forgotten PIN cannot be recovered: the only way back in is to wipe everything.")
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Picker("PIN length", selection: $length) {
+                            ForEach(AppLock.allowedLengths, id: \.self) { Text("\($0) digits").tag($0) }
+                        }
+                        .pickerStyle(.segmented).frame(minHeight: DLSize.control)
+                        .accessibilityIdentifier("lock-length")
+                        .onChange(of: length) { _, _ in digits = ""; note = "" }
+                        if length == 4 {
+                            Text("4 digits is quicker to type but easier to guess.")
+                                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
+                        }
+                    }
                     Text(digits.isEmpty ? "No digits yet" : String(repeating: "• ", count: digits.count))
                         .font(.dl(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
                         .frame(minHeight: DLSize.control)
@@ -41,8 +68,13 @@ struct LockView: View {
                             .accessibilityLabel("Delete last digit")
                         }
                     }
-                    Button("Unlock", action: submit).buttonStyle(.dlPrimary)
-                        .disabled(digits.isEmpty).accessibilityIdentifier("lock-unlock")
+                    if creating {
+                        Button(firstEntry == nil ? "Next" : "Save PIN", action: create).buttonStyle(.dlPrimary)
+                            .disabled(digits.count != length).accessibilityIdentifier("lock-create")
+                    } else {
+                        Button("Unlock", action: submit).buttonStyle(.dlPrimary)
+                            .disabled(digits.isEmpty).accessibilityIdentifier("lock-unlock")
+                    }
                     // Someone may only ever see this screen, so wiping must be possible from here.
                     HoldToWipeButton(onWipe: wipe).padding(.top, DLSpace.md)
                 }
@@ -52,12 +84,36 @@ struct LockView: View {
     }
 
     private func key(_ digit: String) -> some View {
-        Button { if digits.count < 32 { digits.append(digit) } } label: {
+        Button { if digits.count < (creating ? length : 32) { digits.append(digit) } } label: {
             Text(digit).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.dlPanel, in: RoundedRectangle.panel())
         }
         .accessibilityLabel(digit)
+    }
+
+    private func create() {
+        let typed = digits
+        digits = ""
+        guard let first = firstEntry else {
+            if let problem = AppLock.check(typed) { note = problem.message; return }
+            firstEntry = typed
+            note = ""
+            return
+        }
+        firstEntry = nil
+        guard first == typed else {
+            note = "Those did not match. Start again."
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            return
+        }
+        if let problem = lock.setPIN(typed) {
+            note = problem.message
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        } else {
+            note = ""
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
     }
 
     private func submit() {

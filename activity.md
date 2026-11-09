@@ -426,3 +426,10 @@
 - Chat: carried words show as words with "Tap to copy" (Copy, or Decrypt in Receive); a carried sound shows as a wave bubble, one tap opens it in Receive, where "Decrypt Sound" plays it and then shows the message. Receive: the paste button is now a "Paste encrypted words" field with Decrypt.
 - Meshtastic: no "Pair with" step. With no radio chosen, DLChat listens 3 s and connects to the strongest radio found. iOS may still ask for the radio's Bluetooth PIN once per radio (an iOS/firmware rule DLChat cannot skip); a radio picked this way that has not finished connecting in 90 s is passed over for the next. Settings lists other radios to choose by hand.
 - No new vendor or data flow: carried messages use the existing Chat routes (radio, relays through Tor).
+
+## 2026-11-09 App PIN required (owner: "you must use a pin every time you open it")
+- AppLock.mustCreatePIN: a phone with no PIN (new install, or an install from before this change) gets a create-a-PIN screen (typed twice, 4, 6 or 8 digits, picked on the screen; 6 is the default) in the lock window, above everything, before any other screen. It cannot be skipped; leaving and relaunching keep asking.
+- Locks on every cold start and every move to the background (unchanged, no grace period). Remove PIN is gone from Safety; Change PIN (typed twice) replaces it.
+- After a wipe (duress PIN or panic wipe) the new-PIN screen waits until the app is next left or launched, so a duress unlock still looks like a normal unlock in the moment.
+- No Face ID (a face can be forced and would bypass the duress PIN). Wrong tries keep the existing growing wait (30 s doubling, capped at 1 h); no auto-wipe. Meshtastic radio pairing PIN untouched.
+- DEBUG: `-seed-demo` vault gets the demo PIN 246810 so UI tests and screenshots skip setup; `-fresh-lock` leaves it out. New UI test FirstLaunchPINUITests; unit tests for the new state.

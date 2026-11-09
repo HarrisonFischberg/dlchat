@@ -44,10 +44,23 @@ struct RootView: View {
         let meshModel = MeshtasticModel()
         meshModel.onWire = { onlineModel.store(wire: $0) }
         _mesh = State(initialValue: meshModel)
-        _lock = State(initialValue: AppLock(vault: model.vault) {
+        let appLock = AppLock(vault: model.vault) {
             Self.wipe(compose: composeModel, decode: decodeModel, online: onlineModel, mesh: meshModel, groups: model)
-        })
+        }
+        #if DEBUG
+        // The throwaway `-seed-demo` vault gets a known PIN (and starts unlocked), so UI tests and screenshots
+        // skip the create-a-PIN screen. `-fresh-lock` leaves it out to test that screen.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-seed-demo"), !arguments.contains("-fresh-lock"), !appLock.hasPIN {
+            _ = appLock.setPIN(Self.demoPIN)
+        }
+        #endif
+        _lock = State(initialValue: appLock)
     }
+
+    #if DEBUG
+    static let demoPIN = "246810"
+    #endif
 
     /// The one wipe sequence (duress PIN and panic wipe): screens holding plaintext are cleared first,
     /// then the Vault is erased. Returns false when the Vault could not be erased.
@@ -183,14 +196,14 @@ struct RootView: View {
                     HStack {
                         pill(oneLine: true)
                         Spacer()
-                        if lock.hasPIN { LockNowButton { lock.lock() } }
+                        LockNowButton { lock.lock() }
                         SettingsButton { settings = true }
                         SafetyButton { safety = true }
                     }
                     VStack(alignment: .leading, spacing: DLSpace.xs) {
                         HStack {
                             Spacer()
-                            if lock.hasPIN { LockNowButton { lock.lock() } }
+                            LockNowButton { lock.lock() }
                             SettingsButton { settings = true }; SafetyButton { safety = true }
                         }
                         pill(oneLine: false)
@@ -212,7 +225,7 @@ struct RootView: View {
         // A message arrived while another tab is showing: a small banner, no words, that opens Chat.
         .overlay(alignment: .top) { NewMessageBanner(visible: banner) { mode = 2; banner = false } }
         .onChange(of: online.arrivals) { _, _ in
-            guard mode != 2, scenePhase == .active, !lock.isLocked else { return }
+            guard mode != 2, scenePhase == .active, !lock.coversApp else { return }
             banner = true
             UIAccessibility.post(notification: .announcement, argument: "New message")
             bannerHide?.cancel()
@@ -220,8 +233,9 @@ struct RootView: View {
         }
         .onChange(of: mode) { _, m in if m == 2 { banner = false } }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
-        .overlay { if lock.isLocked { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
-        .onChange(of: lock.isLocked, initial: true) { _, locked in
+        .overlay { if lock.coversApp { Color.dlNight.ignoresSafeArea().accessibilityHidden(true) } }
+        // Locked, or no PIN yet (first launch or an older install): either way nothing shows until a PIN is typed.
+        .onChange(of: lock.coversApp, initial: true) { _, locked in
             LockWindow.set(visible: locked, lock: lock, wipe: wipeEverything)
         }
         .tint(Color.dlGo)
