@@ -64,7 +64,9 @@ final class ReceiveUndoAndRelaunchUITests: XCTestCase {
 
         let compose = again.descendants(matching: .any)["compose-field"].firstMatch
         XCTAssertTrue(compose.waitForExistence(timeout: 10))
-        XCTAssertEqual(compose.value as? String ?? "", "Type your message", "Send is empty (placeholder shows)")
+        // Empty: the new Send box reports "" when empty, the old one reported its placeholder.
+        let sendText = compose.value as? String ?? ""
+        XCTAssertTrue(sendText.isEmpty || sendText == "Type your message", "Send is empty, found: \(sendText)")
         // Receive has no words: it opens paste-first (only shown when no words are entered),
         // and word by word starts empty.
         openReceive(again)

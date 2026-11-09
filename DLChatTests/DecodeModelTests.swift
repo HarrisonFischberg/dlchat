@@ -51,7 +51,12 @@ final class DecodeModelTests: XCTestCase {
             for word in sentWords(compose, "meet at the bridge") { decode.typed = word; XCTAssertTrue(decode.submit()) }
             guard case .message(let message, _) = decode.outcome else { return XCTFail("not decoded") }
             XCTAssertEqual(message.readOnce, on)
-            XCTAssertEqual(groups.messages().isEmpty, on, "kept only when not read once")
+            // Receive keeps no words (Send/Receive layout): an ordinary message leaves only its fingerprint,
+            // for "Already received"; a read-once one leaves nothing.
+            let stored = try GroupBook(vault: vault).messages()
+            XCTAssertEqual(stored.isEmpty, on, "fingerprint kept only when not read once")
+            XCTAssertTrue(stored.allSatisfy { $0.text.isEmpty && $0.isOpenedInReceive }, "no words kept from Receive")
+            XCTAssertTrue(groups.messages().isEmpty, "nothing from Receive shows as a received chat message")
         }
     }
 
