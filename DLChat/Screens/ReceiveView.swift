@@ -146,7 +146,7 @@ struct ReceiveView: View {
             if busy { ProgressView(value: soundPlayer.progress).tint(Color.dlGo).accessibilityLabel("Playback progress") }
             Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound))) }
                 .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
-            Button("Not now") { soundPlayer.stop(); decode.pendingSound = nil }
+            Button("Not now") { Haptics.tap(); soundPlayer.stop(); decode.pendingSound = nil }
                 .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)

@@ -27,7 +27,7 @@ struct MeshChatView: View {
 
     private var header: some View {
         HStack(spacing: DLSpace.xs) {
-            Button { mesh.openConversation(nil) } label: {
+            Button { Haptics.tap(); mesh.openConversation(nil) } label: {
                 Label(groupName.map { "Back to \($0)" } ?? "Back to group chat", systemImage: "chevron.left")
                     .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                     .frame(minHeight: DLSize.control)
@@ -195,7 +195,7 @@ private struct MeshComposer: View {
                         .frame(minHeight: DLSize.control)
                         .accessibilityLabel("\(bytes) of \(limit) bytes")
                 }
-                Button(action: send) {
+                Button(action: send) {  // send() gives its own haptic
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: Circle())

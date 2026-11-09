@@ -63,11 +63,12 @@ struct ChatView: View {
         .confirmationDialog("Encrypted words", isPresented: Binding(get: { wordsMenu != nil }, set: { if !$0 { wordsMenu = nil } }),
                             titleVisibility: .visible, presenting: wordsMenu) { carried in
             Button("Copy") {
+                Haptics.tap()
                 Hygiene.copyPlaintext(carried.words.joined(separator: " "))
                 copiedWords = true
                 Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
             }
-            if let openWords { Button("Decrypt in Receive") { openWords(carried.words) } }
+            if let openWords { Button("Decrypt in Receive") { Haptics.tap(); openWords(carried.words) } }
         } message: { carried in
             Text("\(carried.words.count) words. Copy them, then paste them in Receive and tap Decrypt.")
         }
@@ -198,7 +199,7 @@ struct ChatView: View {
             .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
             if let carried {
                 // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
-                Button { tapped(carried) } label: { content }
+                Button { Haptics.tap(); tapped(carried) } label: { content }
                     .buttonStyle(.plain)
                     .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
                     .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")

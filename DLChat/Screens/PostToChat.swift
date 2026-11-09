@@ -68,7 +68,7 @@ struct EncryptedWordsView: View {
                     HStack {
                         Text("Encrypted words").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Close", action: done).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                        Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                             .frame(minWidth: DLSize.control, minHeight: DLSize.control)
                             .accessibilityIdentifier("encrypted-words-close")
                     }

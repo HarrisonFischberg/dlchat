@@ -43,7 +43,7 @@ struct MeshSection: View {
 
     private func row(icon: String, title: String, subtitle: String, warn: Bool, unread: Int, chevron: Bool = false,
                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: { Haptics.tap(); action() }) {
             HStack(spacing: DLSpace.sm) {
                 Image(systemName: icon).font(.dl(.title3)).foregroundStyle(Color.dlSoft).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
@@ -104,7 +104,7 @@ struct MeshNodeListView: View {
 
     private func row(_ node: MeshNode) -> some View {
         let unread = mesh.unread[.direct(node.num)] ?? 0
-        return Button { openChat(.direct(node.num)) } label: {
+        return Button { Haptics.tap(); openChat(.direct(node.num)) } label: {
             HStack(spacing: DLSpace.sm) {
                 Text(node.shortName.isEmpty ? "?" : node.shortName)
                     .font(.dl(.footnote, .bold)).foregroundStyle(Color.dlNight).lineLimit(1).minimumScaleFactor(0.6)

@@ -145,6 +145,7 @@ struct MeshStreetMap: UIViewRepresentable {
         @objc private func bubbleTapped(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .recognized, let map = gesture.view as? MLNMapView,
                   let pin = map.selectedAnnotations.first as? NodePin else { return }
+            Haptics.tap()
             map.deselectAnnotation(pin, animated: true)
             onSelect(pin.node)
         }
@@ -166,6 +167,7 @@ struct MeshStreetMap: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, annotation: MLNAnnotation, calloutAccessoryControlTapped control: UIControl) {
             guard let pin = annotation as? NodePin else { return }
+            Haptics.tap()  // the (i) button
             mapView.deselectAnnotation(annotation, animated: true)
             onSelect(pin.node)
         }
