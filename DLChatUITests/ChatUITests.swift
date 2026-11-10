@@ -275,6 +275,13 @@ final class ChatUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the keyboard opened")
 
+        // The message box growing a few lines keeps the newest message above it, then back to one line.
+        let oneLine = field.frame.height
+        field.typeText("a\nb\nc\nd")
+        XCTAssertGreaterThan(field.frame.height, oneLine + 20, "the box grew")
+        XCTAssertTrue(atBottom(app, scroll, "note 13"), "after the message box grew")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
+
         // Leaving Chat and coming back opens at the newest message.
         app.buttons["Receive"].tap()
         app.buttons["Chat"].tap()
