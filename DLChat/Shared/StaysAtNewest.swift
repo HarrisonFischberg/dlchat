@@ -19,6 +19,8 @@ struct StaysAtNewest<ID: Hashable>: ViewModifier {
     let conversation: AnyHashable?
     let newest: ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The visible height last seen (the two-value onGeometryChange needs iOS 18; this runs on 17).
+    @State private var height: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
@@ -30,8 +32,10 @@ struct StaysAtNewest<ID: Hashable>: ViewModifier {
             }
             // The visible area got shorter: the keyboard is coming up or the message box grew a line.
             // Only on shrinking, so dragging the keyboard down to close it is never fought mid-drag.
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, now in
-                if now < old - 1 { toBottom(animated: true) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { now in
+                let shrank = height > 0 && now < height - 1
+                height = now
+                if shrank { toBottom(animated: true) }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in toBottom(animated: true) }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in toBottom(animated: true) }
