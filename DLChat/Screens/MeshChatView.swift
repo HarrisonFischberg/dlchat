@@ -101,7 +101,7 @@ struct MeshChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("mesh-chat-scroll")
-            .modifier(StaysAtNewest(proxy: proxy, conversation: conversation, newest: messages.last?.id))
+            .stayingAtNewest(proxy, conversation: conversation, newest: messages.last?.id)
         }
     }
 

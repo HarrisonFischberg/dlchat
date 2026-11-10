@@ -79,10 +79,7 @@ struct DirectChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("direct-scroll")
-            .onAppear { if let last = list.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-            .onChange(of: list.last?.id) { _, id in
-                if let id { withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) } }
-            }
+            .stayingAtNewest(proxy, conversation: contactID, newest: list.last?.id)
         }
     }
 
