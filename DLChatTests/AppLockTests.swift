@@ -256,6 +256,21 @@ final class AppLockTests: XCTestCase {
         XCTAssertEqual(lock.enter("246810"), .unlocked)
     }
 
+    func testRestartPlusClockSetForwardDoesNotSkipTheWait() {
+        let vault = makeVault()
+        XCTAssertNil(makeLock(vault).setPIN("246810"))
+        var up = 5_000.0
+        let lock = makeLock(vault, uptime: { up })
+        for _ in 0..<3 { _ = lock.enter("000000") }
+        // The iPhone restarted (its boot clock starts over) and the date was set an hour ahead.
+        up = 12
+        clock.addTimeInterval(3_600)
+        XCTAssertEqual(lock.enter("246810"), .waiting(seconds: 30))
+        up += 31
+        clock.addTimeInterval(31)
+        XCTAssertEqual(lock.enter("246810"), .unlocked)
+    }
+
     func testKeychainLooksTheSameWithOrWithoutADuressPIN() throws {
         let plain = makeVault(), withDuress = makeVault()
         XCTAssertNil(makeLock(plain).setPIN("246810"))

@@ -73,6 +73,8 @@ final class DirectModel {
     @ObservationIgnored private let online: OnlineModel
     @ObservationIgnored private let vault: Vault?
     @ObservationIgnored private var active = false
+    /// The last save failed: what is in memory is not on the phone's storage yet.
+    @ObservationIgnored private var unsaved = false
     @ObservationIgnored private var pools: [String: RelayPool] = [:]
     @ObservationIgnored private var polls: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var clients: [String: OnionRelayClient] = [:]
@@ -99,9 +101,17 @@ final class DirectModel {
         purgeExpired()
     }
 
-    private func save() {
-        guard let vault, let data = try? Self.encoder.encode(store) else { return }
-        try? vault.writeStore(data, named: Self.fileName)
+    /// False when the store could not be written (the iPhone is locked). `unsaved` then stays set until a
+    /// later save works, so nothing is acknowledged to a relay while it exists here in memory only.
+    @discardableResult
+    private func save() -> Bool {
+        guard let vault else { return true }  // no vault: kept in memory only, by design
+        guard let data = try? Self.encoder.encode(store), (try? vault.writeStore(data, named: Self.fileName)) != nil else {
+            unsaved = true
+            return false
+        }
+        unsaved = false
+        return true
     }
 
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return e }()
@@ -293,6 +303,8 @@ final class DirectModel {
             for item in items where receive(envelope: DirectEnvelope(bytes: item.data), key: key, via: "private") || !isInvite {
                 done.append(item.id)
             }
+            // Not written to this phone yet (it is locked): leave it all on the relay and ask again later.
+            if unsaved { try? await Task.sleep(for: .seconds(15)); continue }
             // Deleted on the relay once stored here (a contact's queue also drops what never opens). On an
             // invite's queue, a message that overtook the first one stays until the contact exists.
             await client.acknowledge(done, on: queue)
@@ -313,7 +325,8 @@ final class DirectModel {
     @discardableResult
     private func receive(envelope: DirectEnvelope, key: String, via: String) -> Bool {
         let fingerprint = envelope.fingerprint
-        guard !store.seen.contains(fingerprint) else { return true }
+        // Seen before: stored already, unless that save failed. Then try once more before saying so.
+        guard !store.seen.contains(fingerprint) else { return !unsaved || save() }
         if key.hasPrefix("invite-") {
             guard let id = UUID(uuidString: String(key.dropFirst(7))),
                   let pending = store.pending.first(where: { $0.id == id }),
@@ -323,10 +336,10 @@ final class DirectModel {
             store.contacts.append(contact)
             remember(fingerprint)
             arrivals += 1
-            save()
+            let saved = save()
             Notifier.newMessage()
             refresh()
-            return true
+            return saved
         }
         guard let id = UUID(uuidString: key), let index = store.contacts.firstIndex(where: { $0.id == id }),
               case let (updated, message)? = try? Direct.open(envelope, from: store.contacts[index]) else { return false }
@@ -340,8 +353,7 @@ final class DirectModel {
             arrivals += 1
             Notifier.newMessage()
         }
-        save()
-        return true
+        return save()
     }
 
     private func remember(_ fingerprint: String) {

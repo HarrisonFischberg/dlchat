@@ -113,6 +113,10 @@ public final class Tor: @unchecked Sendable {
     /// Sends one command and reads its whole reply (until a line whose status code is followed by a space).
     private func command(_ line: String) throws -> [String] {
         guard control >= 0 else { throw TorError.failed("not running") }
+        // A reply that arrived after an earlier command timed out is still in the socket and would be read
+        // as this command's answer: drop anything waiting before asking.
+        var stale = [UInt8](repeating: 0, count: 4096)
+        while recv(control, &stale, stale.count, MSG_DONTWAIT) > 0 {}
         let bytes = Array((line + "\r\n").utf8)
         guard bytes.withUnsafeBytes({ write(control, $0.baseAddress, $0.count) }) == bytes.count else {
             throw TorError.failed("control write")

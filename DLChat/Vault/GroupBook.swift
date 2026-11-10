@@ -154,22 +154,29 @@ final class GroupBook {
     @discardableResult
     func record(_ message: ReadMessage, group: ChatGroup, room: String, opened: Bool = false, chat: Bool = false, now: Date = Date()) throws -> RecordResult {
         var file = try loadForChange()
+        let before = file.messages.count
         file.purge(now: now)
+        var changed = file.messages.count != before
         let id = StoredMessage.identity(of: message, groupID: group.id, room: room)
-        defer { if file.retention != .off { try? saveStore(file) } }
+        defer { if changed, file.retention != .off { try? saveStore(file) } }
         if let i = file.messages.firstIndex(where: { $0.id == id }) {
-            file.messages[i].timesHeard += 1
+            // Relays hand every recent message over again at each launch. That is not the person hearing it
+            // again, so it is not counted, and the whole store is not rewritten for it.
+            if !chat { file.messages[i].timesHeard += 1; changed = true }
             // The same message also came by chat itself (relays or radio): it belongs in Chat after all.
             if !opened, file.messages[i].isOpenedInReceive {
                 file.messages[i].opened = nil
                 file.messages[i].text = message.text
+                changed = true
             }
             if chat, !opened, file.messages[i].receiptRef == nil {
                 file.messages[i].receiptRef = ReadReceipt.ref(of: message, room: room)
+                changed = true
             }
             return .repeated(firstHeard: file.messages[i].recordedAt)
         }
         guard file.retention != .off else { return .new }
+        changed = true
         file.messages.append(StoredMessage(
             id: id, groupID: group.id, room: room.lowercased(), text: opened ? "" : message.text, sentAt: message.sentAt,
             recordedAt: now, repairedWord: message.repair?.replacement, duress: message.duress, timesHeard: 1,
@@ -311,6 +318,7 @@ final class GroupBook {
     }
 
     /// Unsent message text for a group (`nil` key: no group yet). Empty when none was saved.
+    /// The app no longer calls these two; tests use them to plant a draft as builds up to 15 did.
     func draft(for groupID: UUID?) throws -> String {
         try loadStore().drafts[Self.draftKey(groupID)] ?? ""
     }
@@ -363,16 +371,6 @@ final class GroupBook {
         try saveStore(file)
     }
 
-    // MARK: Relay
-
-    func relayStore() throws -> RelayStore { try loadStore().relay }
-
-    func saveRelay(_ relay: RelayStore) throws {
-        var file = try loadForChange()
-        file.relay = relay
-        try saveStore(file)
-    }
-
     // MARK: Storage
 
     private struct StoreFile: Codable {
@@ -380,7 +378,6 @@ final class GroupBook {
         var drafts: [String: String] = [:]
         var messages: [StoredMessage] = []
         var retention = Retention.standard
-        var relay = RelayStore()
         var activeGroupID: UUID?
         /// Identities (hashes, no text) of messages that must not be stored again, until the date.
         var forgotten: [String: Date] = [:]
@@ -396,9 +393,13 @@ final class GroupBook {
         mutating func purge(now: Date) {
             forgotten = forgotten.filter { $0.value > now }
             guard let keep = retention.seconds else { return }
-            let expired = messages.filter { now.timeIntervalSince($0.recordedAt) >= keep }
-            for m in expired { forgotten[m.id] = now.addingTimeInterval(Self.forgetFor) }
-            messages.removeAll { now.timeIntervalSince($0.recordedAt) >= keep }
+            // With "Don't keep", a sent message still waiting for a connection stays until it has gone out
+            // (or is deleted by hand): purging it would lose it without a word.
+            let due: (StoredMessage) -> Bool = {
+                now.timeIntervalSince($0.recordedAt) >= keep && !(keep == 0 && $0.outgoing == true && $0.via == "queued")
+            }
+            for m in messages where due(m) { forgotten[m.id] = now.addingTimeInterval(Self.forgetFor) }
+            messages.removeAll(where: due)
         }
 
         // Stores written before drafts, messages or retention existed lack those keys.
@@ -408,7 +409,6 @@ final class GroupBook {
             drafts = try c.decodeIfPresent([String: String].self, forKey: .drafts) ?? [:]
             messages = try c.decodeIfPresent([StoredMessage].self, forKey: .messages) ?? []
             retention = try c.decodeIfPresent(Retention.self, forKey: .retention) ?? .standard
-            relay = try c.decodeIfPresent(RelayStore.self, forKey: .relay) ?? RelayStore()
             activeGroupID = try c.decodeIfPresent(UUID.self, forKey: .activeGroupID)
             forgotten = try c.decodeIfPresent([String: Date].self, forKey: .forgotten) ?? [:]
             callSign = try c.decodeIfPresent(CallSign.self, forKey: .callSign)

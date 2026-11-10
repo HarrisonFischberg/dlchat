@@ -207,7 +207,8 @@ final class AppLock {
     }
 
     /// Seconds left to wait. A wall clock set back before the last wrong try starts the full wait again
-    /// (and saves that), and within one boot the monotonic clock can only lengthen the wait.
+    /// (and saves that), within one boot the monotonic clock can only lengthen the wait, and a restart of
+    /// the iPhone starts the full wait again too.
     private func remainingWait(_ failures: inout Failures) -> TimeInterval {
         guard let until = failures.until else { return 0 }
         let current = now()
@@ -221,8 +222,20 @@ final class AppLock {
             return wait
         }
         var left = until.timeIntervalSince(current)
-        if let seconds = failures.seconds, let at = failures.uptimeAtLast, uptime() >= at {
-            left = max(left, seconds - (uptime() - at))
+        if let seconds = failures.seconds, let at = failures.uptimeAtLast {
+            if uptime() >= at {
+                left = max(left, seconds - (uptime() - at))
+            } else {
+                // The iPhone restarted since the wrong try, so only the wall clock says how long ago it was,
+                // and that can be set forward by hand. The full wait starts again, once (this saves the new boot's clock).
+                let wait = Self.delay(afterFailures: failures.count)
+                failures.until = current.addingTimeInterval(wait)
+                failures.last = current
+                failures.seconds = wait
+                failures.uptimeAtLast = uptime()
+                saveFailures(failures)
+                return wait
+            }
         }
         return max(left, 0)
     }

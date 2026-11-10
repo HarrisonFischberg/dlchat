@@ -83,49 +83,31 @@ final class ComposeModel {
     /// Seals the text with the group's keys. Returns false and sets `problem` on failure.
     @discardableResult
     func prepareWords() -> Bool {
-        flush()
-        guard let group else { problem = "Create or join a group first."; return false }
-        do {
-            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            words = try Composer.compose(text: text, keys: keys, flags: flags)
-            problem = nil
-            return true
-        } catch {
-            problem = "Type a message with letters or numbers first."
-            return false
-        }
+        guard let made = sealActive({ try Composer.compose(text: text, keys: $0, flags: flags) }) else { return false }
+        words = made
+        return true
     }
 
     /// Seals the text as a QR code payload with the group's keys. Returns false and sets `problem` on failure.
     @discardableResult
     func prepareQR() -> Bool {
-        flush()
-        guard let group else { problem = "Create or join a group first."; return false }
-        do {
-            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            qr = try Composer.composeQR(text: text, keys: keys, flags: flags)
-            problem = nil
-            return true
-        } catch {
-            problem = "Type a message with letters or numbers first."
-            return false
-        }
+        guard let made = sealActive({ try Composer.composeQR(text: text, keys: $0, flags: flags) }) else { return false }
+        qr = made
+        return true
     }
 
     /// Seals the text as tone modem audio with the group's keys. Returns false and sets `problem` on failure.
     @discardableResult
     func prepareTone() -> Bool {
-        flush()
-        guard let group else { problem = "Create or join a group first."; return false }
-        do {
-            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return false }
-            tone = try Composer.composeTone(text: text, keys: keys, flags: flags)
-            problem = nil
-            return true
-        } catch {
-            problem = "Type a message with letters or numbers first."
-            return false
-        }
+        guard let made = sealActive({ try Composer.composeTone(text: text, keys: $0, flags: flags) }) else { return false }
+        tone = made
+        return true
+    }
+
+    /// Seals for the active group and the room picked on Send.
+    private func sealActive<T>(_ make: (Keys) throws -> T) -> T? {
+        guard let group else { flush(); problem = "Create or join a group first."; return nil }
+        return seal(for: group, room: room, make)
     }
 
     /// Send > Encrypt Words for a chosen chat: the text sealed as words for `target` and its `room`.
@@ -150,6 +132,9 @@ final class ComposeModel {
             let made = try make(keys)
             problem = nil
             return made
+        } catch ComposerError.tooLongForSound {
+            problem = "Too long for sound. Shorten the message to send it as sound."
+            return nil
         } catch {
             problem = "Type a message with letters or numbers first."
             return nil
@@ -166,17 +151,8 @@ final class ComposeModel {
 
     /// Seals the text as a Nearby wire message with the group's keys. Nil, with `problem` set, on failure.
     func prepareNearby() -> Data? {
-        flush()
-        guard let group else { problem = "Create or join a group first."; return nil }
-        do {
-            guard let keys = try groups.keys(for: group, room: group.rooms.contains(room) ? room : "") else { problem = "This group's key is missing. Join it again with its phrase."; return nil }
-            let frame = try Composer.composeNearby(text: text, keys: keys, flags: flags, callSign: groups.callSign)
-            problem = nil
-            return NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
-        } catch {
-            problem = "Type a message with letters or numbers first."
-            return nil
-        }
+        sealActive { try Composer.composeNearby(text: text, keys: $0, flags: flags, callSign: groups.callSign) }
+            .map { NearbyWire.wire(frame: $0, ttl: NearbyWire.startTTL) }
     }
 
     /// After a wipe: forget the text, the words and any pending save, and write nothing, so no draft

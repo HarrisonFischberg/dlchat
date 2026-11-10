@@ -468,3 +468,26 @@
 - The duplicate wipe button in Settings went; the "no accounts" note moved into What DLChat protects. Nothing removed: every option and its text is still there, at most one tap away.
 - The shield on the words read-out, QR and tones screens still opens the Safety sheet (same section) so a wipe never needs going back first.
 - UI tests follow the new places (fold taps, Settings instead of the shield). No new data flow.
+
+## 2026-11-10 Audit fixes (ponytail audit of build 17, owner said "fix everything")
+
+Report: /mnt/project-files/audits/ponytail-audit-build17.md. Written in a cloud container with no Swift toolchain: nothing here was compiled or run before the Mac test run recorded in the PR.
+
+- 1 Encrypt Sound: a message over one tone burst (239 bytes) is refused with "Too long for sound" instead of stopping the app (`ComposerError.tooLongForSound`).
+- 2 Meshtastic reader: numbers from a radio are clamped (`Int(clamping:)`), field numbers over 2^29 - 1 rejected.
+- 3 "Don't keep": a sent message still waiting for a connection survives the purge.
+- 4 Internet Messages contacts show six safety words (60 bits), the first three as before.
+- 5 Radio messages heard while the iPhone is locked wait in memory (up to 200) and are stored when the app is next in front; a message that could not be saved is not announced.
+- 6 A repeated chat message no longer rewrites the store or counts as heard again; key sets are cached in `GroupModel`.
+- 7 The relay sync time moves on only when every group's relays have sent all they stored (EOSE), not at the first message.
+- 8 A read-once message nothing took shows "not sent" (via "unsent").
+- 9 Disappearing Internet Messages are purged on every return to the app.
+- 10 The tone decoder tries candidates earliest first, so one buffer with two bursts gives both.
+- 11 Chat seals again when the new message would have the identity of one already stored.
+- 12 Internet Messages: a failed save is not acknowledged to a private relay.
+- 13 The radio's seen-packet list is capped at 2,000; channel numbers above 7 ignored.
+- 14 Deleted: `Mock.swift` + `SmokeTests`, `RelayStore` (kept `NearbyWire.startTTL`), its store field and wrappers. `ChannelSim` moved to the DLCore test target. `GroupBook.draft/setDraft` stay: ComposeModelTests use them to plant a build-15 draft.
+- 15 `ComposeModel.prepareWords/QR/Tone/Nearby` go through the one `seal` helper.
+- 16 PIN wait: a restart of the iPhone since the wrong try starts the full wait again (once).
+- 17 Last sync time now in the Keychain (data-inventory updated). The paired radio's Bluetooth identifier stays in UserDefaults on purpose: it must be readable while the iPhone is locked to reconnect, and it is a random per-phone number, not the radio's address.
+- 18 Tor control: bytes left from a timed-out command are dropped before the next command.

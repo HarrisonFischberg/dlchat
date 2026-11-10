@@ -46,6 +46,14 @@ final class OnlineModel {
     @ObservationIgnored private var graceTask: Task<Void, Never>?
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var seen: Set<String> = []
+    /// Groups whose relays have handed over everything stored since the last `refresh()`.
+    @ObservationIgnored private var caughtUp: Set<UUID> = []
+    /// Sealed messages that could not be opened or saved because the iPhone was locked (its keys and store
+    /// cannot be read then). Memory only; tried again when the app is next in front.
+    @ObservationIgnored private var heldWires: [Data] = []
+    static let maxHeldWires = 200
+    /// False while the iPhone is locked. Tests replace it.
+    @ObservationIgnored var canReadKeys: () -> Bool = { UIApplication.shared.isProtectedDataAvailable }
     @ObservationIgnored private var torStarting = false
     /// Bumped whenever Tor is turned off or wiped, so a start that finishes late is ignored.
     @ObservationIgnored private var torRun = 0
@@ -72,6 +80,7 @@ final class OnlineModel {
         torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
         relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
+        defaults.removeObject(forKey: Self.syncKey)  // older builds kept the last sync time in plain settings
         cloudOn = CloudCarrier.isConfigured && defaults.bool(forKey: Self.cloudKey)
         cloud = CloudCarrier(defaults: defaults)
         cloud.onEvent = { [weak self] in self?.receive($0) }
@@ -91,6 +100,7 @@ final class OnlineModel {
                   let keys = try? self.groups.keys(for: group) else { return [] }
             return (try? Online.authEvents(challenge: challenge, relay: url, keys: [keys])) ?? []
         }
+        pool.onCaughtUp = { [weak self] in self?.noteCaughtUp(groupID) }
         pool.onConnected = { [weak self] _ in
             guard let self else { return }
             let count = self.pools.values.map(\.connectedCount).max() ?? 0
@@ -104,7 +114,25 @@ final class OnlineModel {
     private func disconnectAll() {
         pools.values.forEach { $0.disconnect() }
         pools = [:]
+        caughtUp = []
         connected = 0
+    }
+
+    /// When this phone last had everything its relays hold. Kept in the Keychain (this device only, never in
+    /// a backup), not in plain settings: it tells when the app was last used.
+    private var lastSync: Date? {
+        guard let data = try? groups.vault.secret(account: Self.syncKey),
+              let seconds = String(data: data, encoding: .utf8).flatMap({ TimeInterval($0) }) else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    /// A relay of this group has sent everything it stored. Only once every group has heard that does the
+    /// next launch start from now: moving it on at the first message would skip older ones that a slower
+    /// relay had not handed over yet.
+    private func noteCaughtUp(_ groupID: UUID) {
+        caughtUp.insert(groupID)
+        guard !pools.isEmpty, caughtUp.isSuperset(of: pools.keys) else { return }
+        try? groups.vault.setSecret(Data(String(Date().timeIntervalSince1970).utf8), account: Self.syncKey)
     }
 
     var isOn: Bool { enabled == true }
@@ -219,6 +247,7 @@ final class OnlineModel {
         guard !value else {
             endBackgroundTask()
             active = true
+            storeHeldWires()
             refresh()
             return
         }
@@ -257,7 +286,8 @@ final class OnlineModel {
             if !torFailed { startTor() }
             return
         }
-        let last = defaults.object(forKey: Self.syncKey) as? Date ?? Date().addingTimeInterval(-Online.lifetime)
+        let last = lastSync ?? Date().addingTimeInterval(-Online.lifetime)
+        caughtUp = []  // each subscription below makes the relays send their stored events again
         let urls = relays.compactMap(URL.init(string:))
         let keyed = groups.groups.compactMap { group in (try? groups.keys(for: group)).map { (group.id, $0) } }
         for (id, pool) in pools where !keyed.contains(where: { $0.0 == id }) { pool.disconnect(); pools[id] = nil }
@@ -289,8 +319,9 @@ final class OnlineModel {
     func send(wire: Data, keySet: KeySet, sentBy: String? = nil, useRelays: Bool = true, skipping: Set<String> = []) async -> Int {
         guard let message = Receiver.readNearby(wire: wire, trying: [keySet.keys]) else { return 0 }
         let keep = groups.retention != .off
+        let transientID = UUID().uuidString
         if message.readOnce {
-            transient.append(StoredMessage(id: UUID().uuidString, groupID: keySet.groupID, room: keySet.room, text: message.text,
+            transient.append(StoredMessage(id: transientID, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress,
                                            timesHeard: 1, outgoing: true, via: "online", replyTo: message.replyTo?.fingerprint))
         } else if keep {
@@ -298,12 +329,15 @@ final class OnlineModel {
         }
         guard isOn, useRelays, let event = try? Online.event(wire: wire, keys: keySet.keys) else {
             if !keep, !message.readOnce { showUnkept(message, keySet, via: sentBy, relays: nil) }
+            if message.readOnce { settleTransient(transientID, via: sentBy, relays: nil) }
             return 0
         }
         seen.insert(event.id)
         var accepted = await pool(for: keySet.groupID).publish(event, skipping: skipping)
         if cloudOn, let mailbox = event.tags.first?.last, await cloud.send(event, mailbox: mailbox) { accepted += 1 }
-        if !message.readOnce {
+        if message.readOnce {
+            settleTransient(transientID, via: route(sentBy: sentBy, relays: accepted), relays: accepted > 0 ? accepted : nil)
+        } else {
             if keep {
                 groups.recordSent(message, from: keySet, via: route(sentBy: sentBy, relays: accepted) ?? "queued", relays: accepted)
             } else {
@@ -318,6 +352,14 @@ final class OnlineModel {
     private func route(sentBy: String?, relays: Int) -> String? {
         let parts = [sentBy, relays > 0 ? (torOn ? "online-tor" : "online-direct") : nil].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "+")
+    }
+
+    /// A read-once message is never stored, so it cannot wait in the queue: once sending is over its bubble
+    /// says how it left, or "unsent" when nothing took it, instead of "sending" for ever.
+    private func settleTransient(_ id: String, via: String?, relays: Int?) {
+        guard let i = transient.firstIndex(where: { $0.id == id }) else { return }
+        transient[i].via = via ?? "unsent"
+        transient[i].relays = relays
     }
 
     /// Retention off: a sent message is shown for this session only. One that nothing took is stored
@@ -393,7 +435,24 @@ final class OnlineModel {
         // Marked seen only once it opens, so a forged event reusing a real id cannot block the real one.
         guard let opened = Online.wire(from: event, trying: masterKeys), store(wire: opened.wire, id: event.id) else { return }
         seen.insert(event.id)
-        defaults.set(Date(), forKey: Self.syncKey)
+    }
+
+    /// A sealed message the radio heard. The radio can stay connected while the iPhone is locked, when
+    /// neither the keys nor the store can be read: the message waits in memory until the app is in front.
+    func storeFromRadio(_ wire: Data) {
+        let locked = !canReadKeys() || (groups.keySets().isEmpty && !groups.groups.isEmpty)
+        if locked { hold(wire) } else { store(wire: wire) }
+    }
+
+    private func hold(_ wire: Data) {
+        if heldWires.count < Self.maxHeldWires, !heldWires.contains(wire) { heldWires.append(wire) }
+    }
+
+    private func storeHeldWires() {
+        guard !heldWires.isEmpty, canReadKeys() else { return }
+        let wires = heldWires
+        heldWires = []
+        wires.forEach { store(wire: $0) }
     }
 
     /// A sealed Nearby wire message from any carrier (relays, a Meshtastic radio): stored, or kept
@@ -418,9 +477,13 @@ final class OnlineModel {
                                            callSign: message.callSign, replyTo: message.replyTo?.fingerprint))
             arrivals += 1
             Notifier.newMessage()
-        } else if groups.record(message, from: keySet, chat: true) == .new {
-            arrivals += 1
-            Notifier.newMessage()
+        } else {
+            // Not saved (the store is locked): keep the sealed bytes and try again, and announce nothing yet.
+            guard let result = groups.recordChat(message, from: keySet) else { hold(wire); return true }
+            if result == .new {
+                arrivals += 1
+                Notifier.newMessage()
+            }
         }
         return true
     }
@@ -453,9 +516,12 @@ final class OnlineModel {
         [Self.enabledKey, Self.relaysKey, Self.syncKey, Self.cloudKey, Self.torKey].forEach(defaults.removeObject(forKey:))
         enabled = nil
         relays = Self.defaultRelays
+        try? groups.vault.removeSecret(account: Self.syncKey)
         transient = []
         unkept = []
         seen = []
+        heldWires = []
+        caughtUp = []
         connected = 0
     }
 }

@@ -70,7 +70,7 @@ public enum Meshtastic {
                 guard let p = Reader.fields(packet) else { return nil }
                 let from = p.fixed32(1) ?? 0
                 guard let decoded = p.bytes(4), let d = Reader.fields(decoded) else { return .other }  // encrypted for a channel we lack
-                return .packet(from: from, port: Int(d.varint(1) ?? 0), payload: d.bytes(2) ?? Data())
+                return .packet(from: from, port: Int(clamping: d.varint(1) ?? 0), payload: d.bytes(2) ?? Data())
             case (3, .bytes(let info)):
                 guard let m = Reader.fields(info) else { return nil }
                 return .myInfo(nodeNum: UInt32(truncatingIfNeeded: m.varint(1) ?? 0))
@@ -255,7 +255,8 @@ public enum Meshtastic {
                 return nil
             }
             while i < b.count {
-                guard let key = varint(), key >> 3 > 0 else { return nil }
+                // Protobuf field numbers stop at 2^29 - 1; a larger one is not a real message.
+                guard let key = varint(), key >> 3 > 0, key >> 3 < 1 << 29 else { return nil }
                 let number = Int(key >> 3)
                 switch key & 7 {
                 case 0:

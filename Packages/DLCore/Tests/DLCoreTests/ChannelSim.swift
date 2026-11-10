@@ -1,4 +1,5 @@
 import Foundation
+@testable import DLCore
 
 /// A seeded model of a voice radio channel, used to measure the modem. It is
 /// evidence about the modem, not about real radios. The same profile and the

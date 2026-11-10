@@ -69,6 +69,30 @@ final class MeshtasticTests: XCTestCase {
         XCTAssertNil(Meshtastic.parse(Data([0x80])))              // varint never ends
     }
 
+    /// A radio (or a fake one) can send any 64-bit number where a small one is expected.
+    func testHugeNumbersFromARadioAreClampedNotACrash() {
+        var decoded = Meshtastic.Writer(); decoded.varint(field: 1, .max); decoded.bytes(field: 2, Data([1]))
+        var packet = Meshtastic.Writer(); packet.fixed32(field: 1, 7); packet.bytes(field: 4, decoded.data)
+        packet.varint(field: 9, 0); packet.varint(field: 15, .max)
+        var from = Meshtastic.Writer(); from.bytes(field: 2, packet.data)
+        guard case .packet(7, let port, _)? = Meshtastic.parse(from.data) else { return XCTFail("not a packet") }
+        XCTAssertEqual(port, Int.max)
+        XCTAssertEqual(Meshtastic.packet(fromRadio: from.data)?.port, Int.max)
+        XCTAssertEqual(Meshtastic.packet(fromRadio: from.data)?.hops, Int.max)
+
+        var node = Meshtastic.Writer(); node.varint(field: 1, 5); node.varint(field: 9, .max)
+        var info = Meshtastic.Writer(); info.bytes(field: 4, node.data)
+        XCTAssertEqual(Meshtastic.meshNode(fromNodeInfo: info.data)?.hops, Int.max)
+
+        var lora = Meshtastic.Writer(); lora.varint(field: 1, 1); lora.varint(field: 2, .max)
+        XCTAssertNil(Meshtastic.presetName(currentLoRa: lora.data))
+
+        // Field number 2^29 (one past protobuf's largest), wire type 0, value 0.
+        XCTAssertNil(Meshtastic.Reader.fields(Data([0x80, 0x80, 0x80, 0x80, 0x10, 0x00])))
+        // The largest real field number still reads.
+        XCTAssertEqual(Meshtastic.Reader.fields(Data([0xF8, 0xFF, 0xFF, 0xFF, 0x0F, 0x00]))?.first?.number, (1 << 29) - 1)
+    }
+
     func testRoundTripsADLChatWire() throws {
         let keys = Keys(phrase: try Phrase.generate(words: 10))
         let wire = NearbyWire.wire(frame: try Composer.composeNearby(text: "need water at north gate", keys: keys), ttl: 0)

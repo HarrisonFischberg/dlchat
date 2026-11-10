@@ -223,7 +223,7 @@ struct DirectContactDetails: View {
     }
 }
 
-/// The three safety words, with what to do with them.
+/// The safety words (six for a contact), with what to do with them.
 struct SafetyWordsPanel: View {
     let words: [String]
 

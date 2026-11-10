@@ -212,7 +212,7 @@ final class DecryptedStaysOutOfChatTests: XCTestCase {
         let soundText = try XCTUnwrap(compose.sealedSound(for: group, room: ""))
         for text in [wordsText, soundText] {
             // What the carrier (relay or radio) delivers: the chat message holding the encrypted frame.
-            let wire = NearbyWire.wire(frame: try Composer.composeNearby(text: text, keys: keySet.keys, flags: 0), ttl: RelayStore.startTTL)
+            let wire = NearbyWire.wire(frame: try Composer.composeNearby(text: text, keys: keySet.keys, flags: 0), ttl: NearbyWire.startTTL)
             let carried = try XCTUnwrap(Receiver.readNearby(wire: wire, trying: [keySet.keys]))
             XCTAssertEqual(groups.record(carried, from: keySet), .new)
         }

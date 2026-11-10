@@ -14,6 +14,8 @@ final class RelayPool {
     var onEvent: ((Online.Event) -> Void)?
     /// Called when the number of connected relays changes.
     var onConnected: ((Int) -> Void)?
+    /// Called when a relay has sent every stored event for our subscription (NIP-01 "EOSE").
+    var onCaughtUp: (() -> Void)?
     /// NIP-42: sign-in events for a relay's challenge (one per mailbox we read).
     var authEvents: ((String, URL) -> [Online.Event])?
 
@@ -45,6 +47,7 @@ final class RelayPool {
             let relay = RelayConnection(url: url, session: session)
             relay.onEvent = { [weak self] in self?.onEvent?($0) }
             relay.onOpenChange = { [weak self] in self.map { $0.onConnected?($0.connectedCount) } }
+            relay.onCaughtUp = { [weak self] in self?.onCaughtUp?() }
             relay.authEvents = { [weak self] challenge, url in self?.authEvents?(challenge, url) ?? [] }
             relay.filter = filter
             relays[url.absoluteString] = relay
@@ -111,6 +114,7 @@ final class RelayConnection {
     var filter: [String: Any]?
     var onEvent: ((Online.Event) -> Void)?
     var onOpenChange: (() -> Void)?
+    var onCaughtUp: (() -> Void)?
     var authEvents: ((String, URL) -> [Online.Event])?
     private var challenge: String?
     private var authed = false
@@ -230,11 +234,13 @@ final class RelayConnection {
             #if DEBUG
             print("RELAY \(url.absoluteString) CLOSED: \(array.dropFirst())")
             #endif
+        case "EOSE":
+            onCaughtUp?()
         default:
             #if DEBUG
             if type == "NOTICE" { print("RELAY \(url.absoluteString) \(type): \(array.dropFirst())") }
             #endif
-            break  // EOSE, NOTICE, CLOSED: nothing to do
+            break  // NOTICE and anything else: nothing to do
         }
     }
 

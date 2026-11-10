@@ -10,7 +10,7 @@ import Foundation
 /// non-coherent (energy per tone), which survives clipping and level changes.
 ///
 /// The decoder searches receiver clock drift of +-2% in 0.2% steps: a fast or slow clock stretches
-/// both symbol time and tone pitch. Only a simulator has measured this (`ChannelSim`).
+/// both symbol time and tone pitch. Only a simulator has measured this (`ChannelSim`, in the tests).
 public enum Modem {
     public static let sampleRate = 8000.0
     public static let maxPayload = 255 - bodyParity
@@ -184,7 +184,9 @@ public final class ModemDecoder {
         }
     }
 
-    /// Hop positions where the unscaled tone energies look like the preamble, best first.
+    /// Hop positions where the unscaled tone energies look like the preamble: the best four, earliest first.
+    /// Earliest first because `feed` drops everything before a decoded burst: tried by score, a later burst
+    /// in the same buffer (a sound file holds them all at once) could be decoded first and erase an earlier one.
     private func candidates(_ x: UnsafePointer<Float>, count: Int) -> [Int] {
         let bank = Modem.banks[Modem.gridCenter]
         let hops = (count - bank.length) / Modem.hop + 1
@@ -209,7 +211,7 @@ public final class ModemDecoder {
             let near = max(0, h - 6)...min(scores.count - 1, h + 6)
             if near.allSatisfy({ scores[$0] <= scores[h] }) { found.append((h, scores[h])) }
         }
-        return found.sorted { $0.1 > $1.1 }.prefix(4).map { $0.0 }
+        return found.sorted { $0.1 > $1.1 }.prefix(4).map { $0.0 }.sorted()
     }
 
     private func symbolPosition(_ bank: ToneBank, start: Int, index: Int) -> Int {

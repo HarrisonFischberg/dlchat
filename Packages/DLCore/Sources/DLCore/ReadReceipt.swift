@@ -49,7 +49,7 @@ public enum ReadReceipt {
         for ref in refs { body.append(ref & ((1 << UInt64(refBits)) - 1), width: refBits) }
         let frame = try Frame.seal(body: WordCodec.pad(body, tagBits: QRTransport.tagBits), sentAt: sentAt,
                                    keys: keys, tagBits: QRTransport.tagBits)
-        return NearbyWire.wire(frame: Data(frame.bits.bytes), ttl: RelayStore.startTTL)
+        return NearbyWire.wire(frame: Data(frame.bits.bytes), ttl: NearbyWire.startTTL)
     }
 
     /// Opens a receipt. Nil for anything else, including every ordinary message.
