@@ -43,6 +43,10 @@ final class MeshtasticModel {
     /// Other radios this radio has heard, for the Mesh Map. Memory only; cleared on forget and wipe.
     private(set) var nodes: [UInt32: MeshNode] = [:]
     static let maxNodes = 1000
+    /// Sealed packets remembered so a repeat from another hop is not handled twice.
+    static let maxSeen = 2000
+    /// A Meshtastic radio has 8 channels (index 0 to 7).
+    static let maxChannels: UInt32 = 8
 
     // MARK: Meshtastic chats (plain Meshtastic text, not sealed with a DLChat phrase)
 
@@ -465,6 +469,9 @@ final class MeshtasticModel {
     }
 
     private func receive(_ wire: Data) {
+        // A busy or hostile mesh must not grow this without end. After a reset a late repeat is
+        // handed on once more; the message store drops it by its identity.
+        if seen.count >= Self.maxSeen { seen.removeAll() }
         guard seen.insert(wire).inserted else { return }  // our own echo, or a repeat from another hop
         onWire?(wire)
     }
@@ -598,6 +605,7 @@ extension MeshtasticModel {
     }
 
     private func noteChannel(_ raw: Data, index: UInt32) {
+        guard index < Self.maxChannels else { return }  // a radio has 8 channels; more is not a real radio
         channels.removeAll { $0.index == index }
         if let info = Meshtastic.channelInfo(raw) { channels.append(info) }
         channels.sort { $0.index < $1.index }

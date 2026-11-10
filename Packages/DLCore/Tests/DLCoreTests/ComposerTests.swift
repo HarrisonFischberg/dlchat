@@ -22,6 +22,14 @@ final class ComposerTests: XCTestCase {
         }
     }
 
+    func testAToneMessageOverOneBurstThrowsInsteadOfStoppingTheApp() throws {
+        let long = String(repeating: "zebra quartz ", count: 160)
+        XCTAssertThrowsError(try Composer.composeTone(text: long, keys: keys)) {
+            XCTAssertEqual($0 as? ComposerError, .tooLongForSound)
+        }
+        XCTAssertFalse(try Composer.composeTone(text: "need water at north gate", keys: keys).isEmpty)
+    }
+
     func testCountIsZeroWithoutLettersOrDigits() {
         XCTAssertEqual(Composer.wordCount(text: ""), 0)
         XCTAssertEqual(Composer.wordCount(text: "  \n ?! "), 0)

@@ -89,6 +89,14 @@ final class ModemTests: XCTestCase {
         XCTAssertEqual(heard, [Data(a), Data(b)])
     }
 
+    func testTwoBurstsFedInOnePieceBothComeOutInOrder() {
+        var rng = SplitMix64(seed: 21)
+        // As a sound file gives them: everything in one call. The second is longer and louder in the scan.
+        let a = payload(&rng, count: 24), b = payload(&rng, count: 60)
+        let stream = silence(0.3) + Modem.encode(a).map { $0 * 0.4 } + silence(0.5) + Modem.encode(b) + silence(0.2)
+        XCTAssertEqual(ModemDecoder().feed(stream), [Data(a), Data(b)])
+    }
+
     func testNoiseAndSilenceGiveNoFrames() {
         var rng = SplitMix64(seed: 12)
         let noise = (0..<80_000).map { _ in Float(rng.gaussian()) * 0.3 }

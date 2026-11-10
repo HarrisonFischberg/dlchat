@@ -1,5 +1,10 @@
 import Foundation
 
+public enum ComposerError: Error, Equatable {
+    /// The sealed message is longer than one tone burst can carry.
+    case tooLongForSound
+}
+
 /// Plain text to the spoken words of a sealed voice message (tag 64 bits), and the word count before sealing.
 public enum Composer {
     public static let voiceTagBits = 64
@@ -37,6 +42,9 @@ public enum Composer {
     public static func composeToneFrame(text: String, keys: Keys, sentAt: Date = Date(), flags: UInt8 = 0) throws -> Frame {
         let tagBits = QRTransport.tagBits
         let body = WordCodec.pad(try TextCodec.encode(text), tagBits: tagBits)
-        return try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
+        let frame = try Frame.seal(body: body, flags: flags, sentAt: sentAt, keys: keys, tagBits: tagBits)
+        // `Modem.encode` stops the app on a frame over one burst, so refuse it here.
+        guard frame.bits.bytes.count <= Modem.maxPayload else { throw ComposerError.tooLongForSound }
+        return frame
     }
 }

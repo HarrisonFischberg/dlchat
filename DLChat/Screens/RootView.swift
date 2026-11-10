@@ -48,15 +48,15 @@ struct RootView: View {
         _decode = State(initialValue: decodeModel)
         let composeModel = ComposeModel(groups: model)
         _compose = State(initialValue: composeModel)
-        // Nearby phones was removed: drop its old setting and any frames it held for passing on.
+        // Nearby phones was removed: drop its old setting. Frames it held for passing on are no longer read
+        // from the store, so they go the next time the store is saved.
         UserDefaults.standard.removeObject(forKey: "relayOn")
-        if !model.relayStore().entries.isEmpty { model.saveRelay(RelayStore()) }
         let onlineModel = OnlineModel(groups: model)
         _online = State(initialValue: onlineModel)
         let directModel = DirectModel(online: onlineModel, vault: model.vault)
         _direct = State(initialValue: directModel)
         let meshModel = MeshtasticModel()
-        meshModel.onWire = { onlineModel.store(wire: $0) }
+        meshModel.onWire = { onlineModel.storeFromRadio($0) }
         meshModel.useArchive(MeshArchiveFile(vault: model.vault))  // kept Meshtastic chats, only if the person chose to keep them
         _mesh = State(initialValue: meshModel)
         let appLock = AppLock(vault: model.vault) {
@@ -393,7 +393,7 @@ struct RootView: View {
             if phase == .inactive, lock.biometricPromptOpen { faceIDSheetUp = true; return }
             if phase == .active, faceIDSheetUp { faceIDSheetUp = false; return }
             faceIDSheetUp = false
-            if phase != .active { compose.flush() } else { groups.purgeExpired(); Notifier.clear() }
+            if phase != .active { compose.flush() } else { groups.purgeExpired(); direct.purgeExpired(); Notifier.clear() }
             online.setActive(phase == .active)
             direct.setActive(phase == .active)
             if phase == .background { lock.lock() }
@@ -432,6 +432,7 @@ struct RootView: View {
             compose.syncGroup()
             decode.refreshKeys()
             groups.purgeExpired()
+            direct.purgeExpired()
             online.setActive(scenePhase == .active)
             direct.setActive(scenePhase == .active)
             switch start {

@@ -59,7 +59,7 @@ public struct OwnQueue: Codable, Equatable, Sendable {
 // MARK: Invite
 
 /// A one-time contact invite: `dlchat://contact#<base64url>`, shown as a QR code or sent as a link.
-/// Whoever opens it first becomes the contact; both phones then show the same three safety words,
+/// Whoever opens it first becomes the contact; both phones then show the same six safety words,
 /// which the two people read to each other to be sure nobody else took it.
 public struct DirectInvite: Equatable, Sendable {
     public let identity: Data      // X25519, also the first ratchet key
@@ -180,12 +180,16 @@ public struct DirectContact: Codable, Equatable, Identifiable, Sendable {
     /// The pending invite this contact came from (inviter side), so a second copy of the first message is ignored.
     public let inviteID: UUID?
 
-    /// Three list words both phones show; read them to each other once.
+    /// Six list words both phones show; read them to each other once.
+    ///
+    /// Six, not three: whoever answers an invite picks their key after seeing the inviter's, so someone who
+    /// took the invite could try keys until three words (30 bits) matched. Sixty bits is out of reach for that.
+    /// The first three are the words builds up to 17 showed, so an older phone's three still match.
     public var safetyWords: [String] {
         let pair = [identityPublic, theirIdentity].sorted { $0.lexicographicallyPrecedes($1) }
         let digest = Array(SHA256.hash(data: Data("DLChat/direct/v1/safety".utf8) + pair[0] + pair[1]))
-        let value = digest.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-        return [22, 12, 2].map { WordList.word(at: Int((value >> UInt32($0)) & 1023)) }
+        let value = digest.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return [54, 44, 34, 24, 14, 4].map { WordList.word(at: Int((value >> UInt64($0)) & 1023)) }
     }
 
     var wrapKey: Data { DirectKDF.hkdf(contactSecret, info: "DLChat/direct/v1/wrap") }

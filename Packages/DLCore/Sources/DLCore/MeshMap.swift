@@ -134,7 +134,7 @@ extension Meshtastic {
         let (lat, lon) = coordinates(position)
         let heard = n.fixed32(5).flatMap { $0 == 0 ? nil : Date(timeIntervalSince1970: TimeInterval($0)) }
         return MeshNode(num: num, longName: user.string(2) ?? "", shortName: user.string(3) ?? "",
-                        latitude: lat, longitude: lon, lastHeard: heard, hops: n.lastVarint(9).map(Int.init),
+                        latitude: lat, longitude: lon, lastHeard: heard, hops: n.lastVarint(9).map { Int(clamping: $0) },
                         publicKey: user.lastBytes(8), source: .radio)
     }
 

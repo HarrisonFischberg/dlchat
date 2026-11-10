@@ -103,6 +103,14 @@ final class ToneAudioTests: XCTestCase {
         XCTAssertNotNil(compose.problem)
     }
 
+    func testAMessageTooLongForOneBurstIsRefusedNotACrash() throws {
+        let (_, compose) = try makeModels()
+        compose.text = String(repeating: "zebra quartz ", count: 160)
+        XCTAssertFalse(compose.prepareTone())
+        XCTAssertEqual(compose.problem, "Too long for sound. Shorten the message to send it as sound.")
+        XCTAssertTrue(compose.tone.isEmpty)
+    }
+
     func testWipeForgetsThePreparedTone() throws {
         let (_, compose) = try makeModels()
         compose.text = "hello"

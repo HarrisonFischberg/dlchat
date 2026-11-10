@@ -33,6 +33,8 @@ final class GroupModel {
     /// Unsent Send text per group (`nil` key: no group yet). Memory only: a crash, kill or relaunch
     /// leaves no draft behind (Harold's rule: nothing from Send or Receive survives the app closing).
     @ObservationIgnored private var drafts: [UUID?: String] = [:]
+    /// The key sets for `groups` as last read, see `keySets()`. Dropped on every `reload()`, so on a wipe too.
+    @ObservationIgnored private var keySetCache: (groups: [ChatGroup], sets: [KeySet])?
 
     init(vault: Vault = Vault()) {
         self.vault = vault
@@ -61,6 +63,7 @@ final class GroupModel {
     }
 
     func reload() {
+        keySetCache = nil
         do {
             groups = try book.groups()
             activeID = try book.activeGroupID()
@@ -97,14 +100,20 @@ final class GroupModel {
     /// Every key set a received message could belong to: each group's default room, then its named rooms.
     /// Order matches `Receiver`'s `keysIndex`.
     func keySets() -> [KeySet] {
+        if let keySetCache, keySetCache.groups == groups { return keySetCache.sets }
         var out: [KeySet] = []
+        var wanted = 0
         for group in groups {
             for room in [""] + group.rooms {
+                wanted += 1
                 if let keys = try? book.keys(for: group, room: room) {
                     out.append(KeySet(groupID: group.id, groupName: group.name, room: room, keys: keys))
                 }
             }
         }
+        // Every received message asks for these, and each ask was several Keychain reads. Kept only when
+        // complete: a locked iPhone reads none, and that must not be remembered as "no keys".
+        if out.count == wanted { keySetCache = (groups, out) }
         return out
     }
 
@@ -175,6 +184,22 @@ final class GroupModel {
         return (try? book.record(message, group: group, room: keySet.room, opened: opened, chat: chat)) ?? .new
     }
 
+    /// A message that came in by a chat carrier (relays, radio). Nil when it could not be saved (the store
+    /// cannot be read while the iPhone is locked), so the caller keeps it and tries again instead of
+    /// announcing a message that is not there.
+    func recordChat(_ message: ReadMessage, from keySet: KeySet) -> RecordResult? {
+        guard let group = groups.first(where: { $0.id == keySet.groupID }) else { return nil }
+        guard let result = try? book.record(message, group: group, room: keySet.room, chat: true) else { return nil }
+        chatVersion += 1
+        return result
+    }
+
+    /// True when the store already holds a message with this identity (same 5-minute slot, salt, flags and text).
+    func holds(_ message: ReadMessage, from keySet: KeySet) -> Bool {
+        let id = StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room)
+        return ((try? book.messages(groupID: keySet.groupID)) ?? []).contains { $0.id == id }
+    }
+
     /// Deleted, purged or already read once: a relay's copy is not shown again.
     func isForgotten(_ message: ReadMessage, from keySet: KeySet) -> Bool {
         (try? book.isForgotten(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))) ?? false
@@ -183,10 +208,6 @@ final class GroupModel {
     func forget(_ message: ReadMessage, from keySet: KeySet) {
         try? book.forget(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))
     }
-
-    func relayStore() -> RelayStore { (try? book.relayStore()) ?? RelayStore() }
-
-    func saveRelay(_ relay: RelayStore) { try? book.saveRelay(relay) }
 
     /// Received chat messages only (export); sent ones live in the chat, and Receive keeps no words.
     func messages() -> [StoredMessage] { ((try? book.messages()) ?? []).filter { !$0.isOutgoing && !$0.isOpenedInReceive } }
@@ -224,7 +245,7 @@ final class GroupModel {
 
     /// Every group's receipt keys, in group order, for opening a receipt.
     func receiptKeySets() -> [(groupID: UUID, keys: Keys)] {
-        groups.compactMap { group in ((try? book.keys(for: group)) ?? nil).map { (group.id, $0.receiptKeys) } }
+        keySets().filter { $0.room.isEmpty }.map { ($0.groupID, $0.keys.receiptKeys) }
     }
 
     func applyReceipt(_ receipt: ReadReceipt.Opened, groupID: UUID) {

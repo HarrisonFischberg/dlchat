@@ -84,7 +84,12 @@ final class DirectTests: XCTestCase {
     func testHandshakeGivesBothSidesTheSameSafetyWordsAndRoutes() throws {
         let (ana, ben, pending) = try pair()
         XCTAssertEqual(ana.safetyWords, ben.safetyWords)
-        XCTAssertEqual(ana.safetyWords.count, 3)
+        XCTAssertEqual(ana.safetyWords.count, 6)
+        // The first three are the words builds up to 17 showed (the top 30 bits of the same hash).
+        let pair = [ana.identityPublic, ana.theirIdentity].sorted { $0.lexicographicallyPrecedes($1) }
+        let digest = Array(SHA256.hash(data: Data("DLChat/direct/v1/safety".utf8) + pair[0] + pair[1]))
+        let old = digest.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        XCTAssertEqual(Array(ana.safetyWords.prefix(3)), [22, 12, 2].map { WordList.word(at: Int((old >> UInt32($0)) & 1023)) })
         XCTAssertEqual(ana.name, "Ben")
         XCTAssertEqual(ben.name, "Ana")
         XCTAssertEqual(ana.theirRoute, .both)

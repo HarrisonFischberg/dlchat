@@ -48,11 +48,11 @@ extension Meshtastic {
         let hopLimit = p.lastVarint(9), hopStart = p.lastVarint(15)
         let hops: Int? = {
             guard let start = hopStart, let limit = hopLimit, start > 0, start >= limit else { return nil }
-            return Int(start - limit)
+            return Int(clamping: start - limit)
         }()
         let rx = p.fixed32(7).flatMap { $0 == 0 ? nil : Date(timeIntervalSince1970: TimeInterval($0)) }
         return Packet(from: p.fixed32(1) ?? 0, to: p.fixed32(2) ?? 0, channel: UInt32(truncatingIfNeeded: p.lastVarint(3) ?? 0),
-                      id: p.fixed32(6) ?? 0, port: Int(d.lastVarint(1) ?? 0), payload: d.lastBytes(2) ?? Data(),
+                      id: p.fixed32(6) ?? 0, port: Int(clamping: d.lastVarint(1) ?? 0), payload: d.lastBytes(2) ?? Data(),
                       requestID: d.fixed32(6) ?? 0, pkiEncrypted: (p.lastVarint(17) ?? 0) != 0, received: rx, hops: hops)
     }
 
@@ -154,7 +154,7 @@ extension Meshtastic {
     public static func presetName(currentLoRa raw: Data?) -> String? {
         guard let lora = raw.flatMap(Reader.fields), (lora.lastVarint(1) ?? 0) != 0 else { return nil }
         let names = ["LongFast", "LongSlow", "VLongSlow", "MediumSlow", "MediumFast", "ShortSlow", "ShortFast", "LongMod", "ShortTurbo"]
-        let preset = Int(lora.lastVarint(2) ?? 0)
+        let preset = Int(clamping: lora.lastVarint(2) ?? 0)
         return names.indices.contains(preset) ? names[preset] : nil
     }
 }

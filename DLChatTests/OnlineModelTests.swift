@@ -232,12 +232,61 @@ final class OnlineModelTests: XCTestCase {
         let accepted = await send("still goes out", from: a)
         XCTAssertEqual(accepted, 0)
         XCTAssertEqual(a.groups.chatMessages(groupID: groupID).map(\.via), ["queued"])
+        // Coming back to the app purges what "Don't keep" does not keep. The waiting message must survive that.
+        a.groups.purgeExpired()
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).map(\.via), ["queued"])
 
         a.online.setEnabled(false)
         let keySet = a.groups.keySets().first { $0.room == "" }!
         await a.online.send(wire: wire("by radio", from: a), keySet: keySet, sentBy: "radio")
         XCTAssertEqual(a.online.unkept.map(\.text), ["by radio"])
         XCTAssertEqual(a.groups.chatMessages(groupID: groupID).count, 1, "the radio message is not stored")
+    }
+
+    /// The radio can stay connected while the iPhone is locked, when keys and store cannot be read.
+    func testRadioMessageHeardWhileLockedIsHeldAndStoredOnUnlock() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let nowhere = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: nowhere), b = try phone(phrase, relay: nowhere)
+        let groupID = a.groups.groups[0].id
+        let sealed = wire("heard in a pocket", from: b)
+        var unlocked = false
+        a.online.canReadKeys = { unlocked }
+        a.online.storeFromRadio(sealed)
+        a.online.storeFromRadio(sealed)  // a repeat from another hop
+        XCTAssertTrue(a.groups.chatMessages(groupID: groupID).isEmpty)
+        XCTAssertEqual(a.online.arrivals, 0, "nothing is announced before it is saved")
+
+        unlocked = true
+        a.online.setActive(true)
+        XCTAssertEqual(a.groups.chatMessages(groupID: groupID).map(\.text), ["heard in a pocket"])
+        XCTAssertEqual(a.online.arrivals, 1)
+    }
+
+    /// Relays hand every recent message over again at each launch: a repeat must not rewrite the store.
+    func testARepeatedChatMessageDoesNotRewriteTheStore() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let nowhere = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: nowhere), b = try phone(phrase, relay: nowhere)
+        let sealed = wire("once is enough", from: b)
+        XCTAssertTrue(a.online.store(wire: sealed))
+        let stamp = a.groups.vault.stamp()
+        XCTAssertNotNil(stamp)
+        XCTAssertTrue(a.online.store(wire: sealed))
+        XCTAssertEqual(a.groups.vault.stamp(), stamp)
+        let kept = a.groups.chatMessages(groupID: a.groups.groups[0].id)
+        XCTAssertEqual(kept.map(\.text), ["once is enough"])
+        XCTAssertEqual(kept.first?.timesHeard, 1)
+        XCTAssertEqual(a.online.arrivals, 1)
+    }
+
+    /// A read-once message is never stored, so it cannot wait in the queue: its bubble must say it did not go.
+    func testReadOnceThatNothingTookSaysNotSent() async throws {
+        let a = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
+        a.online.setEnabled(true); a.online.setActive(true)
+        let accepted = await send("burn after reading", from: a, readOnce: true)
+        XCTAssertEqual(accepted, 0)
+        XCTAssertEqual(a.online.transient.map(\.via), ["unsent"])
     }
 
     func testEachGroupHasItsOwnSocketAndAsksOnlyForItsOwnMailboxes() async throws {

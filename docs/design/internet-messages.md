@@ -30,7 +30,7 @@ returns to the drawer. Sections collapse (remembered in UserDefaults, no content
 - **Handshake**: the accepter makes its own identity, `SK = HKDF(X25519(idB, idA), salt: invite secret)`,
   and starts the ratchet as initiator with a KEM encapsulation to the invite's ML-KEM key. Its first
   message (a hello carrying its identity, route, queue and name) is sealed with a key from the invite
-  secret and sent to the invite's mailbox/queue. Both phones then show 3 safety words from both identities.
+  secret and sent to the invite's mailbox/queue. Both phones then show 6 safety words from both identities (3 until build 17; the first three are unchanged).
 - **Ratchet**: Signal's Double Ratchet (X25519, HKDF-SHA256, HMAC chains, ChaCha20-Poly1305, header as
   AD, up to 1000 skipped keys). Post-quantum step: every new sending chain also encapsulates an ML-KEM-768
   secret to the peer's newest KEM key and mixes it into the root KDF with the DH output; every message

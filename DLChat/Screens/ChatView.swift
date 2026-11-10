@@ -172,7 +172,7 @@ struct ChatView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
-                let stuck = m.via == "queued" && !online.isOn
+                let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
                 Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(stuck ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
                 if m.duress {
                     Label("Sent under pressure", systemImage: "exclamationmark.triangle")
@@ -349,6 +349,7 @@ struct ChatView: View {
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
+            case "unsent": parts.append("not sent: nothing took it. Send it again.")
             case "nearby": parts.append("sent nearby")
             case let via?:
                 // Name every route that took it: the radio, and relays with or without Tor.
@@ -427,9 +428,15 @@ enum ChatSender {
                      relaysAllSkipped: Bool = false, replyTo: ReplyTo? = nil) -> String? {
         guard let keySet = groups.keySets().first(where: { $0.groupID == group.id && $0.room == room })
         else { return "This group's key is missing. Join it again with its phrase." }
-        guard let frame = try? Composer.composeNearby(text: text, keys: keySet.keys, flags: flags, replyTo: replyTo, callSign: groups.callSign)
-        else { return "Type a message with letters or numbers first." }
-        let wire = NearbyWire.wire(frame: frame, ttl: RelayStore.startTTL)
+        // Two equal messages in one 5-minute slot differ only by a 6-bit random number. 1 time in 64 it comes
+        // out the same, and the second would be taken for a repeat of the first: seal again until it is new here.
+        var wire = Data()
+        for _ in 0..<8 {
+            guard let frame = try? Composer.composeNearby(text: text, keys: keySet.keys, flags: flags, replyTo: replyTo, callSign: groups.callSign)
+            else { return "Type a message with letters or numbers first." }
+            wire = NearbyWire.wire(frame: frame, ttl: NearbyWire.startTTL)
+            guard let sealed = Receiver.readNearby(wire: wire, trying: [keySet.keys]), groups.holds(sealed, from: keySet) else { break }
+        }
         // Every carrier drops a frame over this size, so say so before the field is cleared.
         guard wire.count <= NearbyWire.maxBytes else {
             return "Too long to send by chat. Shorten it by about \((wire.count - NearbyWire.maxBytes) * 100 / wire.count + 1)%."
