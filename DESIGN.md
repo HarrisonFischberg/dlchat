@@ -100,10 +100,18 @@ components:
     border: "1.5pt {colors.ash}; 2pt neon-green when focused"
     rounded: "{rounded.key}"
     padding: "18pt"
-  log-row:
-    backgroundColor: "none; {colors.panel} band on your own lines"
+  bubble-mine:
+    backgroundColor: "{colors.panel}"
     textColor: "{colors.bone}"
-    border: "1pt {colors.hairline} rule under each row"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
+    align: "trailing"
+  bubble-theirs:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
+    align: "leading"
   tag:
     backgroundColor: "the friend's call sign colour; outline only for YOU"
     textColor: "{colors.graphite}"
@@ -173,7 +181,7 @@ Call sign colours (eight, `CallSignPalette`) carry graphite letters at 9.6:1 or 
 
 ## Layout
 
-A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (four lines; longer text scrolls inside, so the deck never moves while typing) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. Log rows run edge to edge. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
+A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (four lines; longer text scrolls inside, so the deck never moves while typing) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
 
 ## Elevation & Depth
 
@@ -202,8 +210,8 @@ A 64pt Panel key with an Edge bezel, one symbol over a Footnote label. Used in a
 ### Readout (`Readout`) (signature)
 A Well window with an Edge bezel: a number in SF Mono and up to two legend lines. Send shows "19 WORDS TO SAY / TO MAPLE STREET"; Encrypt Sound shows the seconds of sound; the PIN pad uses the same window for the digits keyed so far. The number rolls when it changes; with Reduce Motion it changes at once.
 
-### Log (`LogRow`, `YouTag`, `CallSignBadge`)
-Every chat (group, Meshtastic, Internet Messages) is a log. Each row: the time in a mono gutter, who in a tag (a friend's call sign in their colour, or an outlined YOU), what was said in Body, then how it travelled in a caps legend ("SENT 3 RELAYS VIA TOR", "WAITING FOR A CONNECTION"). Your own rows sit on a Panel band. A message that will not go out turns its legend coral with a warning triangle. At accessibility sizes the time moves above the row. Long press gives Copy, Reply, Delete; swipe right replies.
+### Chat bubbles (`LogRow`, `CallSignBadge`)
+Every chat (group, Meshtastic, Internet Messages) is laid out like Messages (owner request, 2026-11-11): your messages on the right on a raised Panel key, everyone else's on the left in a recessed Well, both with an Edge bezel and 8pt corners. Sides differ by place and fill, never by colour alone. A friend's call sign tag (or radio name) heads their bubble where there is more than one other person; then what was said in Body, how it travelled in a caps legend ("SENT 3 RELAYS VIA TOR", "WAITING FOR A CONNECTION"), and the day and time in mono at the foot. A message that will not go out turns its legend coral with a warning triangle. Long press gives Copy, Reply, Delete; swipe right replies. A tap on encrypted words or an encrypted sound opens a small menu on that bubble (Copy, Decrypt) and nothing else; a tap outside closes it.
 
 ### Meters (`SegmentMeter`, `DLMeterStyle`)
 The read-out's progress is one segment per group of three words, lit green up to the current one, with the count beside it. Playback and microphone level are a squared bar.
@@ -216,6 +224,8 @@ Panel fill, 8pt corners, 18pt padding, Title 2 text. Focus: Neon Green 2pt edge.
 
 ### Navigation
 A four-segment slider at the top (Send, Receive, Chat, Map) with mono caps labels: the selected segment is a Bone key with Graphite text that slides between segments, so green stays reserved. The top bar holds only Lock and Settings, squared keys at top right. Groups, Internet Messages and Meshtastic chats are reached from the Chat tab alone; its drawer ends the group section with "Manage groups", which opens the group list as a sheet. Only the highlight animates when switching; the screen below swaps at once.
+
+An open conversation goes back to the Chats list by its "Chats" link or by a swipe right from the left edge, which follows the finger (`EdgeSwipeBack`; Reduce Motion swaps at once). The connection status at the top of a chat is one folded line that opens only when tapped, over the messages, so the list never moves. Manage (the group list) is a small caps key in the DL Group Chats header.
 
 ### Hold-to-wipe
 A Panel bar with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture. It is on the lock screen and in Safety, as before.
