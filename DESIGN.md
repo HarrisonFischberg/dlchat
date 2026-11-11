@@ -173,7 +173,7 @@ Call sign colours (eight, `CallSignPalette`) carry graphite letters at 9.6:1 or 
 
 ## Layout
 
-A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (three lines, growing with the text to six, then it scrolls inside) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. Log rows run edge to edge. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
+A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (four lines; longer text scrolls inside, so the deck never moves while typing) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. Log rows run edge to edge. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
 
 ## Elevation & Depth
 

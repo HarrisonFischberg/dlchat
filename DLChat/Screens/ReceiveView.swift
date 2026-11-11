@@ -88,8 +88,8 @@ struct ReceiveView: View {
         // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
         TextField("Paste encrypted words", text: $pasted, axis: .vertical)
             .focused($pasteFocused)
-            // The same compact box as Send: three lines, taller with the words up to six, then it scrolls inside.
-            .lineLimit(3...6)
+            // The same compact box as Send: four lines; more words scroll inside.
+            .lineLimit(4, reservesSpace: true)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .dlField(focused: pasteFocused) { pasteFocused = true }
             .accessibilityIdentifier("paste-field")

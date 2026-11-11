@@ -491,8 +491,9 @@ private struct SendView: View {
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                // A compact box: three lines to start, taller with the text up to six, then it scrolls inside.
-                .lineLimit(3...6)
+                // A compact box of four lines; longer text scrolls inside, so the deck below never moves while typing.
+                // (A box that grows, `.lineLimit(3...6)`, fails the system accessibility audit on this screen.)
+                .lineLimit(4, reservesSpace: true)
                 .dlField(focused: focused) { focused = true }
                 // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
                 .onChange(of: compose.text) { _, text in
