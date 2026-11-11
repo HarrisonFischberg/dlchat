@@ -67,7 +67,7 @@ Store lane (the `one-command-release` skill) instead of submitting by hand.
 
 ## Model Routing and Sub-Agents
 
-The main session runs Fable 5.2 as orchestrator (default set in `.claude/settings.json`). It plans, makes judgment calls, edits small things itself, and merges results. Sub-agents live in `.claude/agents/`.
+The main session is the orchestrator. It plans, makes judgment calls, edits small things itself, and merges results. Sub-agents live in `.claude/agents/`.
 
 | Work | Agent | Model |
 |---|---|---|
