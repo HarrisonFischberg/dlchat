@@ -38,10 +38,10 @@ struct DLButtonStyle: ButtonStyle {
             .padding(.vertical, DLSpace.xs)
             .padding(.horizontal, DLSpace.lg)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-            .background(fill, in: Capsule())
+            .background(fill, in: DLLook.pill)
             .overlay {
                 if kind != .primary || !enabled {
-                    Capsule().stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
+                    DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
                 }
             }
             .dlGlow(kind == .primary && enabled)
@@ -113,8 +113,8 @@ struct WordChip: View {
             .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
-            .background(Color.dlPanel, in: Capsule())
-            .overlay(Capsule().stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
+            .background(Color.dlPanel, in: DLLook.pill)
+            .overlay(DLLook.pill.stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
             .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
@@ -134,8 +134,8 @@ struct ModeSwitch: View {
                         .minimumScaleFactor(0.7).lineLimit(1)
                         .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(mode == i ? Color.dlText : Color.dlPanel, in: Capsule())
-                        .overlay { if contrast == .increased && mode != i { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: DLLook.pill)
+                        .overlay { if contrast == .increased && mode != i { DLLook.pill.stroke(Color.dlSoft, lineWidth: 2) } }
                 }
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
@@ -167,18 +167,18 @@ struct TabSlider: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selection == i {
-                                Capsule().fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
+                                (DLLook.current == .a ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(DLLook.pill)).fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
                             }
                         }
-                        .contentShape(Capsule())
+                        .contentShape(DLLook.pill)
                 }
                 .accessibilityAddTraits(selection == i ? .isSelected : [])
             }
         }
         // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
         .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
-        .background(Color.dlPanel, in: Capsule())
-        .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+        .background(Color.dlPanel, in: DLLook.pill)
+        .overlay { DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
     }
 }
 
@@ -187,13 +187,29 @@ struct GroupPill: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
+        if DLLook.current == .b {
+            // Loud and Clear: the group is a caps line, not a container.
+            Button(action: { Haptics.tap(); action() }) {
+                HStack(spacing: 6) {
+                    Text(name.uppercased()).dlCaps(.footnote)
+                    Image(systemName: "chevron.down").font(.dl(.caption, .bold))
+                }
+                .foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Group \(name). Open group details")
+        } else {
+            pill
+        }
+    }
+
+    private var pill: some View {
         Button(action: { Haptics.tap(); action() }) {
             Label(name, systemImage: "person.3.fill")
                 .font(.dl(.headline))
                 .foregroundStyle(Color.dlText)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                .background(Color.dlPanel, in: Capsule())
-                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+                .background(Color.dlPanel, in: DLLook.pill)
+                .overlay { DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
         }
         .accessibilityLabel("Group \(name). Open group details")
     }
@@ -235,9 +251,9 @@ struct HoldToWipeButton: View {
                         .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
                 }
             }
-            .background(Color.dlPanel, in: Capsule())
-            .clipShape(Capsule())
-            .contentShape(Capsule())
+            .background(Color.dlPanel, in: DLLook.pill)
+            .clipShape(DLLook.pill)
+            .contentShape(DLLook.pill)
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 held = false
@@ -293,5 +309,123 @@ struct RetentionPicker: View {
 
     private func choose(_ new: Retention) {
         if isShorter(new) { pending = new } else { groups.setRetention(new); changed() }
+    }
+}
+
+// MARK: Design exploration (`-design A|B|C`)
+
+/// B, Loud and Clear: the sections as plain words; the chosen one is bone, bold and underlined.
+struct TextTabs: View {
+    @Binding var selection: Int
+    let labels: [String]
+
+    var body: some View {
+        HStack(spacing: DLSpace.lg) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button { Haptics.select(); selection = i } label: {
+                    Text(labels[i])
+                        .font(.dl(.title2, selection == i ? .bold : .medium))
+                        .foregroundStyle(selection == i ? Color.dlText : Color.dlSoft)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(minHeight: DLSize.control)
+                        .overlay(alignment: .bottom) { if selection == i { Rectangle().fill(Color.dlText).frame(height: 2) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == i ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// C, Glovebox: the sections as a bottom bar of big keys with icons.
+struct BottomTabs: View {
+    @Binding var selection: Int
+    let labels: [String]
+    private let icons = ["arrow.up.circle", "arrow.down.circle", "bubble.left.and.bubble.right", "map"]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(labels.indices, id: \.self) { i in
+                Button { Haptics.select(); selection = i } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: icons[i]).symbolVariant(selection == i ? .fill : .none)
+                            .font(.system(.title2, design: .rounded).weight(.semibold)).frame(height: 28)
+                        Text(labels[i].uppercased()).dlCaps(.caption2).accessibilityLabel(labels[i])
+                    }
+                    .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .background { if selection == i { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.dlText) } }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == i ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// A's squared keys and C's big tiles: an icon over a label. `primary` is the one green action.
+struct DLTileStyle: ButtonStyle {
+    var primary = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let tile = DLLook.current == .c
+        let shape = RoundedRectangle(cornerRadius: tile ? 24 : 8, style: .continuous)
+        let on = primary && enabled
+        configuration.label
+            .font(.dl(tile ? .headline : .footnote, tile ? .bold : .semibold))
+            .foregroundStyle(!enabled ? Color.dlSoft : primary ? Color.dlNight : Color.dlText)
+            .frame(maxWidth: .infinity, minHeight: tile ? 120 : DLSize.primary, alignment: tile ? .leading : .center)
+            .background(on ? Color.dlGo : Color.dlPanel, in: shape)
+            .overlay { if !tile && !on { shape.stroke(enabled ? Color.dlEdge : Color.dlHairline, lineWidth: 1) } }
+            .dlGlow(on)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+/// The label inside a `DLTileStyle` button.
+struct TileLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        if DLLook.current == .c {
+            VStack(alignment: .leading, spacing: DLSpace.xs) {
+                Image(systemName: icon).font(.system(.title, design: .rounded).weight(.semibold)).accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(DLSpace.md)
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.dl(.title3, .semibold)).frame(height: 26).accessibilityHidden(true)
+                Text(title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 4).padding(.vertical, DLSpace.xs)
+        }
+    }
+}
+
+/// B's quiet secondary action: a full-width text row with a chevron and a rule under it.
+struct DLRowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label.font(.dl(.title3, .semibold))
+            Spacer()
+            Image(systemName: "chevron.right").font(.dl(.subheadline, .bold)).foregroundStyle(Color.dlSoft).accessibilityHidden(true)
+        }
+        .foregroundStyle(enabled ? Color.dlText : Color.dlSoft)
+        .frame(minHeight: 52)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: 1) }
+        .contentShape(Rectangle())
+        .opacity(configuration.isPressed ? 0.6 : 1)
+        .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }

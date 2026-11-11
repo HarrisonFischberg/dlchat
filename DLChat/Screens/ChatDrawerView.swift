@@ -189,7 +189,7 @@ struct ChatBackBar: View {
                     Text("Chats").font(.dl(.headline))
                     UnreadBadge(count: totalUnread)
                 }
-                .foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control).contentShape(Rectangle())
+                .foregroundStyle(DLLook.current == .base ? Color.dlGo : Color.dlText).frame(minHeight: DLSize.control).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(totalUnread > 0 ? "Chats, \(totalUnread) unread" : "Chats")

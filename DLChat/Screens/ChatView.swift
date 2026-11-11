@@ -127,7 +127,7 @@ struct ChatView: View {
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: DLSpace.sm) {
+                LazyVStack(spacing: DLLook.current == .a ? 0 : DLLook.current == .b ? DLSpace.lg : DLSpace.sm) {
                     if messages.isEmpty {
                         note("No messages yet. Say hello.")
                     }
@@ -137,7 +137,8 @@ struct ChatView: View {
                             .id(m.id).transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .padding(DLSpace.md)
+                // A's log rows and B's outgoing slab run to the screen edge.
+                .padding(.horizontal, DLLook.current == .a || DLLook.current == .b ? 0 : DLSpace.md).padding(.vertical, DLSpace.md)
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("chat-scroll")
@@ -147,57 +148,31 @@ struct ChatView: View {
 
     private func bubble(_ m: StoredMessage, proxy: ScrollViewProxy) -> some View {
         let mine = m.isOutgoing
-        return HStack {
-            if mine { Spacer(minLength: 48) }
-            // Yours: bone with dark ink. Received: panel with a hairline. The tight corner points at the speaker.
-            let warn: Color = mine ? .dlWarnOnBone : .dlWarn
-            let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
-                                               bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
-            let carried = ChatCarry.parse(m.text)
-            let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
-                if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
-                if m.replyTo != nil { quote(of: m, mine: mine, proxy: proxy) }
-                if let carried {
-                    carriedLabel(carried, mine: mine)
-                // Words travel lowercase, so the note comes back (sent or received) as "decrypted".
-                } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame {
-                    // Receive > Acknowledged: only this note, never the decrypted words.
-                    Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
-                        .font(.dl(.body, .semibold)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                        .accessibilityIdentifier("chat-decrypted")
-                } else {
-                    // Copy lives in the long-press menu (with Reply and Delete), so no text selection here.
-                    Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
-                let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
-                Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(stuck ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
-                if m.duress {
-                    Label("Sent under pressure", systemImage: "exclamationmark.triangle")
-                        .font(.dl(.caption, .semibold)).foregroundStyle(warn)
+        let carried = ChatCarry.parse(m.text)
+        return Group {
+            switch DLLook.current {
+            case .a: logRow(m, carried: carried, proxy: proxy)
+            case .b: transcriptLine(m, carried: carried, proxy: proxy)
+            case .c: discBubble(m, carried: carried, proxy: proxy)
+            case .base:
+                HStack {
+                    if mine { Spacer(minLength: 48) }
+                    // Yours: bone with dark ink. Received: panel with a hairline. The tight corner points at the speaker.
+                    let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
+                                                       bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
+                    let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                        // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
+                        if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
+                        said(m, carried: carried, onBone: mine, proxy: proxy)
+                        meta(m, onBone: mine)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(mine ? Color.dlText : Color.dlPanel, in: shape)
+                    .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
+                    interactive(content, m, carried: carried, shape: AnyShape(shape))
+                    if !mine { Spacer(minLength: 48) }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(mine ? Color.dlText : Color.dlPanel, in: shape)
-            .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
-            .overlay { if flashed == m.id { shape.stroke(Color.dlGo, lineWidth: 2) } }
-            Group {
-                if let carried {
-                    // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
-                    Button { Haptics.tap(); tapped(carried) } label: { content }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
-                        .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
-                } else {
-                    content
-                }
-            }
-            // Long press: Copy, Reply, Delete. The lift shows only the bubble, not the row around it.
-            .contentShape(.contextMenuPreview, shape)
-            .contextMenu { menu(for: m, carried: carried) }
-            if !mine { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel((mine ? "You: " : m.callSign.map { "From \($0.letters): " } ?? "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". "
@@ -205,6 +180,163 @@ struct ChatView: View {
         .accessibilityAction(named: "Reply") { if canReply(m) { reply(to: m) } }
         .accessibilityAction(named: "Show original") { if let original = original(of: m) { jump(to: original, proxy: proxy) } }
         .accessibilityAction(named: "Delete") { deleting = m }
+    }
+
+    /// What the message says: the quote it answers, then carried words or sound, the Decrypted note, or the text.
+    @ViewBuilder private func said(_ m: StoredMessage, carried: ChatCarry.Carried?, onBone: Bool, font: Font.TextStyle = .body,
+                                   proxy: ScrollViewProxy) -> some View {
+        if m.replyTo != nil { quote(of: m, mine: onBone, proxy: proxy) }
+        if let carried {
+            carriedLabel(carried, mine: onBone)
+        // Words travel lowercase, so the note comes back (sent or received) as "decrypted".
+        } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame {
+            // Receive > Acknowledged: only this note, never the decrypted words.
+            Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
+                .font(.dl(font, .semibold)).foregroundStyle(onBone ? Color.dlNight : Color.dlText)
+                .accessibilityIdentifier("chat-decrypted")
+        } else {
+            // Copy lives in the long-press menu (with Reply and Delete), so no text selection here.
+            Text(m.text).font(.dl(font, onBone ? .medium : .regular)).foregroundStyle(onBone ? Color.dlNight : Color.dlText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The small line under a message (time, route, read) and the pressure mark.
+    @ViewBuilder private func meta(_ m: StoredMessage, onBone: Bool, time: Bool = true, caps: Bool = false) -> some View {
+        let warn: Color = onBone ? .dlWarnOnBone : .dlWarn
+        // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
+        let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
+        let line = detail(m, time: time)
+        if !line.isEmpty {
+            Group {
+                if caps { Text(line.uppercased()).dlCaps(.caption) } else { Text(line).font(.dl(.caption, .semibold)) }
+            }
+            .foregroundStyle(stuck ? warn : (onBone ? Color.dlInkSoft : Color.dlSoft))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if m.duress {
+            Label("Sent under pressure", systemImage: "exclamationmark.triangle")
+                .font(.dl(.caption, .semibold)).foregroundStyle(warn)
+        }
+    }
+
+    /// One tap on carried words or sound; long press for Copy, Reply, Delete. The lift shows only `shape`.
+    private func interactive(_ content: some View, _ m: StoredMessage, carried: ChatCarry.Carried?, shape: AnyShape) -> some View {
+        Group {
+            if let carried {
+                // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
+                Button { Haptics.tap(); tapped(carried) } label: { content }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
+                    .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
+            } else {
+                content
+            }
+        }
+        .overlay { if flashed == m.id { shape.stroke(Color.dlGo, lineWidth: 2) } }
+        .contentShape(.contextMenuPreview, shape)
+        .contextMenu { menu(for: m, carried: carried) }
+    }
+
+    // MARK: Design exploration (`-design A|B|C`)
+
+    /// A, Faceplate: the chat as a transmission log. Time in a mono gutter, who in a squared tag,
+    /// the route in caps under the text; your own lines sit on a panel band.
+    private func logRow(_ m: StoredMessage, carried: ChatCarry.Carried?, proxy: ScrollViewProxy) -> some View {
+        let mine = m.isOutgoing
+        let row = HStack(alignment: .firstTextBaseline, spacing: DLSpace.sm) {
+            Text(clock(m)).font(.system(.caption, design: .monospaced).weight(.medium)).foregroundStyle(Color.dlSoft)
+                .frame(minWidth: 44, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                if mine {
+                    Text("YOU").dlCaps(.caption).foregroundStyle(Color.dlText)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .overlay { RoundedRectangle(cornerRadius: 3).stroke(Color.dlSoft, lineWidth: 1) }
+                } else if let sign = m.callSign {
+                    CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign")
+                }
+                said(m, carried: carried, onBone: false, proxy: proxy)
+                meta(m, onBone: false, time: false, caps: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.sm)
+        .background(mine ? Color.dlPanel : Color.clear)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: 1) }
+        return interactive(row, m, carried: carried, shape: AnyShape(Rectangle()))
+    }
+
+    /// B, Loud and Clear: what friends said is large type on the bare screen under their call sign;
+    /// what you said is a bone slab that runs off the right edge, on its way out.
+    private func transcriptLine(_ m: StoredMessage, carried: ChatCarry.Carried?, proxy: ScrollViewProxy) -> some View {
+        let mine = m.isOutgoing
+        let slab = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: DLRadius.bubble, style: .continuous)
+        return HStack(spacing: 0) {
+            if mine {
+                Spacer(minLength: 64)
+                let content = VStack(alignment: .leading, spacing: 4) {
+                    said(m, carried: carried, onBone: true, font: .title3, proxy: proxy)
+                    meta(m, onBone: true)
+                }
+                .padding(.leading, DLSpace.lg).padding(.trailing, DLSpace.md).padding(.vertical, 14)
+                .background(Color.dlText, in: slab)
+                interactive(content, m, carried: carried, shape: AnyShape(slab))
+            } else {
+                let content = VStack(alignment: .leading, spacing: 4) {
+                    if let sign = m.callSign {
+                        HStack(spacing: 6) {
+                            Circle().fill(CallSignPalette.color(sign.color)).frame(width: 8, height: 8)
+                            Text(sign.letters).dlCaps(.footnote).foregroundStyle(CallSignPalette.color(sign.color))
+                        }
+                        .accessibilityIdentifier("chat-callsign")
+                    }
+                    said(m, carried: carried, onBone: false, font: .title3, proxy: proxy)
+                    meta(m, onBone: false)
+                }
+                .padding(.leading, DLSpace.md)
+                interactive(content, m, carried: carried, shape: AnyShape(Rectangle()))
+                Spacer(minLength: 48)
+            }
+        }
+    }
+
+    /// C, Glovebox: chunky bubbles; each friend gets a disc in their call sign colour, and the small print sits outside.
+    private func discBubble(_ m: StoredMessage, carried: ChatCarry.Carried?, proxy: ScrollViewProxy) -> some View {
+        let mine = m.isOutgoing
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: mine ? 24 : 8,
+                                           bottomTrailingRadius: mine ? 8 : 24, topTrailingRadius: 24, style: .continuous)
+        let body = VStack(alignment: .leading, spacing: 4) { said(m, carried: carried, onBone: mine, proxy: proxy) }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(mine ? Color.dlText : Color.dlPanel, in: shape)
+        return HStack(alignment: .bottom, spacing: DLSpace.xs) {
+            if mine { Spacer(minLength: 48) } else {
+                ZStack {
+                    Circle().fill(m.callSign.map { CallSignPalette.color($0.color) } ?? Color.dlPanel)
+                    if let sign = m.callSign {
+                        Text(sign.letters.prefix(1)).font(.system(.headline, design: .rounded).weight(.bold)).foregroundStyle(Color.dlNight)
+                    } else {
+                        Image(systemName: "person.fill").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
+                    }
+                }
+                .frame(width: 36, height: 36).accessibilityHidden(true)
+                // Lines up with the bubble, not with the small print under it.
+                .padding(.bottom, 20)
+            }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                if !mine, let sign = m.callSign {
+                    Text(sign.letters).dlCaps(.caption).foregroundStyle(CallSignPalette.color(sign.color))
+                        .padding(.leading, DLSpace.xs).accessibilityIdentifier("chat-callsign")
+                }
+                interactive(body, m, carried: carried, shape: AnyShape(shape))
+                HStack(spacing: DLSpace.xs) { meta(m, onBone: false) }.padding(.horizontal, DLSpace.xs)
+            }
+            if !mine { Spacer(minLength: 32) }
+        }
+    }
+
+    private func clock(_ m: StoredMessage) -> String {
+        let when = m.isOutgoing ? m.recordedAt : m.sentAt
+        return when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .numeric, time: .shortened)
     }
 
     // MARK: Long press
@@ -340,12 +472,12 @@ struct ChatView: View {
         }
     }
 
-    private func detail(_ m: StoredMessage) -> String {
+    private func detail(_ m: StoredMessage, time: Bool = true) -> String {
         var parts: [String] = []
         if !m.room.isEmpty { parts.append("Room \(m.room)") }
         // Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
         let when = m.isOutgoing ? m.recordedAt : m.sentAt
-        parts.append(when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .abbreviated, time: .shortened))
+        if time { parts.append(when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .abbreviated, time: .shortened)) }
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
@@ -534,7 +666,7 @@ private struct ChatComposer: View {
                 } label: {
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
-                        .background(Color.dlGo, in: Circle())
+                        .background(Color.dlGo, in: DLLook.current == .a ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(Circle()))
                         .dlGlow(compose.count > 0, radius: 10)
                 }
                 .disabled(compose.count == 0)
@@ -544,8 +676,10 @@ private struct ChatComposer: View {
             }
             // One pill holds read-once, the field and Send; it grows into a rounded box for long text.
             .padding(4)
-            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
+            .background(DLLook.current == .b ? Color.clear : Color.dlPanel, in: RoundedRectangle.panel())
+            // B: no box, only a rule above the message line.
+            .overlay(RoundedRectangle.panel().stroke(DLLook.current == .b ? Color.clear : Color.dlHairline, lineWidth: 1))
+            .overlay(alignment: .top) { if DLLook.current == .b { Rectangle().fill(Color.dlEdge).frame(height: 1) } }
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }
