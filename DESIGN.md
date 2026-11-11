@@ -121,7 +121,7 @@ DLChat looks and behaves like the front panel of a handheld radio: squared keys 
 Everything sits on near-black graphite. Controls are slightly lighter panels with a hairline bezel. Two soft colours (graphite and bone) carry the screen; one loud neon green says "do this" or "this is live", and a single coral says "something is wrong or destructive". Motion is short and physical and never decorates.
 
 **Key Characteristics:**
-- Message on top, control deck at the bottom: the message module takes the height, then the readout, the keys, and one green bar in reach of a thumb.
+- Message on top in a compact box, the control deck straight under it: the readout, the keys, and one green bar.
 - Controls are at least 48pt; bars and keys are 64pt, so gloves work.
 - Dark only in v1 (a deliberate choice for night use). The app forces the dark appearance; a light theme is a later decision.
 - Words are the content: when a word is being read aloud it is shown at display size.
@@ -173,7 +173,7 @@ Call sign colours (eight, `CallSignPalette`) carry graphite letters at 9.6:1 or 
 
 ## Layout
 
-A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. Send and Receive are at least one screen tall: the message module takes whatever height is left, so there is no empty band, and the deck (readout, keys, primary bar) sits at the bottom. With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. Log rows run edge to edge. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
+A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (three lines, growing with the text to eight, then it scrolls inside) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. Log rows run edge to edge. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
 
 ## Elevation & Depth
 

@@ -81,15 +81,13 @@ extension ButtonStyle where Self == DLButtonStyle {
 struct DLFieldStyle: ViewModifier {
     var focused: Bool
     var minHeight: CGFloat = 0
-    /// Takes whatever height is left (Send's message module), instead of only its own.
-    var fills = false
     /// Focuses the field from anywhere in the box. The text field is smaller than the box (padding, minHeight),
     /// so without this a tap there misses it, or hits a screen's dismiss-keyboard gesture.
     var onTap: (() -> Void)?
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
             .font(.dl(.title2))
             .foregroundStyle(Color.dlText)
             .padding(18)
@@ -118,8 +116,8 @@ struct ChatBoxStyle: ViewModifier {
 extension View {
     func chatBox() -> some View { modifier(ChatBoxStyle()) }
 
-    func dlField(focused: Bool, minHeight: CGFloat = 0, fills: Bool = false, onTap: (() -> Void)? = nil) -> some View {
-        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, fills: fills, onTap: onTap))
+    func dlField(focused: Bool, minHeight: CGFloat = 0, onTap: (() -> Void)? = nil) -> some View {
+        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, onTap: onTap))
     }
 }
 

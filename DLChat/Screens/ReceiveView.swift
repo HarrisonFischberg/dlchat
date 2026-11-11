@@ -33,7 +33,7 @@ struct ReceiveView: View {
     private var enteringWords: Bool { decode.wordByWord || !decode.entered.isEmpty }
 
     var body: some View {
-        // As on Send: the page is at least a screen tall, so the paste module fills it and the deck sits at the bottom.
+        // As on Send: a compact paste box with the deck straight under it.
         GeometryReader { geo in
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
@@ -88,9 +88,10 @@ struct ReceiveView: View {
         // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
         TextField("Paste encrypted words", text: $pasted, axis: .vertical)
             .focused($pasteFocused)
-            .lineLimit(4, reservesSpace: true)
+            // The same compact box as Send: three lines, taller with the words up to eight, then it scrolls inside.
+            .lineLimit(3...8)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
-            .dlField(focused: pasteFocused, minHeight: 140, fills: true) { pasteFocused = true }
+            .dlField(focused: pasteFocused) { pasteFocused = true }
             .accessibilityIdentifier("paste-field")
         if let soundNote {
             Label(soundNote, systemImage: "exclamationmark.triangle").font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)

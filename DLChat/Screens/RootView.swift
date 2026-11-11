@@ -477,23 +477,23 @@ private struct SendView: View {
         // Scrolls only when the content does not fit (large text), so the top bar stays on screen. One copy of
         // `content`: ViewThatFits built two message fields on one focus flag, so focus could land on the hidden one.
         GeometryReader { geo in
-            ScrollView { content.frame(minHeight: geo.size.height) }
+            ScrollView { content.frame(minHeight: geo.size.height, alignment: .top) }
                 .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         }
     }
 
     private var off: Bool { compose.count == 0 || compose.group == nil }
 
-    /// Message on top, control deck at the bottom: the message module takes all the height between them.
+    /// Message on top, the control deck straight under it.
     private var content: some View {
         VStack(spacing: DLSpace.md) {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                // Scrolls inside past five lines, so the deck below never moves while typing.
-                .lineLimit(5, reservesSpace: true)
-                .dlField(focused: focused, minHeight: 140, fills: true) { focused = true }
+                // A compact box: three lines to start, taller with the text up to eight, then it scrolls inside.
+                .lineLimit(3...8)
+                .dlField(focused: focused) { focused = true }
                 // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
                 .onChange(of: compose.text) { _, text in
                     guard text.contains(where: \.isNewline) else { return }
