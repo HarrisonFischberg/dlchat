@@ -47,22 +47,26 @@ Suggested answers, question by question:
 | Does it qualify for an exemption in Category 5, Part 2 of the US EAR? | No. Its main purpose is private messaging, so the usual exemptions (authentication only, copy protection, banking) do not fit |
 | Does it use proprietary encryption not accepted as standard by international bodies? | No. Every algorithm is a published standard (AES, SHA-2, HKDF, HPKE, X25519, secp256k1, TLS inside Tor) |
 | Does it use standard encryption instead of, or in addition to, Apple's? | Yes (OpenSSL inside Tor, and secp256k1) |
-| Will it be available in France? | If yes, Apple asks for the French encryption declaration. Simplest for 1.0: leave France out of Pricing and Availability |
+| Will it be available in France? | No. France is off the country list |
 
-What follows from those answers:
+What follows from those answers (corrected 2026-11-10 after filing them):
 
-- `ITSAppUsesNonExemptEncryption` in `Config/Info-extra.plist` is `NO` today. That was the
-  owner's TestFlight answer from before Tor and the relays were added. With the answers above it
-  should be `YES`, and App Store Connect will then ask the questions for each build. Build 19
-  (version 1.0) was uploaded with the old `NO` so that it could be attached. Change the key and
-  upload a new build before submitting if you agree with this table.
+- The owner answered these in App Store Connect on 2026-11-10: standard algorithms only, not
+  available in France. App Store Connect then asked for no documentation and issued no code.
+- Apple's documentation says to set `ITSAppUsesNonExemptEncryption` to `NO` when the app only
+  uses encryption that is exempt from the documentation upload requirement, and to `YES` only
+  when documentation is required (Apple then issues a code for `ITSEncryptionExportComplianceCode`).
+  So the key stays `NO`. A build with `YES` and no code is rejected at upload; build 20 was.
+  An earlier version of this file said the key should be `YES`. That was wrong.
+- This holds only while France stays off the country list. France was removed from Pricing
+  and Availability on 2026-11-10 (174 countries). Adding France back needs the French
+  encryption declaration first.
 - US side: a mass-market app with standard encryption is normally self-classified as 5D992.c.
-  That needs no licence, but the exporter files a short annual self-classification report with
-  the Bureau of Industry and Security (by email, due February 1). No CCATS is needed unless the
-  encryption is judged proprietary.
+  That needs no licence, but Apple's page notes that an annual self-classification report to
+  the Bureau of Industry and Security may be required. Check this with an adviser.
 - The one judgement call is whether our own way of combining standard algorithms counts as
-  "proprietary". We answered no because every primitive is a standard. If a reviewer or adviser
-  disagrees, the path is a CCATS request to BIS before submission.
+  "proprietary". The owner answered no, because every primitive is a standard. If Apple or an
+  adviser disagrees, the path is a CCATS request to BIS.
 
 ## 3. Things this document does not settle
 
