@@ -467,6 +467,30 @@ final class GroupBook {
         file.retention = .forever
         try saveStore(file)
     }
+
+    /// `-store-shots` (demo vault only): a short neighbourhood conversation in the first group, for the
+    /// App Store screenshots (`scripts/store-screenshots.sh`).
+    func seedStoreChat(now: Date = Date()) throws {
+        var file = try loadForChange()
+        guard let group = file.groups.first, file.messages.isEmpty else { return }
+        let lines: [(sign: CallSign?, text: String)] = [
+            (CallSign("RUTH", color: 1), "Power is still out on our side. Does anyone have a spare lantern?"),
+            (nil, "We have two. I'll bring one over after dinner."),
+            (CallSign("DAN", color: 2), "The generator is running at number 14 if you need to charge a phone."),
+            (CallSign("RUTH", color: 1), "Thanks. Is the bridge open yet?"),
+            (nil, "Not yet. The county says tomorrow morning."),
+        ]
+        for (i, line) in lines.enumerated() {
+            let at = now.addingTimeInterval(TimeInterval(i - lines.count) * 240)
+            var message = StoredMessage(
+                id: "store-\(i)", groupID: group.id, room: "", text: line.text,
+                sentAt: at, recordedAt: at, repairedWord: nil, duress: false, timesHeard: 1)
+            message.callSign = line.sign
+            if line.sign == nil { message.outgoing = true; message.via = "online-tor"; message.relays = 3 }
+            file.messages.append(message)
+        }
+        try saveStore(file)
+    }
     #endif
 
     private static func draftKey(_ id: UUID?) -> String { id?.uuidString ?? "none" }
