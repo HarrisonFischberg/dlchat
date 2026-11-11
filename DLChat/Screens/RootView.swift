@@ -244,7 +244,9 @@ struct RootView: View {
     /// Chat: the drawer, or the chosen conversation under a "Chats" back bar.
     @ViewBuilder private var chatTab: some View {
         if let selection = chatSelection {
-            VStack(spacing: 0) {
+            // Swipe right from the left edge goes back to the list, like the "Chats" link.
+            EdgeSwipeBack(back: { chatSelection = nil }) {
+              VStack(spacing: 0) {
                 ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
                 switch selection {
                 case .direct(let id):
@@ -257,12 +259,19 @@ struct RootView: View {
                     }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
                     canRead: scenePhase == .active && !lock.coversApp)
                 }
+              }
+            } behind: {
+                chatDrawer
             }
         } else {
-            ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
-                           newGroup: { creating = true }, manageGroups: { picking = true },
-                           addContact: { addingContact = true })
+            chatDrawer
         }
+    }
+
+    private var chatDrawer: some View {
+        ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
+                       newGroup: { creating = true }, manageGroups: { picking = true },
+                       addContact: { addingContact = true })
     }
 
     var body: some View {
@@ -399,7 +408,8 @@ struct RootView: View {
             LaunchTiming.mark("root.task.begin")
             defer { LaunchTiming.mark("root.task.end") }
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
+            // The drawer's folded sections are remembered between launches; a reset starts with them all open.
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe(); UserDefaults.standard.removeObject(forKey: "drawer.collapsed") }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.

@@ -56,6 +56,31 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5))
     }
 
+    /// Manage sits in the DL Group Chats header: it opens the group list, never folds the section, and is
+    /// still there when the section is folded.
+    func testManageInTheGroupsHeaderOpensTheGroupList() throws {
+        let app = launch()
+        app.buttons["Chat"].tap()
+        let manage = app.buttons["drawer-manage-groups"], header = app.buttons["drawer-section-groups"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertEqual(manage.label, "Manage groups")
+        XCTAssertGreaterThanOrEqual(manage.frame.height, 44)
+        manage.tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10), "the group list opened")
+        app.buttons["groups-done"].tap()
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5), "the section did not fold")
+
+        header.tap()
+        XCTAssertFalse(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 2))
+        XCTAssertTrue(manage.isHittable, "Manage stays when the section is folded")
+        manage.tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10))
+        // The fold is remembered between launches: open the section again for the tests that follow.
+        app.buttons["groups-done"].tap()
+        header.tap()
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5))
+    }
+
     func testAddContactShowsTheSteps() throws {
         let app = launch()
         app.buttons["Chat"].tap()
