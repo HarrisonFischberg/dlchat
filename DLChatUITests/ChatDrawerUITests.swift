@@ -61,7 +61,7 @@ final class ChatDrawerUITests: XCTestCase {
         app.buttons["Chat"].tap()
         app.buttons["drawer-add-contact"].tap()
         XCTAssertTrue(app.buttons["contact-make-invite"].waitForExistence(timeout: 5))
-        app.segmentedControls["add-contact-mode"].buttons["Use their invite"].tap()
+        app.buttons["Use their invite"].tap()
         let paste = app.textViews["contact-paste"].exists ? app.textViews["contact-paste"] : app.textFields["contact-paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         paste.tap()

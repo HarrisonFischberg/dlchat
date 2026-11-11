@@ -123,7 +123,7 @@ final class GroupListUITests: XCTestCase {
         let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
         add(words)
         // Six words: a new password and a new picture.
-        let six = app.segmentedControls["password-length"].buttons["6 words"]
+        let six = app.buttons["6 words"]
         for _ in 0..<4 where !six.isHittable { app.swipeUp() }
         six.tap()
         expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
@@ -185,9 +185,9 @@ final class GroupListUITests: XCTestCase {
         XCTAssertFalse(app.textFields["picture-password-slot-6"].exists, "five boxes unless six are asked for")
         XCTAssertEqual(first.label, "Word 1 of 5")
 
-        app.segmentedControls["picture-password-length"].buttons["6 words"].tap()
+        app.buttons["6 words"].tap()
         XCTAssertTrue(app.textFields["picture-password-slot-6"].waitForExistence(timeout: 5))
-        app.segmentedControls["picture-password-length"].buttons["5 words"].tap()
+        app.buttons["5 words"].tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.textFields["picture-password-slot-6"])
         waitForExpectations(timeout: 5)
 

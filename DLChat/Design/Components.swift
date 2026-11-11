@@ -398,6 +398,8 @@ struct Readout: View {
 /// Your own lines sit on a panel band, so sent and received differ by tag and band, not colour alone.
 struct LogRow<Content: View>: View {
     let time: String
+    /// The day, for a line that is not from today: it sits over the time, so the gutter stays narrow.
+    var day: String?
     let mine: Bool
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -408,7 +410,7 @@ struct LogRow<Content: View>: View {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) { clock; column }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: DLSpace.sm) { clock.frame(minWidth: 44, alignment: .leading); column }
+                HStack(alignment: .top, spacing: DLSpace.sm) { clock.frame(minWidth: 44, alignment: .leading).padding(.top, 4); column }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -418,7 +420,11 @@ struct LogRow<Content: View>: View {
     }
 
     private var clock: some View {
-        Text(time).font(.dlMono(.caption, .medium)).foregroundStyle(Color.dlSoft)
+        VStack(alignment: .leading, spacing: 2) {
+            if let day { Text(day.uppercased()).font(.dlMono(.caption2, .medium)) }
+            Text(time).font(.dlMono(.caption, .medium))
+        }
+        .foregroundStyle(Color.dlSoft)
     }
 
     private var column: some View {

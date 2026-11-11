@@ -110,8 +110,9 @@ struct MeshChatView: View {
         let mine = m.outgoing
         let sender = mine ? nil : (conversation.isDirect ? nil : mesh.nodes[m.from]?.displayName ?? MeshNode(num: m.from, source: .radio).displayName)
         let failed: Bool = { if case .failed = m.state { true } else { false } }()
-        let time = m.at.formatted(date: Calendar.current.isDateInToday(m.at) ? .omitted : .abbreviated, time: .shortened)
-        return LogRow(time: time, mine: mine) {
+        let time = m.at.formatted(date: .omitted, time: .shortened)
+        let day = Calendar.current.isDateInToday(m.at) ? nil : m.at.formatted(.dateTime.month(.abbreviated).day())
+        return LogRow(time: time, day: day, mine: mine) {
             if mine { YouTag() } else if let sender { Text(sender).font(.dl(.caption, .semibold)).foregroundStyle(Color.dlSoft) }
             Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -132,7 +133,7 @@ struct MeshChatView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel((mine ? "You: " : "\(sender ?? title): ") + m.text + ". " + time + (detail(m).isEmpty ? "" : " · " + detail(m)))
+        .accessibilityLabel((mine ? "You: " : "\(sender ?? title): ") + m.text + ". " + (day.map { $0 + ", " } ?? "") + time + (detail(m).isEmpty ? "" : " · " + detail(m)))
     }
 
     /// How it travelled and what became of it; the time is in the log's gutter.

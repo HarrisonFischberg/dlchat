@@ -150,7 +150,7 @@ struct ChatView: View {
     private func bubble(_ m: StoredMessage, proxy: ScrollViewProxy) -> some View {
         let mine = m.isOutgoing
         let carried = ChatCarry.parse(m.text)
-        let row = LogRow(time: clock(m), mine: mine) {
+        let row = LogRow(time: clock(m), day: day(m), mine: mine) {
             // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
             if mine { YouTag() } else if let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
             if m.replyTo != nil { quote(of: m, proxy: proxy) }
@@ -202,16 +202,20 @@ struct ChatView: View {
         .contextMenu { menu(for: m, carried: carried) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel((mine ? "You: " : m.callSign.map { "From \($0.letters): " } ?? "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". "
-                            + (m.replyTo != nil ? "Reply to " + quoteSpoken(m) + ". " : "") + clock(m) + (detail(m).isEmpty ? "" : " · " + detail(m)))
+                            + (m.replyTo != nil ? "Reply to " + quoteSpoken(m) + ". " : "") + (day(m).map { $0 + ", " } ?? "") + clock(m) + (detail(m).isEmpty ? "" : " · " + detail(m)))
         .accessibilityAction(named: "Reply") { if canReply(m) { reply(to: m) } }
         .accessibilityAction(named: "Show original") { if let original = original(of: m) { jump(to: original, proxy: proxy) } }
         .accessibilityAction(named: "Delete") { deleting = m }
     }
 
-    private func clock(_ m: StoredMessage) -> String {
-        // Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
-        let when = m.isOutgoing ? m.recordedAt : m.sentAt
-        return when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .abbreviated, time: .shortened)
+    /// Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
+    private func when(_ m: StoredMessage) -> Date { m.isOutgoing ? m.recordedAt : m.sentAt }
+
+    private func clock(_ m: StoredMessage) -> String { when(m).formatted(date: .omitted, time: .shortened) }
+
+    /// Nil for today, else the short day ("Nov 10").
+    private func day(_ m: StoredMessage) -> String? {
+        Calendar.current.isDateInToday(when(m)) ? nil : when(m).formatted(.dateTime.month(.abbreviated).day())
     }
 
     // MARK: Long press
