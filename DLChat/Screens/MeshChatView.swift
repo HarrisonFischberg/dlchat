@@ -196,6 +196,7 @@ private struct MeshComposer: View {
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: RoundedRectangle.inner)
                 }
+                .buttonStyle(.dlPress)
                 .disabled(bytes == 0 || bytes > limit)
                 .opacity(bytes == 0 || bytes > limit ? 0.4 : 1)
                 .accessibilityLabel("Send on Meshtastic")
@@ -211,12 +212,12 @@ private struct MeshComposer: View {
     private func send() {
         if let why = onSend(text) {
             problem = why
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         } else {
             echo.sent(text)
             text = ""
             field += 1
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap()
         }
     }
 }

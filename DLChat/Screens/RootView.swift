@@ -470,7 +470,7 @@ private struct SendView: View {
 
     private func toggleDuress() {
         compose.duress.toggle()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
     }
 
     var body: some View {

@@ -162,6 +162,7 @@ struct PracticeView: View {
                                     .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                                     .background(Color.dlPanel, in: RoundedRectangle.key)
                             }
+                            .buttonStyle(.dlPress)
                         }
                     }
                 }

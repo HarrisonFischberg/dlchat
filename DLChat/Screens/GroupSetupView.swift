@@ -403,7 +403,7 @@ struct GroupSetupView: View {
     private func save(_ prepared: PreparedGroup) {
         do {
             try model.save(name: name, prepared: prepared)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.success()
             done()
         } catch let found as JoinProblem {
             problem = found.message

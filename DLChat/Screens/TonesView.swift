@@ -151,7 +151,7 @@ struct ToneListenView: View {
         .task {
             listener.onBurst = { data in
                 if onHeard(data) {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    Haptics.success()
                     listener.stop()
                     done()
                 } else {

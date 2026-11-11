@@ -414,6 +414,7 @@ struct SettingsButton: View {
                 .background(Color.dlPanel, in: RoundedRectangle.key)
                 .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Settings and safety")
         .accessibilityIdentifier("settings-button")
     }

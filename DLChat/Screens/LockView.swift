@@ -74,6 +74,7 @@ struct LockView: View {
                                     .background(Color.dlPanel, in: RoundedRectangle.key)
                                     .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
                             }
+                            .buttonStyle(.dlPress)
                             .accessibilityLabel("Delete last digit")
                         }
                     }
@@ -125,6 +126,7 @@ struct LockView: View {
                 .background(Color.dlPanel, in: RoundedRectangle.key)
                 .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel(digit)
     }
 
@@ -140,15 +142,15 @@ struct LockView: View {
         firstEntry = nil
         guard first == typed else {
             note = "Those did not match. Start again."
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
             return
         }
         if let problem = lock.setPIN(typed) {
             note = problem.message
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         } else {
             note = ""
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.success()
         }
     }
 
@@ -160,13 +162,13 @@ struct LockView: View {
             note = ""
         case .wrong:
             note = "Wrong PIN."
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         case .wipeFailed:
             note = "Could not finish. Try again."
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         case .waiting(let seconds):
             note = "Too many wrong tries. Wait \(Self.format(seconds)) and try again."
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         }
     }
 

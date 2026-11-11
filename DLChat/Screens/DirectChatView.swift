@@ -137,6 +137,7 @@ struct DirectChatView: View {
                         .frame(width: DLSize.control, height: DLSize.control)
                         .background(Color.dlGo, in: RoundedRectangle.inner)
                 }
+                .buttonStyle(.dlPress)
                 .disabled(isEmpty)
                 .opacity(isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Send")
@@ -152,17 +153,19 @@ struct DirectChatView: View {
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func send() {
-        Haptics.tap()
         do {
             try direct.send(text, to: contactID)
             echo.sent(text)
             text = ""
             problem = nil
             field += 1
+            Haptics.tap()
         } catch DirectError.tooLarge {
             problem = "That message is too long. Split it in two."
+            Haptics.warn()
         } catch {
             problem = "This message could not be encrypted."
+            Haptics.warn()
         }
     }
 }

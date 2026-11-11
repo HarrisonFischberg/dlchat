@@ -226,6 +226,7 @@ struct SafetyButton: View {
                 .background(Color.dlPanel, in: RoundedRectangle.key)
                 .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Safety and wipe")
         .accessibilityIdentifier("safety-button")
     }
@@ -245,6 +246,7 @@ struct LockNowButton: View {
                 .background(Color.dlPanel, in: RoundedRectangle.key)
                 .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Lock now")
         .accessibilityIdentifier("lock-now")
     }

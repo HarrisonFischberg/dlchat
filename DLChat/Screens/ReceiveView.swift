@@ -137,6 +137,7 @@ struct ReceiveView: View {
                                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
                                 .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
+                        .buttonStyle(.dlPress)
                     }
                 }
             }
@@ -165,7 +166,6 @@ struct ReceiveView: View {
     /// Clear: forgets the words and the message on screen and puts the page back to paste-first.
     private var clearButton: some View {
         Button("Clear") {
-            Haptics.tap()
             focused = false
             pasteFocused = false
             soundPlayer.stop()
@@ -189,7 +189,7 @@ struct ReceiveView: View {
             Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound)), volume: Self.decryptSoundVolume) }
                 .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
             // Silences it, before or while it plays; it still finishes and the message still opens.
-            Button { Haptics.tap(); soundPlayer.muted.toggle() } label: {
+            Button { soundPlayer.muted.toggle() } label: {
                 Label(soundPlayer.muted ? "Unmute" : "Mute", systemImage: soundPlayer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
             .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-sound-mute")
