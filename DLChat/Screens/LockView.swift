@@ -103,7 +103,7 @@ struct LockView: View {
                 Text("Open DLChat with \(biometryName) instead of typing your PIN each time. Your PIN still works, and DLChat asks for it if \(biometryName) fails.")
                     .font(.dl(.body)).foregroundStyle(Color.dlText).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Someone who holds the phone up to your face could open DLChat this way, so choose Not now if that could happen to you. You can change this any time in Settings > Safety.")
+                Text("Someone who \(biometryName == "Touch ID" ? "presses your finger to the phone" : "holds the phone up to your face") could open DLChat this way, so choose Not now if that could happen to you. You can change this any time in Settings > Safety.")
                     .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Unlock with \(biometryName)") { save(pin, biometrics: true) }
