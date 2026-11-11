@@ -473,27 +473,20 @@ final class GroupBook {
     func seedStoreChat(now: Date = Date()) throws {
         var file = try loadForChange()
         guard let group = file.groups.first, file.messages.isEmpty else { return }
-        // `-design`: the design previews end at 9:41 with a reply still waiting for a relay.
-        let design = UserDefaults.standard.string(forKey: "design") != nil
-        let end = design ? Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: now) ?? now : now
-        var lines: [(sign: CallSign?, text: String)] = [
+        let lines: [(sign: CallSign?, text: String)] = [
             (CallSign("RUTH", color: 1), "Power is still out on our side. Does anyone have a spare lantern?"),
             (nil, "We have two. I'll bring one over after dinner."),
             (CallSign("DAN", color: 2), "The generator is running at number 14 if you need to charge a phone."),
             (CallSign("RUTH", color: 1), "Thanks. Is the bridge open yet?"),
             (nil, "Not yet. The county says tomorrow morning."),
         ]
-        if design {
-            lines += [(CallSign("DAN", color: 2), "A road crew just drove past the school."), (nil, "Good. I'll tell number 9.")]
-        }
         for (i, line) in lines.enumerated() {
-            let at = end.addingTimeInterval(TimeInterval(i - lines.count) * 240)
+            let at = now.addingTimeInterval(TimeInterval(i - lines.count) * 240)
             var message = StoredMessage(
                 id: "store-\(i)", groupID: group.id, room: "", text: line.text,
                 sentAt: at, recordedAt: at, repairedWord: nil, duress: false, timesHeard: 1)
             message.callSign = line.sign
             if line.sign == nil { message.outgoing = true; message.via = "online-tor"; message.relays = 3 }
-            if design, i == lines.count - 1 { message.via = "queued"; message.relays = nil }
             file.messages.append(message)
         }
         try saveStore(file)

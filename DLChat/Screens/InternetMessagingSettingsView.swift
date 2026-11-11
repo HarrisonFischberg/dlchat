@@ -94,7 +94,7 @@ struct InternetMessagingSettingsView: View {
                         Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         if let badge {
                             Text(badge).font(.dl(.caption, .bold)).foregroundStyle(Color.dlNight)
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.dlGo, in: Capsule())
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.dlGo, in: RoundedRectangle.tag)
                         }
                     }
                     Text(text).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
@@ -103,7 +103,7 @@ struct InternetMessagingSettingsView: View {
                 Spacer(minLength: 0)
             }
             .padding(DLSpace.sm).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.dlPanel, in: RoundedRectangle.panel())
+            .background(Color.dlPanel, in: RoundedRectangle.key)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

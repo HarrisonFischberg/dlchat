@@ -106,7 +106,7 @@ struct ChatStatusHeader: View {
     }
 
     private func set(expanded value: Bool) {
-        if reduceMotion { expanded = value } else { withAnimation(.snappy(duration: 0.25)) { expanded = value } }
+        if reduceMotion { expanded = value } else { withAnimation(DLMotion.move) { expanded = value } }
     }
 
     private func toggle() {
@@ -198,7 +198,6 @@ struct ChatStatusHeader: View {
 
     private func dot(_ color: Color) -> some View {
         Circle().fill(color).frame(width: 8, height: 8)
-            .dlGlow(color == .dlGo, radius: 6)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             .accessibilityHidden(true)
     }

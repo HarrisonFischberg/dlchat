@@ -180,7 +180,7 @@ struct GroupDetailView: View {
                                     .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                             }
                             .padding(DLSpace.md).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.dlPanel, in: RoundedRectangle.panel())
+                            .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
                         HoldToShowPhrase(phrase: GroupInvite(phrase: phrase, name: group.name).url.absoluteString)
                         Button("Check my written copy") { checking = true }

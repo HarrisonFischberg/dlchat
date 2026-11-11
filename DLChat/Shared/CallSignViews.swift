@@ -29,7 +29,7 @@ struct CallSignBadge: View {
             .font(.dl(style, .bold)).tracking(1)
             .foregroundStyle(Color.dlNight)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(CallSignPalette.color(sign.color), in: DLLook.current == .a ? AnyShape(RoundedRectangle(cornerRadius: 3)) : AnyShape(Capsule()))
+            .background(CallSignPalette.color(sign.color), in: RoundedRectangle.tag)
             .accessibilityLabel("Call sign \(sign.letters.map(String.init).joined(separator: " "))")
     }
 }
@@ -59,8 +59,8 @@ struct CallSignEditor: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DLSpace.xs), count: 4), spacing: DLSpace.xs) {
                 ForEach(CallSignPalette.colors.indices, id: \.self) { index in
                     Button { Haptics.tap(); color = index; save() } label: {
-                        Circle().fill(CallSignPalette.color(index)).frame(width: 30, height: 30)
-                            .overlay { if color == index { Circle().stroke(Color.dlText, lineWidth: 3).padding(-5) } }
+                        RoundedRectangle.inner.fill(CallSignPalette.color(index)).frame(width: 30, height: 30)
+                            .overlay { if color == index { RoundedRectangle.inner.stroke(Color.dlText, lineWidth: 3).padding(-5) } }
                             .frame(maxWidth: .infinity, minHeight: DLSize.control)
                             .contentShape(Rectangle())
                     }

@@ -71,7 +71,7 @@ struct LockView: View {
                             Button { Haptics.tap(); if !digits.isEmpty { digits.removeLast() } } label: {
                                 Image(systemName: "delete.left").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                                     .frame(maxWidth: .infinity, minHeight: 64)
-                                    .background(Color.dlPanel, in: RoundedRectangle.panel())
+                                    .background(Color.dlPanel, in: RoundedRectangle.key)
                             }
                             .accessibilityLabel("Delete last digit")
                         }
@@ -121,7 +121,7 @@ struct LockView: View {
         Button { Haptics.tap(); if digits.count < (creating ? length : 32) { digits.append(digit) } } label: {
             Text(digit).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, minHeight: 64)
-                .background(Color.dlPanel, in: RoundedRectangle.panel())
+                .background(Color.dlPanel, in: RoundedRectangle.key)
         }
         .accessibilityLabel(digit)
     }

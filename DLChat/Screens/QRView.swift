@@ -50,7 +50,7 @@ struct QRCodeBox: View {
         if let image = QRImage.make(text) {
             Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
                 .frame(maxWidth: 360).frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle.panel(DLRadius.chip))
+                .clipShape(RoundedRectangle.key)
                 .accessibilityLabel(label)
         } else {
             Label("This message is too long for one QR code. Shorten it or use the words.", systemImage: "exclamationmark.triangle.fill")
@@ -71,7 +71,7 @@ struct HoldToShowPhrase: View {
             Text(held ? "Let go to hide it" : "Hold to show the phrase as a QR code")
                 .font(.dl(.title2, .bold)).foregroundStyle(Color.dlGo)
                 .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-                .background(Color.dlPanel, in: RoundedRectangle.panel())
+                .background(Color.dlPanel, in: RoundedRectangle.key)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !held { held = true; UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
@@ -80,7 +80,7 @@ struct HoldToShowPhrase: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("hold-phrase-qr")
         }
-        .animation(.spring(duration: 0.2), value: held)
+        .animation(DLMotion.press, value: held)
         .onDisappear { held = false }
     }
 }
@@ -123,7 +123,7 @@ struct QRScanView: View {
                             note = rejected
                         }
                     }
-                    .clipShape(RoundedRectangle.panel())
+                    .clipShape(RoundedRectangle.key)
                     .accessibilityLabel("Camera view for scanning a QR code")
                 case .denied:
                     problem("The camera is off for DLChat. Turn it on in the Settings app, or use the words instead.")

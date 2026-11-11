@@ -184,7 +184,7 @@ struct GroupSetupView: View {
                                     Text(w).font(.dl(.headline, .bold)).foregroundStyle(Color.dlText).minimumScaleFactor(0.7).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 64)
-                                .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                                .background(Color.dlPanel, in: RoundedRectangle.key)
                                 .accessibilityElement(children: .combine)
                             }
                         }

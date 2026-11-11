@@ -38,16 +38,15 @@ struct DLButtonStyle: ButtonStyle {
             .padding(.vertical, DLSpace.xs)
             .padding(.horizontal, DLSpace.lg)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-            .background(fill, in: DLLook.pill)
+            .background(fill, in: RoundedRectangle.key)
             .overlay {
                 if kind != .primary || !enabled {
-                    DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
+                    RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
                 }
             }
-            .dlGlow(kind == .primary && enabled)
             .animation(.snappy(duration: 0.2), value: enabled)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .animation(DLMotion.press, value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
@@ -62,20 +61,21 @@ extension ButtonStyle where Self == DLButtonStyle {
 struct DLFieldStyle: ViewModifier {
     var focused: Bool
     var minHeight: CGFloat = 0
+    /// Takes whatever height is left (Send's message module), instead of only its own.
+    var fills = false
     /// Focuses the field from anywhere in the box. The text field is smaller than the box (padding, minHeight),
     /// so without this a tap there misses it, or hits a screen's dismiss-keyboard gesture.
     var onTap: (() -> Void)?
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
             .font(.dl(.title2))
             .foregroundStyle(Color.dlText)
             .padding(18)
-            .background(Color.dlPanel, in: RoundedRectangle.panel())
-            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
-            .dlGlow(focused, radius: 10)
-            .contentShape(RoundedRectangle.panel())
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
+            .contentShape(RoundedRectangle.key)
             .onTapGesture { onTap?() }
     }
 }
@@ -98,8 +98,8 @@ struct ChatBoxStyle: ViewModifier {
 extension View {
     func chatBox() -> some View { modifier(ChatBoxStyle()) }
 
-    func dlField(focused: Bool, minHeight: CGFloat = 0, onTap: (() -> Void)? = nil) -> some View {
-        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, onTap: onTap))
+    func dlField(focused: Bool, minHeight: CGFloat = 0, fills: Bool = false, onTap: (() -> Void)? = nil) -> some View {
+        modifier(DLFieldStyle(focused: focused, minHeight: minHeight, fills: fills, onTap: onTap))
     }
 }
 
@@ -113,8 +113,8 @@ struct WordChip: View {
             .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
-            .background(Color.dlPanel, in: DLLook.pill)
-            .overlay(DLLook.pill.stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
             .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
@@ -127,15 +127,15 @@ struct ModeSwitch: View {
     var body: some View {
         HStack(spacing: DLSpace.sm) {
             ForEach(labels.indices, id: \.self) { i in
-                Button { Haptics.select(); withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
+                Button { Haptics.select(); withAnimation(DLMotion.press) { mode = i } } label: {
                     Text(labels[i])
                         .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
                         .minimumScaleFactor(0.7).lineLimit(1)
                         .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(mode == i ? Color.dlText : Color.dlPanel, in: DLLook.pill)
-                        .overlay { if contrast == .increased && mode != i { DLLook.pill.stroke(Color.dlSoft, lineWidth: 2) } }
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.key)
+                        .overlay { if contrast == .increased && mode != i { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
                 }
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
@@ -167,18 +167,18 @@ struct TabSlider: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selection == i {
-                                (DLLook.current == .a ? AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous)) : AnyShape(DLLook.pill)).fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
+                                RoundedRectangle.inner.fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
                             }
                         }
-                        .contentShape(DLLook.pill)
+                        .contentShape(RoundedRectangle.key)
                 }
                 .accessibilityAddTraits(selection == i ? .isSelected : [])
             }
         }
         // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
-        .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
-        .background(Color.dlPanel, in: DLLook.pill)
-        .overlay { DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+        .animation(reduceMotion ? nil : DLMotion.move, value: selection)
+        .background(Color.dlPanel, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
     }
 }
 
@@ -187,29 +187,13 @@ struct GroupPill: View {
     let action: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        if DLLook.current == .b {
-            // Loud and Clear: the group is a caps line, not a container.
-            Button(action: { Haptics.tap(); action() }) {
-                HStack(spacing: 6) {
-                    Text(name.uppercased()).dlCaps(.footnote)
-                    Image(systemName: "chevron.down").font(.dl(.caption, .bold))
-                }
-                .foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Group \(name). Open group details")
-        } else {
-            pill
-        }
-    }
-
-    private var pill: some View {
         Button(action: { Haptics.tap(); action() }) {
             Label(name, systemImage: "person.3.fill")
                 .font(.dl(.headline))
                 .foregroundStyle(Color.dlText)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                .background(Color.dlPanel, in: DLLook.pill)
-                .overlay { DLLook.pill.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+                .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
         }
         .accessibilityLabel("Group \(name). Open group details")
     }
@@ -251,9 +235,9 @@ struct HoldToWipeButton: View {
                         .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
                 }
             }
-            .background(Color.dlPanel, in: DLLook.pill)
-            .clipShape(DLLook.pill)
-            .contentShape(DLLook.pill)
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .clipShape(RoundedRectangle.key)
+            .contentShape(RoundedRectangle.key)
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 held = false
@@ -312,120 +296,123 @@ struct RetentionPicker: View {
     }
 }
 
-// MARK: Design exploration (`-design A|B|C`)
-
-/// B, Loud and Clear: the sections as plain words; the chosen one is bone, bold and underlined.
-struct TextTabs: View {
-    @Binding var selection: Int
-    let labels: [String]
-
-    var body: some View {
-        HStack(spacing: DLSpace.lg) {
-            ForEach(labels.indices, id: \.self) { i in
-                Button { Haptics.select(); selection = i } label: {
-                    Text(labels[i])
-                        .font(.dl(.title2, selection == i ? .bold : .medium))
-                        .foregroundStyle(selection == i ? Color.dlText : Color.dlSoft)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(minHeight: DLSize.control)
-                        .overlay(alignment: .bottom) { if selection == i { Rectangle().fill(Color.dlText).frame(height: 2) } }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == i ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// C, Glovebox: the sections as a bottom bar of big keys with icons.
-struct BottomTabs: View {
-    @Binding var selection: Int
-    let labels: [String]
-    private let icons = ["arrow.up.circle", "arrow.down.circle", "bubble.left.and.bubble.right", "map"]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(labels.indices, id: \.self) { i in
-                Button { Haptics.select(); selection = i } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: icons[i]).symbolVariant(selection == i ? .fill : .none)
-                            .font(.system(.title2, design: .rounded).weight(.semibold)).frame(height: 28)
-                        Text(labels[i].uppercased()).dlCaps(.caption2).accessibilityLabel(labels[i])
-                    }
-                    .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background { if selection == i { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.dlText) } }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == i ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-}
-
-/// A's squared keys and C's big tiles: an icon over a label. `primary` is the one green action.
-struct DLTileStyle: ButtonStyle {
-    var primary = false
+/// A squared key with an icon over its label: the other carriers on Send, the ways in on Receive.
+struct DLKeyStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
-        let tile = DLLook.current == .c
-        let shape = RoundedRectangle(cornerRadius: tile ? 24 : 8, style: .continuous)
-        let on = primary && enabled
         configuration.label
-            .font(.dl(tile ? .headline : .footnote, tile ? .bold : .semibold))
-            .foregroundStyle(!enabled ? Color.dlSoft : primary ? Color.dlNight : Color.dlText)
-            .frame(maxWidth: .infinity, minHeight: tile ? 120 : DLSize.primary, alignment: tile ? .leading : .center)
-            .background(on ? Color.dlGo : Color.dlPanel, in: shape)
-            .overlay { if !tile && !on { shape.stroke(enabled ? Color.dlEdge : Color.dlHairline, lineWidth: 1) } }
-            .dlGlow(on)
+            .font(.dl(.footnote, .semibold))
+            .foregroundStyle(enabled ? Color.dlText : Color.dlSoft)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .animation(DLMotion.press, value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
 
-/// The label inside a `DLTileStyle` button.
-struct TileLabel: View {
+/// The label inside a `DLKeyStyle` button.
+struct KeyLabel: View {
     let title: String
     let icon: String
     var body: some View {
-        if DLLook.current == .c {
-            VStack(alignment: .leading, spacing: DLSpace.xs) {
-                Image(systemName: icon).font(.system(.title, design: .rounded).weight(.semibold)).accessibilityHidden(true)
-                Spacer(minLength: 0)
-                Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(DLSpace.md)
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.dl(.title3, .semibold)).frame(minHeight: 26).accessibilityHidden(true)
+            Text(title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 4).padding(.vertical, DLSpace.xs)
+    }
+}
+
+/// A row of keys, stacked once text is large enough that their labels would truncate.
+struct KeyRow<Keys: View>: View {
+    @ViewBuilder var keys: Keys
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: DLSpace.xs) { keys }
         } else {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.dl(.title3, .semibold)).frame(height: 26).accessibilityHidden(true)
-                Text(title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-            }
-            .padding(.horizontal, 4).padding(.vertical, DLSpace.xs)
+            HStack(spacing: DLSpace.xs) { keys }
         }
     }
 }
 
-/// B's quiet secondary action: a full-width text row with a chevron and a rule under it.
-struct DLRowStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        HStack {
-            configuration.label.font(.dl(.title3, .semibold))
-            Spacer()
-            Image(systemName: "chevron.right").font(.dl(.subheadline, .bold)).foregroundStyle(Color.dlSoft).accessibilityHidden(true)
+/// The recessed readout window: a number in mono digits and up to two legend lines beside it.
+struct Readout: View {
+    let value: String
+    let legend: String
+    var detail: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var size = 42
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: DLSpace.sm) { digits; legends; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) { digits; legends }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(enabled ? Color.dlText : Color.dlSoft)
-        .frame(minHeight: 52)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: 1) }
-        .contentShape(Rectangle())
-        .opacity(configuration.isPressed ? 0.6 : 1)
-        .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+        .background(Color.dlWell, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var digits: some View {
+        Text(value).font(.system(size: size, weight: .semibold, design: .monospaced)).foregroundStyle(Color.dlText)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .contentTransition(reduceMotion ? .identity : .numericText())
+            .animation(reduceMotion ? nil : DLMotion.move, value: value)
+    }
+
+    private var legends: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(legend.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlText)
+            if let detail { Text(detail.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One line of a log (every chat): the time in a mono gutter, who in a tag, then what was said.
+/// Your own lines sit on a panel band, so sent and received differ by tag and band, not colour alone.
+struct LogRow<Content: View>: View {
+    let time: String
+    let mine: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            // At accessibility sizes the gutter would squeeze the words, so the time goes on top.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) { clock; column }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: DLSpace.sm) { clock.frame(minWidth: 44, alignment: .leading); column }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.sm)
+        .background(mine ? Color.dlPanel : Color.clear)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
+    }
+
+    private var clock: some View {
+        Text(time).font(.dlMono(.caption, .medium)).foregroundStyle(Color.dlSoft)
+    }
+
+    private var column: some View {
+        VStack(alignment: .leading, spacing: 6) { content }
+    }
+}
+
+/// The "YOU" tag on your own log lines; friends get their call sign tag.
+struct YouTag: View {
+    var body: some View {
+        Text("YOU").dlCaps(.caption).foregroundStyle(Color.dlText)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .overlay { RoundedRectangle.tag.stroke(Color.dlSoft, lineWidth: DLStroke.hair) }
+            .accessibilityHidden(true)
     }
 }

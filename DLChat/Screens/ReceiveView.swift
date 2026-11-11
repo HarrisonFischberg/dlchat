@@ -131,7 +131,7 @@ struct ReceiveView: View {
                         Button { Haptics.tap(); decode.add(s); focused = true } label: {
                             Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                                .background(Color.dlPanel, in: Capsule())
+                                .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
                     }
                 }
@@ -194,7 +194,7 @@ struct ReceiveView: View {
                 .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .background(Color.dlPanel, in: RoundedRectangle.key)
     }
 
     /// Decrypt Sound plays a quarter quieter than Send's full-level tones (it is for this phone's ears, not a radio).
@@ -228,9 +228,9 @@ struct ReceiveView: View {
             }
         }
         .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .background(Color.dlPanel, in: RoundedRectangle.key)
         .accessibilityElement(children: .contain)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: resultKind)
+        .animation(reduceMotion ? nil : DLMotion.move, value: resultKind)
         // A haptic when a message opens or cannot be read, so the result is felt as well as seen.
         .sensoryFeedback(trigger: resultKind) { _, new in new == 1 ? .success : new == 2 ? .error : nil }
     }

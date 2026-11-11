@@ -115,7 +115,7 @@ struct MeshNodeListView: View {
             HStack(spacing: DLSpace.sm) {
                 Text(node.shortName.isEmpty ? "?" : node.shortName)
                     .font(.dl(.footnote, .bold)).foregroundStyle(Color.dlNight).lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(width: 44, height: 44).background(Color.dlText, in: Circle())
+                    .frame(width: 44, height: 44).background(Color.dlText, in: RoundedRectangle.key)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(node.displayName).font(.dl(.headline)).foregroundStyle(Color.dlText)
@@ -149,7 +149,7 @@ struct UnreadBadge: View {
     var body: some View {
         if count > 0 {
             Text(count > 99 ? "99+" : "\(count)").font(.dl(.caption, .bold)).foregroundStyle(Color.dlNight).monospacedDigit()
-                .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(Color.dlGo, in: Capsule())
+                .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(Color.dlGo, in: RoundedRectangle.tag)
                 .accessibilityHidden(true)
         }
     }

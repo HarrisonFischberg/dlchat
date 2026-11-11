@@ -239,7 +239,7 @@ struct AddContactView: View {
     private func step(_ number: Int, _ title: String, dim: Bool = false) -> some View {
         HStack(spacing: DLSpace.sm) {
             Text("\(number)").font(.dl(.headline)).foregroundStyle(Color.dlNight).frame(width: 28, height: 28)
-                .background(dim ? Color.dlSoft : Color.dlGo, in: Circle()).accessibilityHidden(true)
+                .background(dim ? Color.dlSoft : Color.dlGo, in: RoundedRectangle.inner).accessibilityHidden(true)
             Text(title).font(.dl(.headline)).foregroundStyle(dim ? Color.dlSoft : Color.dlText)
         }
         .padding(.top, DLSpace.xs)

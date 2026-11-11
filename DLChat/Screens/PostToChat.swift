@@ -83,7 +83,7 @@ struct EncryptedWordsView: View {
                         Text(words.joined(separator: " ")).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                             .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.dlPanel, in: RoundedRectangle.panel())
+                            .background(Color.dlPanel, in: RoundedRectangle.key)
                             .accessibilityIdentifier("encrypted-words")
                         Text("Only your group can decrypt them, in Receive.")
                             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)

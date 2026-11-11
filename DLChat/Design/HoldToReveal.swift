@@ -26,7 +26,7 @@ struct HoldToReveal<Content: View>: View {
             Text(shown ? "Let go to hide it" : title)
                 .font(.dl(.title3, .bold)).foregroundStyle(Color.dlGo)
                 .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-                .background(Color.dlPanel, in: RoundedRectangle.panel())
+                .background(Color.dlPanel, in: RoundedRectangle.key)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !held { held = true; UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
@@ -36,7 +36,7 @@ struct HoldToReveal<Content: View>: View {
                 .accessibilityIdentifier("hold-reveal")
                 .accessibilityAction(named: toggled ? "Hide" : "Show") { toggled.toggle() }
         }
-        .animation(.spring(duration: 0.2), value: shown)
+        .animation(DLMotion.press, value: shown)
         .onDisappear { held = false; toggled = false }
     }
 }
