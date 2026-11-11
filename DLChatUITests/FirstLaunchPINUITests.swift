@@ -97,4 +97,32 @@ final class FirstLaunchPINUITests: XCTestCase {
         unlock.tap()
         XCTAssertFalse(unlock.waitForExistence(timeout: 2))
     }
+
+    /// Right after the PIN is typed twice, a phone with Face ID set up is asked once whether to unlock with it.
+    /// "Not now" opens DLChat with Face ID off. Needs a simulator with Face ID enrolled (Features > Face ID >
+    /// Enrolled, or `notifyutil -s com.apple.BiometricKit.enrollmentChanged 1` then `-p` it); skipped otherwise.
+    func testFaceIDIsOfferedOnceRightAfterThePIN() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-fresh-lock"]
+        app.launch()
+        let create = app.buttons["lock-create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 20))
+        type(app, "123456")
+        create.tap()
+        type(app, "123456")
+        create.tap()
+        let offer = app.staticTexts["lock-biometrics-offer"]
+        try XCTSkipUnless(offer.waitForExistence(timeout: 5), "this simulator has no Face ID enrolled")
+        XCTAssertFalse(app.buttons["Show the words"].isHittable, "nothing opens until the question is answered")
+        XCTAssertTrue(app.buttons["lock-biometrics-yes"].exists)
+        app.buttons["lock-biometrics-not-now"].tap()
+        XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
+        XCTAssertFalse(offer.exists)
+
+        // Not asked again: the next open goes straight to the PIN pad.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["lock-unlock"].waitForExistence(timeout: 10))
+        XCTAssertFalse(offer.exists)
+    }
 }

@@ -15,8 +15,22 @@ struct LockView: View {
     @State private var length = AppLock.defaultLength
     /// "Face ID" or "Touch ID", read once when the screen appears.
     @State private var biometryName = "Face ID"
+    /// Locked with Face ID on: "Use PIN" was tapped on the cover, so the pad shows without waiting for Face ID.
+    @State private var pinInstead = false
+    /// Create mode: the new PIN, typed twice and matching, held while the person answers the Face ID question.
+    /// It is saved only once they answer.
+    @State private var offeringBiometrics: String?
 
     private var creating: Bool { lock.mustCreatePIN && !lock.isLocked }
+
+    /// Locked with Face ID on, and Face ID has not answered yet (not asked yet this lock, or its sheet is up):
+    /// a plain cover shows instead of the PIN pad, so a Face ID unlock never flashes the pad. Once Face ID
+    /// says no (failed, cancelled, locked out, faces changed) this is false and the pad shows.
+    private var waitingForBiometrics: Bool { Self.coverHidesPad(lock, pinInstead: pinInstead) }
+
+    static func coverHidesPad(_ lock: AppLock, pinInstead: Bool) -> Bool {
+        lock.isLocked && lock.biometricsOn && !pinInstead && (lock.biometricPromptOpen || !lock.biometricAskedThisLock)
+    }
 
     private var title: String {
         guard creating else { return "Enter your PIN" }
@@ -27,6 +41,73 @@ struct LockView: View {
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
+            if waitingForBiometrics {
+                biometricCover
+            } else if let pin = offeringBiometrics {
+                biometricOffer(pin)
+            } else {
+                pad
+            }
+        }
+        .onAppear {
+            LaunchTiming.mark("lock.appear")
+            // Face ID first: reading the kind of biometry takes a moment and only changes a label.
+            askForBiometrics()
+            biometryName = lock.biometrics.kind ?? "Face ID"
+        }
+        // The lock screen goes up as DLChat leaves, so Face ID is asked for when it comes back, not then.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            askForBiometrics()
+        }
+    }
+
+    /// What shows while Face ID is deciding: the same lock mark as the cover iOS sees when DLChat is not
+    /// active, so nothing changes on screen until DLChat opens. The PIN is always one tap away.
+    private var biometricCover: some View {
+        ZStack {
+            Image(systemName: "lock.fill").font(.system(size: 48)).foregroundStyle(.white.opacity(0.6))
+                .accessibilityLabel("DLChat is locked. Waiting for \(biometryName).")
+                .accessibilityIdentifier("lock-cover")
+            VStack {
+                Spacer()
+                Button("Use PIN") { Haptics.tap(); pinInstead = true }
+                    .font(.dl(.headline)).foregroundStyle(Color.dlSoft)
+                    .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+                    .accessibilityIdentifier("lock-use-pin")
+            }
+            .padding(DLSpace.md)
+        }
+    }
+
+    /// First run, right after the PIN is typed twice: Face ID is offered once, here, so nobody has to find it
+    /// in Safety. Either answer saves the PIN and opens DLChat; Safety keeps the switch.
+    private func biometricOffer(_ pin: String) -> some View {
+        ScrollView {
+            VStack(spacing: DLSpace.md) {
+                Image(systemName: biometryName == "Touch ID" ? "touchid" : biometryName == "Optic ID" ? "opticid" : "faceid")
+                    .font(.system(size: 56)).foregroundStyle(Color.dlText).padding(.top, DLSpace.lg * 2)
+                    .accessibilityHidden(true)
+                Text("Unlock with \(biometryName)?").font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
+                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("lock-biometrics-offer")
+                Text("Open DLChat with \(biometryName) instead of typing your PIN each time. Your PIN still works, and DLChat asks for it if \(biometryName) fails.")
+                    .font(.dl(.body)).foregroundStyle(Color.dlText).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Someone who holds the phone up to your face could open DLChat this way, so choose Not now if that could happen to you. You can change this any time in Settings > Safety.")
+                    .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Unlock with \(biometryName)") { save(pin, biometrics: true) }
+                    .buttonStyle(.dlPrimary).padding(.top, DLSpace.md).accessibilityIdentifier("lock-biometrics-yes")
+                Button("Not now") { save(pin, biometrics: false) }
+                    .buttonStyle(.dlSecondary).accessibilityIdentifier("lock-biometrics-not-now")
+                // An older install may already hold groups, so wiping stays possible from here too.
+                HoldToWipeButton(onWipe: wipe).padding(.top, DLSpace.md)
+            }
+            .padding(.horizontal, DLSpace.md)
+        }
+    }
+
+    private var pad: some View {
             ScrollView {
                 VStack(spacing: DLSpace.md) {
                     Text(title).font(.dl(.title2, .semibold)).foregroundStyle(Color.dlText)
@@ -99,17 +180,6 @@ struct LockView: View {
                 }
                 .padding(.horizontal, DLSpace.md)
             }
-        }
-        .onAppear {
-            LaunchTiming.mark("lock.appear")
-            // Face ID first: reading the kind of biometry takes a moment and only changes a label.
-            askForBiometrics()
-            biometryName = lock.biometrics.kind ?? "Face ID"
-        }
-        // The lock screen goes up as DLChat leaves, so Face ID is asked for when it comes back, not then.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            askForBiometrics()
-        }
     }
 
     /// Asks for Face ID on its own once per lock, only while DLChat is on screen. A cancel leaves the PIN pad
@@ -145,11 +215,25 @@ struct LockView: View {
             Haptics.error()
             return
         }
-        if let problem = lock.setPIN(typed) {
+        // This phone has Face ID (or Touch ID) set up: offer it before the PIN is saved and DLChat opens.
+        if lock.biometrics.kind != nil {
+            note = ""
+            offeringBiometrics = typed
+        } else {
+            save(typed, biometrics: false)
+        }
+    }
+
+    /// Saves the new PIN, which opens DLChat. With `biometrics`, Face ID is then turned on the same way
+    /// Safety does it, with that PIN; if that fails DLChat still opens and Safety shows it as off.
+    private func save(_ pin: String, biometrics: Bool) {
+        offeringBiometrics = nil
+        if let problem = lock.setPIN(pin) {
             note = problem.message
             Haptics.error()
         } else {
             note = ""
+            if biometrics { _ = lock.turnOnBiometrics(pin: pin) }
             Haptics.success()
         }
     }
