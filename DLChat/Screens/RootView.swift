@@ -384,7 +384,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             LaunchTiming.mark("scene.\(phase)")
             // Locked with Face ID on: ask before anything else here, so the sheet is not kept waiting.
-            if phase == .active { lock.askForBiometricsIfDue() }
+            if phase == .active, !LockView.holdsBiometrics { lock.askForBiometricsIfDue() }
             if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             // The Face ID sheet makes DLChat inactive while it is up. That is not leaving the app, so relays,

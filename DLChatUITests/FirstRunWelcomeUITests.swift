@@ -22,6 +22,9 @@ final class FirstRunWelcomeUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["welcome-title"].isHittable, "the PIN comes first")
         type(app, "123456"); create.tap()
         type(app, "123456"); create.tap()
+        // A simulator with Face ID enrolled asks about Face ID first: "Not now".
+        let notNow = app.buttons["lock-biometrics-not-now"]
+        if notNow.waitForExistence(timeout: 2) { notNow.tap() }
         XCTAssertTrue(app.staticTexts["welcome-title"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["welcome-create"].isHittable)
         return app

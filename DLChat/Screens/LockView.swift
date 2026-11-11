@@ -28,6 +28,16 @@ struct LockView: View {
     /// says no (failed, cancelled, locked out, faces changed) this is false and the pad shows.
     private var waitingForBiometrics: Bool { Self.coverHidesPad(lock, pinInstead: pinInstead) }
 
+    /// DEBUG `-hold-faceid`: Face ID is never asked on its own, so UI tests and screenshots can see the cover
+    /// (the Simulator answers Face ID at once). Always false in release builds.
+    static var holdsBiometrics: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-hold-faceid")
+        #else
+        false
+        #endif
+    }
+
     static func coverHidesPad(_ lock: AppLock, pinInstead: Bool) -> Bool {
         lock.isLocked && lock.biometricsOn && !pinInstead && (lock.biometricPromptOpen || !lock.biometricAskedThisLock)
     }
@@ -185,7 +195,7 @@ struct LockView: View {
     /// Asks for Face ID on its own once per lock, only while DLChat is on screen. A cancel leaves the PIN pad
     /// (and the Face ID button) without asking again, even though the sheet closing makes the app active again.
     private func askForBiometrics() {
-        guard UIApplication.shared.applicationState == .active else { return }
+        guard UIApplication.shared.applicationState == .active, !Self.holdsBiometrics else { return }
         lock.askForBiometricsIfDue()
     }
 

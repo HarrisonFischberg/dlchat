@@ -10,6 +10,12 @@ final class FirstLaunchPINUITests: XCTestCase {
         for digit in digits { app.buttons[String(digit)].tap() }
     }
 
+    /// On a simulator with Face ID enrolled the new PIN is followed by the Face ID question: answer "Not now".
+    private func declineFaceIDIfOffered(_ app: XCUIApplication) {
+        let notNow = app.buttons["lock-biometrics-not-now"]
+        if notNow.waitForExistence(timeout: 2) { notNow.tap() }
+    }
+
     func testNoPINMeansCreateOneFirstAndThenEveryOpenAsks() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-fresh-lock"]
@@ -39,6 +45,7 @@ final class FirstLaunchPINUITests: XCTestCase {
         create.tap()
         type(app, "123456")
         create.tap()
+        declineFaceIDIfOffered(app)
         XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
         XCTAssertFalse(create.exists)
 
@@ -74,6 +81,7 @@ final class FirstLaunchPINUITests: XCTestCase {
         create.tap()
         type(app, "13579024")
         create.tap()
+        declineFaceIDIfOffered(app)
         XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
 
         // Wipe from Settings > Safety, then the next open asks for a new PIN: pick 4 digits.
@@ -89,6 +97,7 @@ final class FirstLaunchPINUITests: XCTestCase {
         create.tap()
         type(app, "1357")
         create.tap()
+        declineFaceIDIfOffered(app)
         XCUIDevice.shared.press(.home)
         app.activate()
         let unlock = app.buttons["lock-unlock"]
@@ -124,5 +133,31 @@ final class FirstLaunchPINUITests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.buttons["lock-unlock"].waitForExistence(timeout: 10))
         XCTAssertFalse(offer.exists)
+    }
+
+    /// Locked with Face ID on: a plain cover shows, never the PIN pad, until Face ID says no or "Use PIN" is
+    /// tapped; the PIN then opens DLChat as always. `-hold-faceid` keeps Face ID from answering (the Simulator
+    /// answers at once). Needs a simulator with Face ID enrolled; skipped otherwise.
+    func testFaceIDCoverHidesThePadAndUsePINBringsItBack() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-demo-faceid", "-hold-faceid"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 20))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let usePIN = app.buttons["lock-use-pin"]
+        try XCTSkipUnless(usePIN.waitForExistence(timeout: 5), "this simulator has no Face ID enrolled")
+        XCTAssertFalse(app.buttons["lock-unlock"].exists, "no PIN pad while Face ID decides")
+        XCTAssertFalse(app.buttons["1"].exists)
+        XCTAssertFalse(app.buttons["Show the words"].isHittable, "nothing behind the cover can be used")
+
+        usePIN.tap()
+        let unlock = app.buttons["lock-unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5), "Use PIN brings the pad")
+        XCTAssertTrue(app.buttons["Wipe everything"].exists, "and the wipe with it")
+        type(app, "246810")
+        unlock.tap()
+        XCTAssertTrue(app.buttons["Show the words"].waitForExistence(timeout: 10))
+        XCTAssertFalse(unlock.exists)
     }
 }
