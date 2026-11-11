@@ -412,8 +412,8 @@ struct SettingsButton: View {
         Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(DLLook.current == .b ? Color.clear : Color.dlPanel, in: DLLook.disc)
+                .overlay { if contrast == .increased { DLLook.disc.stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Settings and safety")
         .accessibilityIdentifier("settings-button")

@@ -29,7 +29,7 @@ struct CallSignBadge: View {
             .font(.dl(style, .bold)).tracking(1)
             .foregroundStyle(Color.dlNight)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(CallSignPalette.color(sign.color), in: Capsule())
+            .background(CallSignPalette.color(sign.color), in: DLLook.current == .a ? AnyShape(RoundedRectangle(cornerRadius: 3)) : AnyShape(Capsule()))
             .accessibilityLabel("Call sign \(sign.letters.map(String.init).joined(separator: " "))")
     }
 }

@@ -294,11 +294,21 @@ struct RootView: View {
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
-                TabSlider(selection: tabSelection, labels: ["Send", "Receive", "Chat", "Map"])
-                    .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
+                let tabs = ["Send", "Receive", "Chat", "Map"]
+                switch DLLook.current {
+                case .b: TextTabs(selection: tabSelection, labels: tabs).padding(.horizontal, DLSpace.md).padding(.bottom, DLSpace.xs)
+                case .c: EmptyView()
+                default:
+                    TabSlider(selection: tabSelection, labels: tabs)
+                        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
+                }
 
                 if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
 
+                // tradeoff: a bottom bar rides above the keyboard, where the top slider never moves.
+                if DLLook.current == .c {
+                    BottomTabs(selection: tabSelection, labels: tabs).padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+                }
             }
         }
         // A message arrived while another tab is showing: a small banner, no words, that opens Chat.
@@ -483,34 +493,12 @@ private struct SendView: View {
         }
     }
 
+    private var off: Bool { compose.count == 0 || compose.group == nil }
+
     private var content: some View {
         VStack(spacing: DLSpace.md) {
-            TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
-                .accessibilityIdentifier("compose-field")
-                .focused($focused).submitLabel(.done)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
-                .lineLimit(5, reservesSpace: true)
-                .dlField(focused: focused, minHeight: 140) { focused = true }
-                // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
-                .onChange(of: compose.text) { _, text in
-                    guard text.contains(where: \.isNewline) else { return }
-                    compose.text = text.filter { !$0.isNewline }
-                    focused = false
-                }
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.dlText).monospacedDigit()
-                    .contentTransition(.numericText(value: Double(compose.count)))
-                    .animation(.snappy(duration: 0.2), value: compose.count)
-                Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-            }
-            .accessibilityElement(children: .combine)
-            // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
-            .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
-            .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
+            field
+            if DLLook.current != .a { counter }
             if let group = compose.group, !group.rooms.isEmpty {
                 Picker("Room", selection: Bindable(compose).room) {
                     Text("Main").tag("")
@@ -523,24 +511,164 @@ private struct SendView: View {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
             Spacer(minLength: 0)
-            Button("Show the words") { focused = false; show() }
-                .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
+            // Faceplate keeps the readout with the keys: message on top, control deck at the bottom.
+            if DLLook.current == .a { counter }
+            actions
+        }
+        .padding(.horizontal, DLSpace.md).padding(.top, DLLook.current == .c ? DLSpace.md : DLSpace.xs).padding(.bottom, DLLook.current == .base ? 0 : DLSpace.xs)
+        .contentShape(Rectangle()).onTapGesture { focused = false }
+    }
+
+    private var field: some View {
+        let bare = DLLook.current == .b
+        return TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
+            .accessibilityIdentifier("compose-field")
+            .focused($focused).submitLabel(.done)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
+            .lineLimit(bare ? 4 : 5, reservesSpace: true)
+            .modifier(SendFieldStyle(focused: focused) { focused = true })
+            // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
+            .onChange(of: compose.text) { _, text in
+                guard text.contains(where: \.isNewline) else { return }
+                compose.text = text.filter { !$0.isNewline }
+                focused = false
+            }
+    }
+
+    private var counter: some View {
+        countRow
+            .accessibilityElement(children: .combine)
+            // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
+            .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
+    }
+
+    @ViewBuilder private var countRow: some View {
+        switch DLLook.current {
+        case .a:
+            // Faceplate: a recessed readout, the count in mono digits and where the message is going.
+            HStack(alignment: .center, spacing: DLSpace.sm) {
+                Text(String(format: "%02d", compose.count))
+                    .font(.system(size: countSize * 0.75, weight: .semibold, design: .monospaced)).foregroundStyle(Color.dlText)
+                    .contentTransition(.numericText(value: Double(compose.count)))
+                    .animation(.snappy(duration: 0.2), value: compose.count)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("WORDS TO SAY").dlCaps(.footnote).foregroundStyle(Color.dlText)
+                    if let group = compose.group {
+                        Text("TO \(group.name.uppercased())\(compose.room.isEmpty ? "" : " · \(compose.room.uppercased())")")
+                            .dlCaps(.caption).foregroundStyle(Color.dlSoft)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+            .background(Color(hex: 0x040506), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+        case .b:
+            // Loud and Clear: one pip for each word you will say out loud.
+            VStack(alignment: .leading, spacing: DLSpace.sm) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 10, maximum: 10), spacing: 6)], alignment: .leading, spacing: 6) {
+                    ForEach(0..<compose.count, id: \.self) { _ in Circle().fill(Color.dlText).frame(width: 10, height: 10) }
+                }
+                .accessibilityHidden(true)
+                (Text("\(compose.count)").font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
+                 + Text(" words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.dlText).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(compose.count)))
+                    .animation(.snappy(duration: 0.2), value: compose.count)
+                Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let words = { focused = false; show() }
+        let sealWords = { focused = false; encryptWords() }
+        let sound = { focused = false; showTones() }
+        let qr = { focused = false; showQR() }
+        switch DLLook.current {
+        case .a:
+            // Three squared keys for the other carriers, then the one green bar in reach of a thumb.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DLSpace.xs) { keys(sealWords, sound, qr) }
+                VStack(spacing: DLSpace.xs) { keys(sealWords, sound, qr) }
+            }
+            Button("Show the words", action: words).buttonStyle(.dlPrimary).disabled(off)
+        case .b:
+            VStack(spacing: 0) {
+                Button("Encrypt words", action: sealWords).accessibilityIdentifier("copy-words")
+                Button("Encrypt sound", action: sound).accessibilityIdentifier("play-tones")
+                Button("Show QR code", action: qr).accessibilityIdentifier("show-qr")
+            }
+            .buttonStyle(DLRowStyle()).disabled(off)
+            Button("Show the words", action: words).buttonStyle(.dlPrimary).disabled(off).padding(.top, DLSpace.xs)
+        case .c:
+            // Four glove-sized tiles; the green one is the next step.
+            Grid(horizontalSpacing: DLSpace.sm, verticalSpacing: DLSpace.sm) {
+                GridRow {
+                    Button(action: words) { TileLabel(title: "Show the words", icon: "text.bubble.fill") }.buttonStyle(DLTileStyle(primary: true))
+                    Button(action: sealWords) { TileLabel(title: "Encrypt words", icon: "lock.doc") }.accessibilityIdentifier("copy-words")
+                }
+                GridRow {
+                    Button(action: sound) { TileLabel(title: "Encrypt sound", icon: "waveform") }.accessibilityIdentifier("play-tones")
+                    Button(action: qr) { TileLabel(title: "Show QR code", icon: "qrcode") }.accessibilityIdentifier("show-qr")
+                }
+            }
+            .buttonStyle(DLTileStyle()).disabled(off).fixedSize(horizontal: false, vertical: true)
+        case .base:
+            Button("Show the words", action: words)
+                .buttonStyle(.dlPrimary).disabled(off)
             // Copies the sealed words and offers to post them in a chat; the other person pastes them in Receive > Decrypt.
-            Button("Encrypt Words") { focused = false; encryptWords() }
-                .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+            Button("Encrypt Words", action: sealWords)
+                .buttonStyle(.dlSecondary).disabled(off)
                 .accessibilityIdentifier("copy-words")
             ButtonPair {
-                Button("Encrypt Sound") { focused = false; showTones() }
-                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                Button("Encrypt Sound", action: sound)
+                    .buttonStyle(.dlSecondary).disabled(off)
                     .accessibilityIdentifier("play-tones")
             } second: {
-                Button("Show QR code") { focused = false; showQR() }
-                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                Button("Show QR code", action: qr)
+                    .buttonStyle(.dlSecondary).disabled(off)
                     .accessibilityIdentifier("show-qr")
             }
         }
-        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
-        .contentShape(Rectangle()).onTapGesture { focused = false }
+    }
+
+    @ViewBuilder private func keys(_ sealWords: @escaping () -> Void, _ sound: @escaping () -> Void, _ qr: @escaping () -> Void) -> some View {
+        Group {
+            Button(action: sealWords) { TileLabel(title: "Encrypt words", icon: "lock.doc") }.accessibilityIdentifier("copy-words")
+            Button(action: sound) { TileLabel(title: "Encrypt sound", icon: "waveform") }.accessibilityIdentifier("play-tones")
+            Button(action: qr) { TileLabel(title: "Show QR code", icon: "qrcode") }.accessibilityIdentifier("show-qr")
+        }
+        .buttonStyle(DLTileStyle()).disabled(off)
+    }
+}
+
+/// The message field on Send. B (Loud and Clear) sets the draft at display size on the bare screen,
+/// with a rule under it as its edge; every other look uses the boxed `dlField`.
+private struct SendFieldStyle: ViewModifier {
+    let focused: Bool
+    let onTap: () -> Void
+    func body(content: Content) -> some View {
+        if DLLook.current == .b {
+            content
+                .font(.dl(.largeTitle, .bold)).foregroundStyle(Color.dlText)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.vertical, DLSpace.sm)
+                .overlay(alignment: .bottom) { Rectangle().fill(focused ? Color.dlGo : Color.dlSoft).frame(height: 2) }
+                .contentShape(Rectangle()).onTapGesture(perform: onTap)
+        } else {
+            content.dlField(focused: focused, minHeight: 140, onTap: onTap)
+        }
     }
 }
 

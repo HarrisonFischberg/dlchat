@@ -219,8 +219,8 @@ struct SafetyButton: View {
         Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "shield.lefthalf.filled").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(DLLook.current == .b ? Color.clear : Color.dlPanel, in: DLLook.disc)
+                .overlay { if contrast == .increased { DLLook.disc.stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Safety and wipe")
         .accessibilityIdentifier("safety-button")
@@ -238,8 +238,8 @@ struct LockNowButton: View {
         } label: {
             Image(systemName: "lock.fill").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(DLLook.current == .b ? Color.clear : Color.dlPanel, in: DLLook.disc)
+                .overlay { if contrast == .increased { DLLook.disc.stroke(Color.dlSoft, lineWidth: 2) } }
         }
         .accessibilityLabel("Lock now")
         .accessibilityIdentifier("lock-now")
