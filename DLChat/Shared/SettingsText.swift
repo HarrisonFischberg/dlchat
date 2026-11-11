@@ -40,7 +40,7 @@ enum SettingsText {
 
     static let debugLogsTooLong = "Too long to send anonymously. Shorten it, or send by email."
 
-    static let deletionNote = "There are no accounts, and nothing reaches the developer unless you send a bug report. Wipe erases everything on this phone."
+    static let deletionNote = "There are no accounts, and nothing reaches the developer unless you send a bug report. Wipe erases everything on this phone, but not sealed messages already posted to public relays."
 
     struct Document: Identifiable {
         let id: String
@@ -49,7 +49,8 @@ enum SettingsText {
     }
 
     static let privacy = Document(id: "privacy", title: "Privacy", paragraphs: [
-        "DLChat has no accounts, no analytics and no servers. Nothing you type, say or receive is sent to the developer or any other company, except a bug report you choose to send from Settings.",
+        "DLChat has no accounts and no analytics, and this version has no server run by the developer built in. With online chat off, nothing you type, say or receive is sent over the internet. The only other things sent are a bug report you choose to send from Settings and the Mesh Map downloads described below.",
+        "When you turn on online chat, your sealed messages are posted to public Nostr relays run by other people. The default relays are relay.primal.net, nostr.bitcoiner.social and relay.nostrhub.fr, and you can change them in Settings. A relay sees when you post and how large the post is, and it can keep it. With Tor on, which is the default, a relay sees a Tor address. With Tor off it sees your internet address. Internet Messages also go through relays, sealed, and over Tor.",
         "Stored on this phone only: your groups and phrases, received messages (kept for the time you choose in Settings), and your PIN hashes. Unsent text in Send and Receive is never saved.",
         "The microphone and camera are used only while Listen or Scan is open. Audio and images are decoded in memory and not saved.",
         "The Mesh Map uses this phone's location only while it is open, to show how far away other radios are. The location stays on this phone and is never saved or sent. Worldwide radios are a download of meshmap.net's public list, through Tor when Tor is on; nothing is uploaded.",
@@ -65,7 +66,7 @@ enum SettingsText {
     ])
 
     static let licenses = Document(id: "licenses", title: "Licenses", paragraphs: [
-        "DLChat uses Apple frameworks, including CryptoKit and CommonCrypto, for all cryptography. It also includes Tor and, for the Mesh Map's street map, MapLibre Native.",
+        "DLChat uses Apple frameworks, including CryptoKit and CommonCrypto, for its cryptography, except the Schnorr signatures that online chat needs. It also includes three third-party components. swift-secp256k1, MIT License, makes those signatures. Tor.framework from iCepa, MIT License, routes online traffic through Tor, and bundles tor (BSD 3-clause License), OpenSSL (Apache 2.0 License), libevent (BSD 3-clause License) and liblzma. MapLibre Native, BSD 2-Clause License, draws the Mesh Map's street map.",
         "MapLibre Native, BSD 2-Clause License. Copyright (c) 2021 MapLibre contributors. Copyright (c) 2018-2021 MapTiler.com. Copyright (c) 2014-2020 Mapbox. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
         "Street map data © OpenStreetMap contributors (Open Database License), map style and pictures by OpenFreeMap and OpenMapTiles.",
         "The 1024-word list is derived from two lists.",
