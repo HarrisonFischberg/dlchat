@@ -12,6 +12,26 @@ enum Haptics {
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
     /// Something the button asked for did not happen.
     static func warn() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    /// It is done and known to be done (joined, scanned, saved), never before the outcome is known.
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    /// It failed and needs attention (wrong PIN, a message that could not go).
+    static func error() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}
+
+/// The press of a key that draws its own face (PIN digits, the top bar's keys, Chat's Send key, word
+/// suggestions): it goes down 3% like a bar does, and nothing else about it changes. The haptic stays
+/// with the button's action. The scale is small enough to keep with Reduce Motion on.
+struct DLPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(DLMotion.press, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == DLPressStyle {
+    static var dlPress: DLPressStyle { .init() }
 }
 
 struct DLButtonStyle: ButtonStyle {
@@ -45,7 +65,7 @@ struct DLButtonStyle: ButtonStyle {
                 }
             }
             .animation(.snappy(duration: 0.2), value: enabled)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
             .animation(DLMotion.press, value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
@@ -124,10 +144,11 @@ struct ModeSwitch: View {
     @Binding var mode: Int
     let labels: [String]
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: DLSpace.sm) {
             ForEach(labels.indices, id: \.self) { i in
-                Button { Haptics.select(); withAnimation(DLMotion.press) { mode = i } } label: {
+                Button { Haptics.select(); withAnimation(reduceMotion ? nil : DLMotion.press) { mode = i } } label: {
                     Text(labels[i])
                         .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
@@ -211,6 +232,7 @@ struct GroupPill: View {
                 .background(Color.dlPanel, in: RoundedRectangle.key)
                 .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Group \(name). Open group details")
     }
 }
@@ -256,7 +278,7 @@ struct HoldToWipeButton: View {
             .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
             .contentShape(RoundedRectangle.key)
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                Haptics.warn()
                 held = false
                 wipe()
             }, onPressingChanged: { pressing in if pressing { Haptics.tap() }; held = pressing })
@@ -325,7 +347,7 @@ struct DLKeyStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
             .background(Color.dlPanel, in: RoundedRectangle.key)
             .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
             .animation(DLMotion.press, value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }

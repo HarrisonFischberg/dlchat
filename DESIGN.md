@@ -52,6 +52,7 @@ stroke:
 motion:
   press: "spring, 200ms (a key going down 3%)"
   move: "snappy, 250ms (tab highlight, a new log line, the next three words)"
+  exit: "ease-out, 200ms (leaving or settling back; a fifth shorter than move)"
 components:
   bar-primary:
     backgroundColor: "{colors.neon-green}"
@@ -224,7 +225,7 @@ One group of three words at Display size, centered, with the segment meter and c
 
 ## Motion
 
-Two tokens (`DLMotion`): `press` (200ms spring) and `move` (250ms snappy). Frequent actions (tab switch, typing, scrolling) use the platform default. Every animated change has a Reduce Motion path that changes at once or cross-fades. Nothing loops and nothing animates for decoration.
+Three tokens (`DLMotion`): `press` (200ms spring), `move` (250ms snappy) and `exit` (200ms ease-out, for leaving or settling back). Frequent actions (tab switch, typing, scrolling) use the platform default. Every animated change has a Reduce Motion path that changes at once or cross-fades. Nothing loops and nothing animates for decoration. Secret content (a held phrase or its QR code) may fade in but never fades out: it is gone the instant the finger lifts. Keys that draw their own face (PIN digits, the top bar, Chat's Send key) take `DLPressStyle`, the same 3% press as a bar. Haptics go through `Haptics` (tap, select, warn, success, error); success and error fire only once the outcome is known. Every component and gesture is listed in `docs/interaction-matrix.md`.
 
 ## Do's and Don'ts
 

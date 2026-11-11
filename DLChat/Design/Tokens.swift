@@ -36,6 +36,8 @@ enum DLStroke {
 enum DLMotion {
     static let press = Animation.spring(duration: 0.2)   // a key going down 3%
     static let move = Animation.snappy(duration: 0.25)   // the tab highlight, a new log line, the next three words
+    static let exit = Animation.easeOut(duration: 0.2)   // leaving or settling back: a fifth shorter than `move`, no spring
+    static let pressScale: CGFloat = 0.97                // how far a key goes down
 }
 
 enum DLSpace {
