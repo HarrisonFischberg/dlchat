@@ -51,21 +51,16 @@ struct ChatStatusFold: Equatable {
     }
 }
 
-/// The relay and radio lines at the top of Chat. A moment after they appear they fold into one short
-/// line; tapping it opens them again. They open by themselves when either route changes state, and
-/// never fold while something needs attention.
+/// The relay and radio status at the top of Chat: one short line, always folded when a conversation
+/// opens. Tapping it opens the full lines over the top of the messages (so the list below does not
+/// move), and tapping again folds them. While something needs attention the full lines show, with
+/// their own room, so a problem is never hidden.
 struct ChatStatusHeader: View {
     let online: OnlineModel
     let mesh: MeshtasticModel
 
-    @State private var expanded = true
-    /// The person opened the lines by hand: they stay open until folded by hand.
-    @State private var pinnedOpen = false
-    @State private var foldTask: Task<Void, Never>?
+    @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-
-    static let foldDelay: Duration = .seconds(2)
 
     private var fold: ChatStatusFold {
         _ = mesh.mineVersion
@@ -80,40 +75,28 @@ struct ChatStatusHeader: View {
     var body: some View {
         let fold = fold
         Group {
-            if expanded || fold.needsAttention { full(canFold: !fold.needsAttention) } else { folded(fold) }
+            if fold.needsAttention {
+                full(canFold: false)
+            } else {
+                // The folded line keeps its place and height; the open lines lie over it and over the top of
+                // the messages, so opening or folding never resizes the list (which would scroll it).
+                ZStack { if expanded { folded(fold).hidden() } else { folded(fold) } }
+                    .overlay(alignment: .top) {
+                        if expanded {
+                            full(canFold: true)
+                                .padding(.bottom, DLSpace.xs)
+                                .background(Color.dlNight.padding(.horizontal, -DLSpace.md))
+                                .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
+                        }
+                    }
+            }
         }
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
-        .onAppear { scheduleFold(fold) }
-        .onChange(of: fold) { _, new in
-            // A route changed state: show the detail again for a moment, unless the person already has it open.
-            if !expanded { set(expanded: true) }
-            scheduleFold(new)
-        }
-        .onDisappear { foldTask?.cancel() }
-    }
-
-    // MARK: Folding
-
-    private func scheduleFold(_ fold: ChatStatusFold) {
-        foldTask?.cancel()
-        // VoiceOver reads the full lines; moving them under its cursor would lose the person's place.
-        guard !fold.needsAttention, !pinnedOpen, !voiceOver else { return }
-        foldTask = Task { @MainActor in
-            try? await Task.sleep(for: Self.foldDelay)
-            guard !Task.isCancelled, !self.fold.needsAttention, !pinnedOpen else { return }
-            set(expanded: false)
-        }
-    }
-
-    private func set(expanded value: Bool) {
-        if reduceMotion { expanded = value } else { withAnimation(DLMotion.move) { expanded = value } }
     }
 
     private func toggle() {
         Haptics.tap()
-        foldTask?.cancel()
-        pinnedOpen = !expanded
-        set(expanded: !expanded)
+        if reduceMotion { expanded.toggle() } else { withAnimation(DLMotion.move) { expanded.toggle() } }
     }
 
     // MARK: Folded
