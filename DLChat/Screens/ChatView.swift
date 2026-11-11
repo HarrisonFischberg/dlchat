@@ -196,7 +196,8 @@ struct ChatView: View {
                 row
             }
         }
-        .overlay { if flashed == m.id { Rectangle().stroke(Color.dlGo, lineWidth: DLStroke.strong) } }
+        .overlay { Rectangle().stroke(Color.dlGo, lineWidth: DLStroke.strong).opacity(flashed == m.id ? 1 : 0).allowsHitTesting(false) }
+        .animation(reduceMotion ? nil : DLMotion.exit, value: flashed == m.id)
         // Long press: Copy, Reply, Delete.
         .contentShape(.contextMenuPreview, Rectangle())
         .contextMenu { menu(for: m, carried: carried) }
@@ -304,7 +305,7 @@ struct ChatView: View {
     }
 
     private func jump(to original: StoredMessage, proxy: ScrollViewProxy) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(original.id, anchor: .center) }
+        withAnimation(reduceMotion ? nil : DLMotion.move) { proxy.scrollTo(original.id, anchor: .center) }
         flashed = original.id
         Task {
             try? await Task.sleep(for: .seconds(1.2))
@@ -393,7 +394,7 @@ struct ChatView: View {
         }
         replyingTo = nil
         compose.sent()  // the hidden duress mark and read once apply to one message only
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
         return nil
     }
 
@@ -539,6 +540,7 @@ private struct ChatComposer: View {
         Button { Haptics.tap(); compose.readOnce.toggle() } label: {
             Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
                 .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
+                .contentTransition(.symbolEffect(.replace))  // the eye crossfades; iOS cuts it with Reduce Motion
                 .frame(width: DLSize.control, height: DLSize.control)
         }
         .accessibilityLabel("Read once")
@@ -572,6 +574,7 @@ private struct ChatComposer: View {
                 .frame(width: DLSize.control, height: DLSize.control)
                 .background(Color.dlGo, in: RoundedRectangle.inner)
         }
+        .buttonStyle(.dlPress)
         .disabled(compose.count == 0)
         .opacity(compose.count == 0 ? 0.4 : 1)
         .accessibilityLabel("Send")
@@ -586,6 +589,7 @@ private struct SwipeToReply: ViewModifier {
     let onReply: () -> Void
     @State private var offset: CGFloat = 0
     @State private var armed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let trigger: CGFloat = 56
 
     func body(content: Content) -> some View {
@@ -618,7 +622,7 @@ private struct SwipeToReply: ViewModifier {
             .onEnded { _ in
                 if armed { onReply() }
                 armed = false
-                withAnimation(.snappy(duration: 0.2)) { offset = 0 }
+                withAnimation(reduceMotion ? nil : DLMotion.exit) { offset = 0 }
             }
     }
 }

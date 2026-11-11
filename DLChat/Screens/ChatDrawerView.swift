@@ -21,13 +21,14 @@ struct ChatDrawerView: View {
     let addContact: () -> Void
     @State private var showingNodes = false
     @AppStorage("drawer.collapsed") private var collapsedRaw = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
 
     private func toggle(_ section: String) {
         var set = collapsed
         if set.contains(section) { set.remove(section) } else { set.insert(section) }
-        collapsedRaw = set.sorted().joined(separator: ",")
+        withAnimation(reduceMotion ? nil : DLMotion.move) { collapsedRaw = set.sorted().joined(separator: ",") }
         Haptics.tap()
     }
 

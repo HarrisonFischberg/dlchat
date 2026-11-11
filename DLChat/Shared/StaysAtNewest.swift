@@ -46,7 +46,7 @@ struct StaysAtNewest<ID: Hashable>: ViewModifier {
     private func toBottom(animated: Bool) {
         guard let newest else { return }
         if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(newest, anchor: .bottom) }
+            withAnimation(DLMotion.exit) { proxy.scrollTo(newest, anchor: .bottom) }
         } else {
             proxy.scrollTo(newest, anchor: .bottom)
         }

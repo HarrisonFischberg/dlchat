@@ -18,6 +18,7 @@ struct GroupListView: View {
     @State private var removeFailed = false
     @State private var editing: EditMode = .inactive
     @State private var detailID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let removeNote = "Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper."
 
@@ -33,7 +34,7 @@ struct GroupListView: View {
                 } else {
                     Section {
                         ForEach(groups.groups) { group in row(group) }
-                            .onMove { groups.move(from: $0, to: $1); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                            .onMove { groups.move(from: $0, to: $1); Haptics.tap() }
                     } footer: {
                         Text(mesh.open == nil ? "Send, History and rooms use the group with the check mark."
                                           : "Send, History and rooms use the group with the check mark. Tap it to show its chat again.")
@@ -137,7 +138,7 @@ struct GroupListView: View {
         mesh.openConversation(nil)  // Chat goes back to the group's own chat
         guard group.id != groups.activeGroup?.id else { return }
         groups.setActive(group)
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptics.select()
     }
 
     private func shift(_ group: ChatGroup, by step: Int) {
@@ -148,8 +149,9 @@ struct GroupListView: View {
     }
 
     private func remove(_ group: ChatGroup) {
-        removeFailed = !groups.remove(group)
-        UINotificationFeedbackGenerator().notificationOccurred(removeFailed ? .error : .success)
+        // The row leaves and the gap closes; a failure is said in words above, never hidden by the motion.
+        withAnimation(reduceMotion ? nil : DLMotion.exit) { removeFailed = !groups.remove(group) }
+        if removeFailed { Haptics.error() } else { Haptics.success() }
     }
 }
 
