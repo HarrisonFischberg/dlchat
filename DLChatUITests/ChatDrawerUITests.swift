@@ -81,6 +81,34 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5))
     }
 
+    /// A swipe right from the left edge of an open chat goes back to the Chats list; the same swipe from
+    /// the middle of the screen does not (that is swipe to reply), and a short edge drag settles back.
+    func testSwipeFromTheLeftEdgeGoesBackToChats() throws {
+        let app = launch()
+        app.buttons["Chat"].tap()
+        app.openDemoGroupFromDrawer()
+        let back = app.buttons["chat-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let y = 0.55
+
+        // From the middle: still in the chat.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)))
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "a swipe from the middle does not go back")
+
+        // A short drag from the edge settles back.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y)).withOffset(CGVector(dx: 6, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: y)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "a short drag settles back")
+        XCTAssertTrue(back.isHittable)
+
+        // A full drag from the edge goes back.
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: y)))
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5), "back on the Chats list")
+        XCTAssertFalse(back.exists)
+    }
+
     func testAddContactShowsTheSteps() throws {
         let app = launch()
         app.buttons["Chat"].tap()
