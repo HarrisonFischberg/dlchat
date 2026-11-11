@@ -113,7 +113,7 @@ struct MeshChatView: View {
         let time = m.at.formatted(date: .omitted, time: .shortened)
         let day = Calendar.current.isDateInToday(m.at) ? nil : m.at.formatted(.dateTime.month(.abbreviated).day())
         return LogRow(time: time, day: day, mine: mine) {
-            if mine { YouTag() } else if let sender { Text(sender).font(.dl(.caption, .semibold)).foregroundStyle(Color.dlSoft) }
+            if let sender { Text(sender).font(.dl(.caption, .semibold)).foregroundStyle(Color.dlSoft) }
             Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)

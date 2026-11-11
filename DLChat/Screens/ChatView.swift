@@ -21,9 +21,10 @@ struct ChatView: View {
     /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
     @State private var route = ChatRoute()
     @State private var choosingRoute = false
-    /// Encrypted words tapped: Copy, or Decrypt in Receive.
-    @State private var wordsMenu: ChatCarry.Carried?
+    /// The encrypted bubble whose Copy / Decrypt menu is open.
+    @State private var menuFor: String?
     @State private var copiedWords = false
+    @State private var copiedSound = false
     /// Swiped to reply: the next message answers this one, until sent or cancelled.
     @State private var replyingTo: StoredMessage?
     /// The original a tapped quote jumped to, lit briefly so the eye finds it.
@@ -60,10 +61,10 @@ struct ChatView: View {
                 askOnce
                 Spacer()
             } else {
-                ChatStatusHeader(online: online, mesh: mesh)
+                ChatStatusHeader(online: online, mesh: mesh).zIndex(1)  // its open lines lie over the messages
                 conversation
                 if copiedWords {
-                    Label("Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
+                    Label(copiedSound ? "Copied for 1 minute." : "Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
                         .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                         .padding(.horizontal, DLSpace.md).accessibilityIdentifier("chat-copied-words")
                 }
@@ -82,18 +83,6 @@ struct ChatView: View {
             if !Task.isCancelled { markRead(group) }
         }
         .sheet(isPresented: $choosingRoute) { routeSheet }
-        .confirmationDialog("Encrypted words", isPresented: Binding(get: { wordsMenu != nil }, set: { if !$0 { wordsMenu = nil } }),
-                            titleVisibility: .visible, presenting: wordsMenu) { carried in
-            Button("Copy") {
-                Haptics.tap()
-                Hygiene.copyPlaintext(carried.words.joined(separator: " "))
-                copiedWords = true
-                Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
-            }
-            if let openWords { Button("Decrypt in Receive") { Haptics.tap(); openWords(carried.words) } }
-        } message: { carried in
-            Text("\(carried.words.count) words. Copy them, then paste them in Receive and tap Decrypt.")
-        }
         .confirmationDialog("Delete this message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { m in
             Button("Delete", role: .destructive) { delete(m) }.accessibilityIdentifier("chat-delete-confirm")
@@ -152,7 +141,7 @@ struct ChatView: View {
         let carried = ChatCarry.parse(m.text)
         let row = LogRow(time: clock(m), day: day(m), mine: mine) {
             // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
-            if mine { YouTag() } else if let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
+            if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
             if m.replyTo != nil { quote(of: m, proxy: proxy) }
             if let carried {
                 carriedLabel(carried)
@@ -187,11 +176,17 @@ struct ChatView: View {
         }
         return Group {
             if let carried {
-                // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
-                Button { Haptics.tap(); tapped(carried) } label: { row }
+                // A tap opens a small menu on the bubble (Copy, Decrypt), closed by a tap outside: nothing is
+                // copied and Receive never opens from a stray touch. A touch that becomes a scroll opens nothing.
+                // A popover, not a Menu: a Menu hides its label while open, so the bubble would vanish.
+                Button { Haptics.tap(); menuFor = m.id } label: { row }
                     .buttonStyle(.plain)
-                    .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
+                    .accessibilityHint("Opens a menu to copy or decrypt it")
                     .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
+                    .popover(isPresented: Binding(get: { menuFor == m.id }, set: { if !$0 { menuFor = nil } }),
+                             attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                        carriedMenu(carried).presentationCompactAdaptation(.popover)
+                    }
             } else {
                 row
             }
@@ -222,7 +217,12 @@ struct ChatView: View {
     // MARK: Long press
 
     @ViewBuilder private func menu(for m: StoredMessage, carried: ChatCarry.Carried?) -> some View {
-        if carried == nil, m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) != .orderedSame {
+        if let carried {
+            Button { Haptics.tap(); copy(carried) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                .accessibilityIdentifier("chat-carried-copy")
+            Button { Haptics.tap(); decrypt(carried) } label: { Label("Decrypt", systemImage: "lock.open") }
+                .accessibilityIdentifier("chat-carried-decrypt")
+        } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) != .orderedSame {
             Button { Haptics.tap(); Hygiene.copyPlaintext(m.text) } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
         if canReply(m) {
@@ -321,9 +321,40 @@ struct ChatView: View {
         }
     }
 
-    private func tapped(_ carried: ChatCarry.Carried) {
+    /// The menu a tap on an encrypted bubble opens: two keys, and a tap outside to go back.
+    private func carriedMenu(_ carried: ChatCarry.Carried) -> some View {
+        VStack(spacing: 0) {
+            menuKey("Copy", "doc.on.doc", id: "chat-carried-copy") { copy(carried) }
+            Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair)
+            menuKey("Decrypt", "lock.open", id: "chat-carried-decrypt") { decrypt(carried) }
+        }
+        .frame(minWidth: 220)
+        .presentationBackground(Color.dlPanel)
+        .preferredColorScheme(.dark)
+    }
+
+    private func menuKey(_ title: String, _ icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); menuFor = nil; action() } label: {
+            Label(title, systemImage: icon).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                .frame(maxWidth: .infinity, minHeight: DLSize.primary, alignment: .leading)
+                .padding(.horizontal, DLSpace.md).contentShape(Rectangle())
+        }
+        .buttonStyle(.dlPress)
+        .accessibilityIdentifier(id)
+    }
+
+    /// Words are copied as the bare words Receive takes; a sound as its chat text, marker included.
+    private func copy(_ carried: ChatCarry.Carried) {
+        Hygiene.copyPlaintext(carried.kind == .words ? carried.words.joined(separator: " ") : carried.text)
+        copiedSound = carried.kind == .sound
+        copiedWords = true
+        Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
+    }
+
+    /// Opens it in Receive: words are pasted there, a sound is played there and then shown.
+    private func decrypt(_ carried: ChatCarry.Carried) {
         switch carried.kind {
-        case .words: wordsMenu = carried
+        case .words: openWords?(carried.words)
         case .sound: openSound?(carried.payload)
         }
     }
@@ -337,14 +368,14 @@ struct ChatView: View {
             Text(carried.words.joined(separator: " ")).font(.dl(.body)).foregroundStyle(ink)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Tap to copy").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
+            Text("Tap to copy or decrypt").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
         case .sound:
             HStack(spacing: DLSpace.xs) {
                 Image(systemName: "waveform").font(.dl(.title2, .semibold)).foregroundStyle(ink).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Encrypted sound").font(.dl(.body, .semibold)).foregroundStyle(ink)
                     let seconds = Int(Modem.duration(bytes: carried.payload.count).rounded(.up))
-                    Text("About \(seconds) seconds · tap to decrypt").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
+                    Text("About \(seconds) seconds · tap to copy or decrypt").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
                 }
             }
         }
@@ -601,6 +632,8 @@ private struct SwipeToReply: ViewModifier {
                     .opacity(Double(min(offset / trigger, 1)))
                     .accessibilityHidden(true)
             }
+            // The whole row takes the swipe, not only the bubble on its side of it.
+            .contentShape(Rectangle())
             .simultaneousGesture(drag, including: enabled ? .all : .subviews)
     }
 
@@ -609,7 +642,8 @@ private struct SwipeToReply: ViewModifier {
             .onChanged { value in
                 let dx = value.translation.width
                 // Mostly sideways and to the right; anything else is a scroll.
-                guard dx > 0, dx > abs(value.translation.height) * 1.5 else {
+                // The first points from the left edge belong to the swipe back to Chats.
+                guard value.startLocation.x > EdgeSwipeBack<EmptyView, EmptyView>.edge, dx > 0, dx > abs(value.translation.height) * 1.5 else {
                     if offset != 0 { offset = 0; armed = false }
                     return
                 }

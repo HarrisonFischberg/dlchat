@@ -87,7 +87,6 @@ struct DirectChatView: View {
     private func bubble(_ m: DirectChatMessage) -> some View {
         let time = m.sentAt.formatted(date: .omitted, time: .shortened)
         return LogRow(time: time, mine: m.outgoing) {
-            if m.outgoing { YouTag() }
             Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)

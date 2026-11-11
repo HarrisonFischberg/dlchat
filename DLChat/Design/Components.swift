@@ -396,51 +396,33 @@ struct Readout: View {
     }
 }
 
-/// One line of a log (every chat): the time in a mono gutter, who in a tag, then what was said.
-/// Your own lines sit on a panel band, so sent and received differ by tag and band, not colour alone.
+/// One message in any chat, laid out like Messages: yours on the right on a raised panel, everyone
+/// else's on the left in a recessed well. Sides differ by place and fill, never by colour alone. The
+/// day and time sit in mono at the foot of the bubble.
 struct LogRow<Content: View>: View {
     let time: String
-    /// The day, for a line that is not from today: it sits over the time, so the gutter stays narrow.
+    /// The day, for a message that is not from today.
     var day: String?
     let mine: Bool
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        Group {
-            // At accessibility sizes the gutter would squeeze the words, so the time goes on top.
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) { clock; column }
-            } else {
-                HStack(alignment: .top, spacing: DLSpace.sm) { clock.frame(minWidth: 44, alignment: .leading).padding(.top, 4); column }
+        // The far side keeps a gap so a long message still reads as left or right; narrower at accessibility sizes.
+        let gap: CGFloat = typeSize.isAccessibilitySize ? DLSpace.md : 48
+        HStack(spacing: 0) {
+            if mine { Spacer(minLength: gap) }
+            VStack(alignment: .leading, spacing: 6) {
+                content
+                Text((day.map { $0.uppercased() + " " } ?? "") + time).font(.dlMono(.caption2, .medium)).foregroundStyle(Color.dlSoft)
             }
+            .padding(.horizontal, DLSpace.sm).padding(.vertical, 10)
+            .background(mine ? Color.dlPanel : Color.dlWell, in: RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlEdge, lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
+            if !mine { Spacer(minLength: gap) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.sm)
-        .background(mine ? Color.dlPanel : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
-    }
-
-    private var clock: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let day { Text(day.uppercased()).font(.dlMono(.caption2, .medium)) }
-            Text(time).font(.dlMono(.caption, .medium))
-        }
-        .foregroundStyle(Color.dlSoft)
-    }
-
-    private var column: some View {
-        VStack(alignment: .leading, spacing: 6) { content }
-    }
-}
-
-/// The "YOU" tag on your own log lines; friends get their call sign tag.
-struct YouTag: View {
-    var body: some View {
-        Text("YOU").dlCaps(.caption).foregroundStyle(Color.dlText)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .overlay { RoundedRectangle.tag.stroke(Color.dlSoft, lineWidth: DLStroke.hair) }
-            .accessibilityHidden(true)
+        .padding(.horizontal, DLSpace.md).padding(.vertical, 3)
     }
 }
 
