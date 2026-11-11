@@ -14,7 +14,7 @@ struct MeshHistoryView: View {
             keepSection
             activitySection
         }
-        .scrollContentBackground(.hidden)
+        .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
         .background(Color.dlNight)
         .navigationTitle("Meshtastic history")
         .navigationBarTitleDisplayMode(.inline)
@@ -29,7 +29,7 @@ struct MeshHistoryView: View {
                 ForEach(Retention.allCases) { Text(Self.title($0)).tag($0) }
             }
             .pickerStyle(.menu).frame(minHeight: DLSize.control)
-            .listRowBackground(Color.dlPanel)
+            .listRowBackground(Color.dlNight)
             .accessibilityIdentifier("mesh-keep")
             .confirmationDialog("Keep Meshtastic chats \(pending.map(Self.phrase) ?? "")?",
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
@@ -47,7 +47,7 @@ struct MeshHistoryView: View {
             Text(mesh.keep == .off
                  ? "Nothing is saved. Meshtastic messages and counts stay in memory and are gone when DLChat closes."
                  : "\(kept) \(kept == 1 ? "message" : "messages") kept, sealed on this iPhone with your other DLChat data. Wipe and the duress PIN erase them. Up to \(MeshArchive.maxTotal) messages; the oldest go first.")
-                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlPanel)
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlNight)
                 .accessibilityIdentifier("mesh-keep-note")
         } header: {
             Text("Keep").font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft)
@@ -100,7 +100,7 @@ struct MeshHistoryView: View {
                 Picker("Channel", selection: Binding(get: { shownChannel }, set: { channelIndex = $0 })) {
                     ForEach(mesh.channels) { Text($0.title(preset: mesh.presetName)).tag($0.index) }
                 }
-                .pickerStyle(.menu).frame(minHeight: DLSize.control).listRowBackground(Color.dlPanel)
+                .pickerStyle(.menu).frame(minHeight: DLSize.control).listRowBackground(Color.dlNight)
             }
             DLSegments(selection: $byDay, options: [false, true]) { $0 ? "Last 30 days" : "Last 24 hours" }
                 .listRowBackground(Color.dlNight).listRowInsets(EdgeInsets())
@@ -116,7 +116,7 @@ struct MeshHistoryView: View {
                 chart(bars)
             }
             .padding(.vertical, DLSpace.xs)
-            .listRowBackground(Color.dlPanel)
+            .listRowBackground(Color.dlNight)
         } header: {
             Text("Channel activity").font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft)
         } footer: {

@@ -7,10 +7,10 @@ struct SlotNumber: View {
 
     var body: some View {
         Text("\(number)")
-            .font(.dl(.headline, .bold)).monospacedDigit()
+            .font(.dlMono(.headline, .bold))
             .foregroundStyle(Color.dlNight)
             .frame(minWidth: 30, minHeight: 30)
-            .background(Color.dlText, in: Circle())
+            .background(Color.dlText, in: RoundedRectangle.inner)
             .accessibilityHidden(true)
     }
 }

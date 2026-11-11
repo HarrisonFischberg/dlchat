@@ -472,6 +472,7 @@ private struct ChatComposer: View {
     @State private var problem: String?
     /// A new box after each send: ends voice typing, which would otherwise write the sent text back.
     @State private var field = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
@@ -501,48 +502,16 @@ private struct ChatComposer: View {
                 .accessibilityIdentifier("chat-replying")
                 .onAppear { focused = true }
             }
-            HStack(alignment: .bottom, spacing: DLSpace.xs) {
-                Button(action: { Haptics.tap(); onRoute() }) {
-                    Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                }
-                .accessibilityLabel("Send by")
-                .accessibilityValue(routeLabel)
-                .accessibilityIdentifier("chat-route")
-                Button { Haptics.tap(); compose.readOnce.toggle() } label: {
-                    Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
-                        .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                }
-                .accessibilityLabel("Read once")
-                .accessibilityValue(compose.readOnce ? "On" : "Off")
-                .accessibilityIdentifier("chat-read-once")
-                TextField("Message", text: Bindable(compose).text, axis: .vertical)
-                    .focused($focused)
-                    .chatKeyboard()
-                    .chatBox()
-                    .accessibilityIdentifier("chat-field")
-                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
-                    // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.
-                    .task(id: field) {
-                        guard field > 0 else { return }
-                        try? await Task.sleep(for: .milliseconds(100))
-                        focused = true
+            // At accessibility text sizes the two options get their own row, so the message keeps the width.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: DLSpace.xs) { routeButton; readOnceButton }
+                        HStack(alignment: .bottom, spacing: DLSpace.xs) { messageField; sendButton }
                     }
-                    .id(field)
-                    .onChange(of: compose.text) { problem = nil }
-                Button {
-                    problem = onSend()
-                    if problem != nil { Haptics.warn() } else { field += 1 }
-                } label: {
-                    Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                        .background(Color.dlGo, in: RoundedRectangle.inner)
+                } else {
+                    HStack(alignment: .bottom, spacing: DLSpace.xs) { routeButton; readOnceButton; messageField; sendButton }
                 }
-                .disabled(compose.count == 0)
-                .opacity(compose.count == 0 ? 0.4 : 1)
-                .accessibilityLabel("Send")
-                .accessibilityIdentifier("chat-send")
             }
             // One module holds the route, read-once, the field and Send; it grows taller for long text.
             .padding(4)
@@ -550,6 +519,59 @@ private struct ChatComposer: View {
             .overlay(RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: DLStroke.hair))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+    }
+
+    private var routeButton: some View {
+        Button(action: { Haptics.tap(); onRoute() }) {
+            Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
+                .frame(width: DLSize.control, height: DLSize.control)
+        }
+        .accessibilityLabel("Send by")
+        .accessibilityValue(routeLabel)
+        .accessibilityIdentifier("chat-route")
+    }
+
+    private var readOnceButton: some View {
+        Button { Haptics.tap(); compose.readOnce.toggle() } label: {
+            Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
+                .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
+                .frame(width: DLSize.control, height: DLSize.control)
+        }
+        .accessibilityLabel("Read once")
+        .accessibilityValue(compose.readOnce ? "On" : "Off")
+        .accessibilityIdentifier("chat-read-once")
+    }
+
+    private var messageField: some View {
+        TextField("Message", text: Bindable(compose).text, axis: .vertical)
+            .focused($focused)
+            .chatKeyboard()
+            .chatBox()
+            .accessibilityIdentifier("chat-field")
+            // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+            // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.
+            .task(id: field) {
+                guard field > 0 else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                focused = true
+            }
+            .id(field)
+            .onChange(of: compose.text) { problem = nil }
+    }
+
+    private var sendButton: some View {
+        Button {
+            problem = onSend()
+            if problem != nil { Haptics.warn() } else { field += 1 }
+        } label: {
+            Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
+                .frame(width: DLSize.control, height: DLSize.control)
+                .background(Color.dlGo, in: RoundedRectangle.inner)
+        }
+        .disabled(compose.count == 0)
+        .opacity(compose.count == 0 ? 0.4 : 1)
+        .accessibilityLabel("Send")
+        .accessibilityIdentifier("chat-send")
     }
 }
 

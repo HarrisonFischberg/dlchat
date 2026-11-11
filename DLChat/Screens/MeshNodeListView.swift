@@ -45,7 +45,7 @@ struct MeshSection: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlPanel)
+        Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlNight)
     }
 
     private func row(icon: String, title: String, subtitle: String, warn: Bool, unread: Int, chevron: Bool = false,
@@ -65,7 +65,7 @@ struct MeshSection: View {
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .accessibilityElement(children: .combine)
         .accessibilityValue(unread > 0 ? "\(unread) unread" : "")
     }
@@ -87,13 +87,13 @@ struct MeshNodeListView: View {
         List {
             if mesh.licensed {
                 Label("Your radio is in licensed (ham) mode, which does not allow private messages.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn).listRowBackground(Color.dlPanel)
+                    .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn).listRowBackground(Color.dlNight)
             }
             Section {
                 if shown.isEmpty {
                     Text(search.isEmpty ? "No other radios heard yet. They appear as they announce themselves, which can take a few minutes."
                                         : "No radio by that name.")
-                        .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlPanel)
+                        .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlNight)
                 }
                 ForEach(shown) { node in row(node) }
             } footer: {
@@ -103,7 +103,7 @@ struct MeshNodeListView: View {
         }
         .searchable(text: $search, prompt: "Name or short name")
         .autocorrectionDisabled()
-        .scrollContentBackground(.hidden)
+        .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
         .background(Color.dlNight)
         .navigationTitle("Direct messages")
         .navigationBarTitleDisplayMode(.inline)
@@ -127,7 +127,7 @@ struct MeshNodeListView: View {
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Message \(node.displayName)")
         .accessibilityValue(unread > 0 ? "\(unread) unread" : "")

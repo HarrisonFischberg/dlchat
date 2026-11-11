@@ -28,7 +28,7 @@ struct GroupListView: View {
                     Section {
                         Text("No groups yet. Create one and share its words in person, or join with a phrase you were given.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-                            .listRowBackground(Color.dlPanel)
+                            .listRowBackground(Color.dlNight)
                     }
                 } else {
                     Section {
@@ -43,20 +43,20 @@ struct GroupListView: View {
                 if removeFailed {
                     Label("The group could not be removed. Its keys are still on this phone.", systemImage: "exclamationmark.triangle.fill")
                         .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
-                        .listRowBackground(Color.dlPanel).accessibilityIdentifier("remove-failed")
+                        .listRowBackground(Color.dlNight).accessibilityIdentifier("remove-failed")
                 }
                 Section {
                     Button { Haptics.tap(); creating = true } label: {
-                        Label("Create or join a group", systemImage: "plus.circle.fill")
+                        Label("Create or join a group", systemImage: "plus.square.fill")
                             .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                     }
-                    .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
+                    .listRowBackground(Color.dlNight).accessibilityIdentifier("add-group")
                 }
                 if !groups.groups.isEmpty {
                     MeshSection(mesh: mesh, openChat: openMesh, showNodes: { showingNodes = true }, showHistory: { showingHistory = true })
                 }
             }
-            .scrollContentBackground(.hidden)
+            .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
             .background(Color.dlNight)
             .navigationTitle("Groups")
             .navigationBarTitleDisplayMode(.inline)
@@ -112,7 +112,7 @@ struct GroupListView: View {
             .accessibilityIdentifier("details-\(group.name)")
         }
         .buttonStyle(.borderless)
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !active { Button { choose(group) } label: { Label("Use", systemImage: "checkmark.circle") }.tint(Color.dlGo) }
         }

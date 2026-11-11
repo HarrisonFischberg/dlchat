@@ -93,7 +93,7 @@ struct ChatDrawerView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
             .background(Color.dlNight)
             .navigationTitle("Chats")
             .navigationBarTitleDisplayMode(.inline)
@@ -139,16 +139,16 @@ struct ChatDrawerView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlPanel)
+        Text(text).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).listRowBackground(Color.dlNight)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private func addRow(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title, systemImage: "plus.circle.fill").font(.dl(.headline)).foregroundStyle(Color.dlGo)
+            Label(title, systemImage: "plus.square.fill").font(.dl(.headline)).foregroundStyle(Color.dlGo)
                 .frame(minHeight: DLSize.control)
         }
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .accessibilityIdentifier(id)
     }
 
@@ -170,7 +170,7 @@ struct ChatDrawerView: View {
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .accessibilityValue(unread > 0 ? "\(unread) unread" : "")
     }
 }
@@ -182,23 +182,39 @@ struct ChatBackBar: View {
     let back: () -> Void
 
     var body: some View {
-        HStack(spacing: DLSpace.xs) {
-            Button { Haptics.tap(); back() } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left").font(.dl(.headline))
-                    Text("Chats").font(.dl(.headline))
-                    UnreadBadge(count: totalUnread)
-                }
-                .foregroundStyle(Color.dlText).frame(minHeight: DLSize.control).contentShape(Rectangle())
+        // At the largest text sizes the title goes under the back link instead of squeezing it.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DLSpace.xs) {
+                backLink
+                Spacer()
+                name.lineLimit(1).fixedSize()
+                Spacer()
+                Color.clear.frame(width: 60, height: 1)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(totalUnread > 0 ? "Chats, \(totalUnread) unread" : "Chats")
-            .accessibilityIdentifier("chat-back")
-            Spacer()
-            Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText).lineLimit(1)
-            Spacer()
-            Color.clear.frame(width: 60, height: 1)
+            VStack(alignment: .leading, spacing: 0) {
+                backLink
+                name.fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, DLSpace.md)
+    }
+
+    private var name: some View {
+        Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
+    }
+
+    private var backLink: some View {
+        Button { Haptics.tap(); back() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.dl(.headline))
+                Text("Chats").font(.dl(.headline)).lineLimit(1).fixedSize()
+                UnreadBadge(count: totalUnread)
+            }
+            .foregroundStyle(Color.dlText).frame(minHeight: DLSize.control).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(totalUnread > 0 ? "Chats, \(totalUnread) unread" : "Chats")
+        .accessibilityIdentifier("chat-back")
     }
 }

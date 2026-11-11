@@ -32,7 +32,7 @@ struct TonePlayView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: DLSpace.md) {
                             let seconds = Int(TonePlayer.duration(of: samples).rounded(.up))
-                            Readout(value: String(format: "%02d", seconds), legend: "seconds of sound", detail: "about")
+                            Readout(value: String(format: "%02d", seconds), legend: "seconds of sound", detail: "approximate")
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("About \(seconds) seconds of sound").accessibilityIdentifier("tones-length")
                             Text("Hold the phone speaker close to the radio microphone and set the phone volume to about three quarters. Press the radio's talk button, then Play. The sound starts with a steady tone so a voice-activated radio can open.")
@@ -88,7 +88,7 @@ struct TonePlayView: View {
             .buttonStyle(.dlSecondary)
             .accessibilityIdentifier("tones-share")
             Text("The other person saves it to Files, then opens it in Receive > Open a sound file. Send it as a file, not a voice message: voice messages are squeezed and may not decode.")
-                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -514,8 +514,7 @@ private struct SendView: View {
             // The readout: how many words the read-out will be, and which group (and room) it is sealed for.
             Readout(value: String(format: "%02d", compose.count), legend: "words to say",
                     detail: compose.group.map { "to \($0.name)" + (compose.room.isEmpty ? "" : " · \(compose.room)") })
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(compose.count) words to say" + (compose.group.map { ", to \($0.name)" } ?? ""))
+                .accessibilityElement(children: .combine)
                 // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
                 .contentShape(Rectangle())
                 .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }

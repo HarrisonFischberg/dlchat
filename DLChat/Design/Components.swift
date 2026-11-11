@@ -163,8 +163,12 @@ struct DLSegments<Value: Hashable>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 0) {
+        // At accessibility text sizes the segments go two to a row, so a legend is never broken mid-word.
+        let columns = typeSize.isAccessibilitySize ? min(2, options.count) : options.count
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: max(columns, 1)), spacing: 0) {
             ForEach(options, id: \.self) { option in
                 // Not withAnimation: that would cross-fade the whole screen below. Only the highlight moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
@@ -173,7 +177,7 @@ struct DLSegments<Value: Hashable>: View {
                         .dlCaps(.footnote)
                         .accessibilityLabel(title(option))
                         .foregroundStyle(selection == option ? Color.dlNight : Color.dlSoft)
-                        .lineLimit(2).multilineTextAlignment(.center)
+                        .lineLimit(typeSize.isAccessibilitySize ? 1 : 2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .padding(.horizontal, DLSpace.xs)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
@@ -375,14 +379,16 @@ struct Readout: View {
     private var digits: some View {
         Text(value).font(.system(size: size, weight: .semibold, design: .monospaced)).foregroundStyle(Color.dlText)
             .lineLimit(1).minimumScaleFactor(0.6)
+            // "07" is read as seven, not zero seven.
+            .accessibilityLabel(Int(value).map(String.init) ?? value)
             .contentTransition(reduceMotion ? .identity : .numericText())
             .animation(reduceMotion ? nil : DLMotion.move, value: value)
     }
 
     private var legends: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(legend.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlText)
-            if let detail { Text(detail.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft) }
+            Text(legend.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlText).accessibilityLabel(legend)
+            if let detail { Text(detail.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft).accessibilityLabel(detail) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

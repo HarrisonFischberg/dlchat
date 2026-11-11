@@ -45,7 +45,7 @@ struct LockView: View {
                         }
                     }
                     Text(digits.isEmpty ? "No digits yet" : String(repeating: "• ", count: digits.count))
-                        .font(digits.isEmpty ? .dlMono(.headline) : .dlMono(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
+                        .font(digits.isEmpty ? .dl(.headline) : .dlMono(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
                         // The readout window, as on Send: what has been keyed in so far.
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(Color.dlWell, in: RoundedRectangle.key)

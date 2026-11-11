@@ -124,6 +124,7 @@ struct ChatStatusHeader: View {
                 HStack(alignment: .firstTextBaseline, spacing: DLSpace.xs) {
                     dot(fold.anyActive ? .dlGo : .dlSoft)
                     Text(fold.summary.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.down").font(.dl(.caption2, .semibold)).foregroundStyle(Color.dlSoft)
                 }
                 .frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
