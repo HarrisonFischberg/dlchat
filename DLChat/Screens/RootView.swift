@@ -421,6 +421,8 @@ struct RootView: View {
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.
             if ProcessInfo.processInfo.arguments.contains("-no-tor") { online.setTor(false) }
+            // `-store-shots`: Chat opens on the conversation, past the ask-once card.
+            if ProcessInfo.processInfo.arguments.contains("-store-shots") { online.setEnabled(true) }
             // Internet Messages against a local relay (relay/README.md), without Tor.
             if let relay = UserDefaults.standard.string(forKey: "direct-relay") {
                 direct.allowWithoutTor = true

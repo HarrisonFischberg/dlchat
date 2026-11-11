@@ -283,8 +283,16 @@ extension GroupModel {
         // `-no-demo-group`: the throwaway vault starts with no group, as a first run does (welcome UI test).
         guard arguments.contains("-seed-demo"), !arguments.contains("-no-demo-group"), groups.isEmpty else { return }
         guard let prepared = try? await prepareNew(words: 10) else { return }
-        try? save(name: "Demo group", prepared: prepared)
-        try? setDraft("need water at north gate", for: activeGroup?.id)
+        // `-store-shots`: the App Store screenshots' group, draft and conversation (`scripts/store-screenshots.sh`).
+        guard arguments.contains("-store-shots") else {
+            try? save(name: "Demo group", prepared: prepared)
+            try? setDraft("need water at north gate", for: activeGroup?.id)
+            return
+        }
+        try? save(name: "Maple Street", prepared: prepared)
+        try? setDraft("Water truck is at the school until 4", for: activeGroup?.id)
+        try? book.seedStoreChat()
+        reload()
     }
 
     /// `-seed-history N`: fills the demo group's history (see `GroupBook.seedHistory`).
