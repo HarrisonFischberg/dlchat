@@ -205,6 +205,8 @@ struct SettingsLink: View {
                 Spacer(minLength: DLSpace.xs)
                 Image(systemName: "chevron.right").foregroundStyle(Color.dlSoft).accessibilityHidden(true)
             }
+            // Room above the rule, so a two-line row's detail never sits on it.
+            .padding(.vertical, DLSpace.xs)
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
             .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
         }
