@@ -148,37 +148,49 @@ struct ModeSwitch: View {
 struct TabSlider: View {
     @Binding var selection: Int
     let labels: [String]
+    var body: some View {
+        DLSegments(selection: $selection, options: Array(labels.indices)) { labels[$0] }
+    }
+}
+
+/// A few exclusive choices as squared segments with mono caps legends (the tabs, and wherever a
+/// segmented picker would go). The chosen segment is a bone key that slides to its place.
+struct DLSegments<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [Value]
+    let title: (Value) -> String
     @Namespace private var highlight
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(labels.indices, id: \.self) { i in
-                // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
+            ForEach(options, id: \.self) { option in
+                // Not withAnimation: that would cross-fade the whole screen below. Only the highlight moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
-                Button { Haptics.select(); selection = i } label: {
-                    Text(labels[i].uppercased())
+                Button { Haptics.select(); selection = option } label: {
+                    Text(title(option).uppercased())
                         .dlCaps(.footnote)
-                        .accessibilityLabel(labels[i])
-                        .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
+                        .accessibilityLabel(title(option))
+                        .foregroundStyle(selection == option ? Color.dlNight : Color.dlSoft)
                         .lineLimit(2).multilineTextAlignment(.center)
                         .padding(.horizontal, DLSpace.xs)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
-                            if selection == i {
-                                RoundedRectangle.inner.fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
+                            if selection == option {
+                                RoundedRectangle.inner.fill(Color.dlText).padding(4).matchedGeometryEffect(id: "segment", in: highlight)
                             }
                         }
-                        .contentShape(RoundedRectangle.key)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(selection == i ? .isSelected : [])
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
-        // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
+        // Compact bar: the highlight is inset 4pt, but each segment keeps a full 44pt tap area.
         .animation(reduceMotion ? nil : DLMotion.move, value: selection)
         .background(Color.dlPanel, in: RoundedRectangle.key)
-        .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
+        .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
     }
 }
 
@@ -237,6 +249,7 @@ struct HoldToWipeButton: View {
             }
             .background(Color.dlPanel, in: RoundedRectangle.key)
             .clipShape(RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
             .contentShape(RoundedRectangle.key)
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -414,5 +427,49 @@ struct YouTag: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .overlay { RoundedRectangle.tag.stroke(Color.dlSoft, lineWidth: DLStroke.hair) }
             .accessibilityHidden(true)
+    }
+}
+
+/// Progress as a row of segments, one per step (the read-out's groups of three): lit up to the current one.
+struct SegmentMeter: View {
+    let step: Int
+    let total: Int
+    var body: some View {
+        HStack(spacing: total > 24 ? 1 : 3) {
+            ForEach(0..<max(total, 1), id: \.self) { i in
+                Rectangle().fill(i < step ? Color.dlGo : Color.dlEdge).frame(height: 6)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Progress")
+        .accessibilityValue("\(step) of \(total)")
+    }
+}
+
+/// A level or playback meter: a squared bar in a well, green as far as it has got.
+struct DLMeterStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        GeometryReader { geo in
+            Rectangle().fill(Color.dlGo).frame(width: geo.size.width * (configuration.fractionCompleted ?? 0))
+        }
+        .frame(height: 6)
+        .background(Color.dlEdge)
+    }
+}
+
+/// A section legend: mono caps under a hairline, like the printed label over a group of controls.
+struct DLLegend: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        VStack(alignment: .leading, spacing: DLSpace.xs) {
+            Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair)
+            Text(text.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, DLSpace.sm)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits([.isHeader, .isStaticText])
     }
 }

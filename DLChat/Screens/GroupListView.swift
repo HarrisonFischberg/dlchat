@@ -198,7 +198,7 @@ struct GroupDetailView: View {
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
                     }
 
-                    Text("Rooms").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Rooms")
                     Text((["Main"] + group.rooms).joined(separator: ", ")).font(.dl(.body)).foregroundStyle(Color.dlText)
                     TextField("New room word", text: $newRoom)
                         .focused($roomFocused).submitLabel(.done)
@@ -211,7 +211,7 @@ struct GroupDetailView: View {
                     Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
 
-                    Text("Read receipts").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Read receipts")
                     Toggle("Send and see read receipts", isOn: Binding(get: { groups.receiptGroups.contains(group.id) },
                                                                       set: { Haptics.tap(); groups.setReceipts($0, for: group) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo).frame(minHeight: DLSize.control)

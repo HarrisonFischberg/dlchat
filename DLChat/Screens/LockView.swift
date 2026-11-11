@@ -36,10 +36,7 @@ struct LockView: View {
                         Text("DLChat asks for this PIN every time you open it. A forgotten PIN cannot be recovered: the only way back in is to wipe everything.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
-                        Picker("PIN length", selection: $length) {
-                            ForEach(AppLock.allowedLengths, id: \.self) { Text("\($0) digits").tag($0) }
-                        }
-                        .pickerStyle(.segmented).frame(minHeight: DLSize.control)
+                        DLSegments(selection: $length, options: AppLock.allowedLengths) { "\($0) digits" }
                         .accessibilityIdentifier("lock-length")
                         .onChange(of: length) { _, _ in digits = ""; note = "" }
                         if length == 4 {
@@ -48,8 +45,11 @@ struct LockView: View {
                         }
                     }
                     Text(digits.isEmpty ? "No digits yet" : String(repeating: "• ", count: digits.count))
-                        .font(.dl(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
-                        .frame(minHeight: DLSize.control)
+                        .font(digits.isEmpty ? .dlMono(.headline) : .dlMono(.title, .bold)).foregroundStyle(digits.isEmpty ? Color.dlSoft : Color.dlText)
+                        // The readout window, as on Send: what has been keyed in so far.
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Color.dlWell, in: RoundedRectangle.key)
+                        .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
                         .accessibilityLabel("\(digits.count) digits entered")
                         .accessibilityIdentifier("lock-digits")
                     if !creating && lock.biometricsInvalidated && note.isEmpty {
@@ -72,6 +72,7 @@ struct LockView: View {
                                 Image(systemName: "delete.left").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
                                     .frame(maxWidth: .infinity, minHeight: 64)
                                     .background(Color.dlPanel, in: RoundedRectangle.key)
+                                    .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
                             }
                             .accessibilityLabel("Delete last digit")
                         }
@@ -119,9 +120,10 @@ struct LockView: View {
 
     private func key(_ digit: String) -> some View {
         Button { Haptics.tap(); if digits.count < (creating ? length : 32) { digits.append(digit) } } label: {
-            Text(digit).font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
+            Text(digit).font(.dlMono(.title, .semibold)).foregroundStyle(Color.dlText)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
         }
         .accessibilityLabel(digit)
     }

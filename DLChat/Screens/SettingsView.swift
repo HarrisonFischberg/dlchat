@@ -354,8 +354,7 @@ struct SettingsView: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
-            .accessibilityAddTraits(.isHeader)
+        DLLegend(text)
     }
 
     private func subheading(_ text: String) -> some View {

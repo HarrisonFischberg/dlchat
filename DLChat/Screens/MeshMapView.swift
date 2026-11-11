@@ -429,7 +429,7 @@ struct MeshMapView: View {
 
     private var worldwideControls: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
-            Text("Worldwide radios").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+            DLLegend("Worldwide radios")
                 .accessibilityAddTraits(.isHeader)
             Text(map.worldwideNote ?? "Download meshmap.net's public list of radios that share their location over the internet (about 4 MB). Through Tor when Tor is on, so meshmap.net does not see your address.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)

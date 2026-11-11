@@ -98,13 +98,13 @@ struct PracticeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("On a real send you would read these aloud, a few at a time.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
-            ProgressView(value: Double(i + 1), total: Double(max(groups.count, 1))).tint(Color.dlGo)
+            SegmentMeter(step: i + 1, total: max(groups.count, 1))
                 .accessibilityLabel("Progress").accessibilityValue("\(i + 1) of \(groups.count)")
             Spacer(minLength: 0)
             if groups.indices.contains(i) {
                 VStack(spacing: DLSpace.md) {
                     ForEach(Array(groups[i].enumerated()), id: \.offset) { _, w in
-                        Text(w).font(.system(size: wordSize, weight: .bold, design: .rounded))
+                        Text(w).font(.custom("Manrope", fixedSize: wordSize).weight(.bold))
                             .minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(Color.dlText)
                     }
                 }

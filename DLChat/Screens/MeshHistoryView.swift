@@ -102,11 +102,8 @@ struct MeshHistoryView: View {
                 }
                 .pickerStyle(.menu).frame(minHeight: DLSize.control).listRowBackground(Color.dlPanel)
             }
-            Picker("Show", selection: $byDay) {
-                Text("Last 24 hours").tag(false)
-                Text("Last 30 days").tag(true)
-            }
-            .pickerStyle(.segmented).listRowBackground(Color.dlPanel)
+            DLSegments(selection: $byDay, options: [false, true]) { $0 ? "Last 30 days" : "Last 24 hours" }
+                .listRowBackground(Color.dlNight).listRowInsets(EdgeInsets())
             .accessibilityIdentifier("mesh-activity-range")
             VStack(alignment: .leading, spacing: DLSpace.sm) {
                 Text("\(heard) \(heard == 1 ? "message" : "messages") heard")

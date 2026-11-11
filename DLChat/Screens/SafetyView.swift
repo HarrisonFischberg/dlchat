@@ -170,13 +170,14 @@ struct SettingsFold<Content: View>: View {
                     Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: DLSpace.xs)
-                    // Tracking widens the frame past Manrope's "f" overhang, which the audit reports as clipped ("Off").
-                    if let summary { Text(summary).font(.dl(.subheadline)).tracking(1).foregroundStyle(Color.dlSoft) }
+                    // The state as a legend, like a switch position printed on the panel.
+                    if let summary { Text(summary.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlSoft) }
                     Image(systemName: "chevron.right").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlSoft)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: DLSize.control).contentShape(Rectangle())
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(summary.map { "\(title), \($0)" } ?? title)
@@ -205,6 +206,7 @@ struct SettingsLink: View {
                 Image(systemName: "chevron.right").foregroundStyle(Color.dlSoft).accessibilityHidden(true)
             }
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)

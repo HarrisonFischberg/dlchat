@@ -44,11 +44,7 @@ struct AddContactView: View {
                     if let contact = finished {
                         connected(contact)
                     } else {
-                        Picker("How", selection: $mode) {
-                            Text("Show my invite").tag(Mode.mine)
-                            Text("Use their invite").tag(Mode.theirs)
-                        }
-                        .pickerStyle(.segmented)
+                        DLSegments(selection: $mode, options: [Mode.mine, .theirs]) { $0 == .mine ? "Show my invite" : "Use their invite" }
                         .accessibilityIdentifier("add-contact-mode")
                         nameField
                         if mode == .mine { mine } else { theirs }

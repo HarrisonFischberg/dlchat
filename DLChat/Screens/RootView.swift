@@ -557,10 +557,9 @@ private struct TeleprompterView: View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: DLSpace.lg) {
-                let bar = ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
-                    .accessibilityLabel("Progress")
+                let bar = SegmentMeter(step: i + 1, total: groups.count)
                 let controls = Group {
-                    Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
+                    Text("\(i + 1)/\(groups.count)").font(.dlMono(.headline)).foregroundStyle(Color.dlSoft)
                     SafetyButton { safety = true }
                     Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
@@ -574,7 +573,7 @@ private struct TeleprompterView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: DLSpace.lg) {
                     ForEach(Array(groups[i].enumerated()), id: \.offset) { _, w in
-                        Text(w).font(.system(size: wordSize, weight: .bold, design: .rounded))
+                        Text(w).font(.custom("Manrope", fixedSize: wordSize).weight(.bold))
                             .minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(Color.dlText)
                     }
                 }

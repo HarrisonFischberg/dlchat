@@ -238,10 +238,8 @@ struct GroupSetupView: View {
             Text("Picture invite found. Type the Picture Password your friend said out loud, word 1 in box 1.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText)
             // The friend says how many; the picture does not.
-            Picker("Password length", selection: Binding(get: { pictureSlots.count }, set: { pictureSlots.resize(to: $0) })) {
-                ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
-            }
-            .pickerStyle(.segmented)
+            DLSegments(selection: Binding(get: { pictureSlots.count }, set: { pictureSlots.resize(to: $0) }),
+                       options: Array(PictureInvite.passwordWordCounts)) { "\($0) words" }
             .accessibilityIdentifier("picture-password-length")
             ForEach(0..<pictureSlots.count, id: \.self) { index in
                 passwordSlot(index)

@@ -46,10 +46,7 @@ struct PictureInviteSteps: View {
 
             VStack(alignment: .leading, spacing: DLSpace.sm) {
                 WalkthroughStep(number: 2, title: "Say your Picture Password", systemImage: "key.fill")
-                Picker("Password length", selection: $wordCount) {
-                    ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
-                }
-                .pickerStyle(.segmented)
+                DLSegments(selection: $wordCount, options: Array(PictureInvite.passwordWordCounts)) { "\($0) words" }
                 .accessibilityIdentifier("password-length")
                 .onChange(of: wordCount) { password = PictureInvite.makePassword(words: wordCount) }
                 // Hidden until held, so the screen never shows the picture and its password together.
