@@ -1,7 +1,7 @@
 import DLCore
 import SwiftUI
 
-/// The Meshtastic part of the group pill's screen: the radio's channels, and a way into direct messages.
+/// The Meshtastic part of the Manage groups screen: the radio's channels, and a way into direct messages.
 struct MeshSection: View {
     let mesh: MeshtasticModel
     let openChat: (MeshConversation) -> Void

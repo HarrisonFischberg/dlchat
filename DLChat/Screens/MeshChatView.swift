@@ -2,7 +2,7 @@ import DLCore
 import SwiftUI
 import UIKit
 
-/// A plain Meshtastic chat, opened from the Chat drawer (or the group pill): one of the radio's
+/// A plain Meshtastic chat, opened from the Chat drawer (or Manage groups): one of the radio's
 /// channels (the public one), or one radio directly. Talks with people on the stock Meshtastic app, so
 /// nothing here is sealed with a DLChat phrase, and the screen says so before anything is typed.
 struct MeshChatView: View {

@@ -202,13 +202,6 @@ struct RootView: View {
         }
     }
 
-    private func pill(oneLine: Bool) -> some View {
-        // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
-        let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
-        return GroupPill(name: meshName ?? groups.activeGroup?.name ?? "New group") { picking = true }
-            .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
-    }
-
     /// Picking the Chat tab while a conversation is open there goes back to the drawer.
     private var tabSelection: Binding<Int> {
         Binding(get: { mode }, set: { new in
@@ -267,7 +260,8 @@ struct RootView: View {
             }
         } else {
             ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
-                           newGroup: { creating = true }, addContact: { addingContact = true })
+                           newGroup: { creating = true }, manageGroups: { picking = true },
+                           addContact: { addingContact = true })
         }
     }
 
@@ -275,22 +269,11 @@ struct RootView: View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: 0) {
-                // At the largest text sizes the pill gets its own row instead of wrapping mid-word.
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        pill(oneLine: true)
-                        Spacer()
-                        LockNowButton { lock.lock() }
-                        SettingsButton { settings = true }
-                    }
-                    VStack(alignment: .leading, spacing: DLSpace.xs) {
-                        HStack {
-                            Spacer()
-                            LockNowButton { lock.lock() }
-                            SettingsButton { settings = true }
-                        }
-                        pill(oneLine: false)
-                    }
+                // Groups and every other chat are reached from the Chat tab only; the bar holds Lock and Settings.
+                HStack {
+                    Spacer()
+                    LockNowButton { lock.lock() }
+                    SettingsButton { settings = true }
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
@@ -509,7 +492,7 @@ private struct SendView: View {
                 .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
+            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first, in Chat." : nil) {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
             // The readout: how many words the read-out will be, and which group (and room) it is sealed for.

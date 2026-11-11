@@ -2,8 +2,8 @@ import DLCore
 import SwiftUI
 import UIKit
 
-/// The group pill's screen: choose the active group, reorder, remove, and open a group's phrase and rooms.
-/// Create and join live here too, so the pill is the one place groups are managed. Below the groups, the
+/// "Manage groups" in the Chat drawer: choose the active group, reorder, remove, and open a group's phrase
+/// and rooms. Create and join live here too, so this is the one place groups are managed. Below the groups, the
 /// Meshtastic section opens the radio's own channels and direct messages in Chat.
 struct GroupListView: View {
     let groups: GroupModel

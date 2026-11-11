@@ -54,7 +54,7 @@ struct ChatView: View {
                 // A plain Meshtastic chat chosen in the Chat drawer; "Chats" above is the only way back. The group's own chat is untouched.
                 MeshChatView(mesh: mesh, conversation: open).id(open)
             } else if group == nil {
-                note("Create or join a group first (top left).")
+                note("Create or join a group first, from the Chats list.")
                 Spacer()
             } else if online.enabled == nil {
                 askOnce

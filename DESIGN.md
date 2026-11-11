@@ -215,7 +215,7 @@ Panel fill, 8pt corners, 48pt height, semibold callout. Missing: Danger Coral la
 Panel fill, 8pt corners, 18pt padding, Title 2 text. Focus: Neon Green 2pt edge. At rest: 1.5pt Ash edge (Edge Rule).
 
 ### Navigation
-A four-segment slider at the top (Send, Receive, Chat, Map) with mono caps labels: the selected segment is a Bone key with Graphite text that slides between segments, so green stays reserved. The group key (48pt, person-group icon) sits at top left and opens the group list as a sheet; Lock and Settings are squared keys at top right. Only the highlight animates when switching; the screen below swaps at once.
+A four-segment slider at the top (Send, Receive, Chat, Map) with mono caps labels: the selected segment is a Bone key with Graphite text that slides between segments, so green stays reserved. The top bar holds only Lock and Settings, squared keys at top right. Groups, Internet Messages and Meshtastic chats are reached from the Chat tab alone; its drawer ends the group section with "Manage groups", which opens the group list as a sheet. Only the highlight animates when switching; the screen below swaps at once.
 
 ### Hold-to-wipe
 A Panel bar with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture. It is on the lock screen and in Safety, as before.

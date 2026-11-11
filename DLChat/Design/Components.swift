@@ -217,24 +217,6 @@ struct DLSegments<Value: Hashable>: View {
     }
 }
 
-struct GroupPill: View {
-    let name: String
-    let action: () -> Void
-    @Environment(\.colorSchemeContrast) private var contrast
-    var body: some View {
-        Button(action: { Haptics.tap(); action() }) {
-            Label(name, systemImage: "person.3.fill")
-                .font(.dl(.headline))
-                .foregroundStyle(Color.dlText)
-                .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                .background(Color.dlPanel, in: RoundedRectangle.key)
-                .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
-        }
-        .buttonStyle(.dlPress)
-        .accessibilityLabel("Group \(name). Open group details")
-    }
-}
-
 /// Wipe needs a deliberate 3 second hold. VoiceOver gets a custom action, since holding is a gesture.
 struct HoldToWipeButton: View {
     var seconds = 3.0

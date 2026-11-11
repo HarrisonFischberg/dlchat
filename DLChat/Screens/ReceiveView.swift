@@ -214,7 +214,7 @@ struct ReceiveView: View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
             if !decode.hasGroup {
                 Text("No group yet").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
-                Text("Create or join a group first (top left). Only its members can read a message.")
+                Text("Create or join a group first, in Chat. Only its members can read a message.")
                     .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
             } else {
                 switch decode.outcome {

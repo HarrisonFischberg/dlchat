@@ -50,7 +50,7 @@ final class MeshtasticModel {
 
     // MARK: Meshtastic chats (plain Meshtastic text, not sealed with a DLChat phrase)
 
-    /// The radio's channels in use (primary first), for the Meshtastic section under the group pill.
+    /// The radio's channels in use (primary first), for the Meshtastic section of Manage groups.
     private(set) var channels: [Meshtastic.ChannelInfo] = []
     /// The modem preset's name ("LongFast"), which Meshtastic apps use as a default primary channel's name.
     private(set) var presetName: String?

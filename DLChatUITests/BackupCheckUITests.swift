@@ -8,9 +8,7 @@ final class BackupCheckUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo"] + arguments
         app.launch()
-        let pill = app.buttons["Group Demo group. Open group details"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 20))
-        pill.tap()
+        app.openManageGroups()
         app.buttons["details-Demo group"].tap()
         XCTAssertTrue(app.buttons["hold-reveal"].waitForExistence(timeout: 10))
         return app

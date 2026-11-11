@@ -4,7 +4,7 @@ import XCTest
 /// invite" opens Join, Skip opens the app with no group and is not asked again. `-no-demo-group` keeps the
 /// throwaway `-seed-demo` vault empty, and `-fresh-lock` keeps the demo PIN out, as on a real first run.
 final class FirstRunWelcomeUITests: XCTestCase {
-    private let emptyNote = "Create or join a group first (top left)."
+    private let emptyNote = "Create or join a group first, in Chat."
 
     override func setUp() { continueAfterFailure = false }
 

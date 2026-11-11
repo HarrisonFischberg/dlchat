@@ -18,6 +18,8 @@ struct ChatDrawerView: View {
     let mesh: MeshtasticModel
     let open: (ChatSelection) -> Void
     let newGroup: () -> Void
+    /// Opens the group list: choose the active group, reorder, remove, see a phrase.
+    let manageGroups: () -> Void
     let addContact: () -> Void
     @State private var showingNodes = false
     @AppStorage("drawer.collapsed") private var collapsedRaw = ""
@@ -47,6 +49,9 @@ struct ChatDrawerView: View {
                         .accessibilityIdentifier("drawer-group-\(group.name)")
                     }
                     addRow("New group (picture invite)", id: "drawer-new-group", action: newGroup)
+                    if !groups.groups.isEmpty {
+                        addRow("Manage groups", icon: "slider.horizontal.3", id: "drawer-manage-groups", action: manageGroups)
+                    }
                 }
 
                 section("direct", title: "Internet Messages", count: direct.contacts.count,
@@ -144,9 +149,9 @@ struct ChatDrawerView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func addRow(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+    private func addRow(_ title: String, icon: String = "plus.square.fill", id: String, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title, systemImage: "plus.square.fill").font(.dl(.headline)).foregroundStyle(Color.dlGo)
+            Label(title, systemImage: icon).font(.dl(.headline)).foregroundStyle(Color.dlGo)
                 .frame(minHeight: DLSize.control)
         }
         .listRowBackground(Color.dlNight)
