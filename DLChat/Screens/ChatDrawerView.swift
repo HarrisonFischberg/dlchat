@@ -23,6 +23,7 @@ struct ChatDrawerView: View {
     let addContact: () -> Void
     @State private var showingNodes = false
     @AppStorage("drawer.collapsed") private var collapsedRaw = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
@@ -128,12 +129,14 @@ struct ChatDrawerView: View {
                         if count > 0 { Text("\(count)").font(.dl(.footnote)).foregroundStyle(Color.dlSoft).monospacedDigit() }
                         Spacer()
                         // Keeps room for the Manage key, which lies over this row as its own button.
-                        if manage != nil { manageLabel.hidden() }
+                        if manage != nil, !typeSize.isAccessibilitySize { manageLabel.hidden() }
                         Image(systemName: isCollapsed ? "chevron.down" : "chevron.up")
                             .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft).frame(width: Self.chevronWidth)
                     }
                     Text(label).font(.dl(.footnote)).foregroundStyle(warn ? Color.dlWarn : Color.dlSoft)
                         .fixedSize(horizontal: false, vertical: true).textCase(nil)
+                    // At accessibility text sizes the Manage key gets its own line under the label.
+                    if manage != nil, typeSize.isAccessibilitySize { manageLabel.hidden() }
                 }
                 .frame(minHeight: DLSize.control).contentShape(Rectangle())
             }
@@ -143,11 +146,11 @@ struct ChatDrawerView: View {
             .accessibilityHint(isCollapsed ? "Shows this section" : "Hides this section")
             .accessibilityIdentifier("drawer-section-\(key)")
             // Its own button, so it never folds the section, and it stays when the section is folded.
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: typeSize.isAccessibilitySize ? .bottomLeading : .topTrailing) {
                 if let manage {
                     Button { Haptics.tap(); manage() } label: { manageLabel }
                         .buttonStyle(.dlPress)
-                        .padding(.trailing, Self.chevronWidth + 8)
+                        .padding(.trailing, typeSize.isAccessibilitySize ? 0 : Self.chevronWidth + 8)
                         .accessibilityLabel("Manage groups")
                         .accessibilityIdentifier("drawer-manage-groups")
                 }
