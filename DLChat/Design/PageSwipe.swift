@@ -62,18 +62,23 @@ private struct PageSwipeModifier: ViewModifier {
     /// swipe back to the Chat list), so a drag starting there never changes tab.
     let leadingEdge: CGFloat
     @Environment(\.layoutDirection) private var direction
+    /// True once the drag under way has changed tab, so one drag moves one tab.
+    @GestureState private var turned = false
 
     func body(content: Content) -> some View {
         content.simultaneousGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { value in
-                defer { PageSwipe.replyClaim = nil }
-                guard let next = PageSwipe.page(from: page, translation: value.translation, count: count),
+            // The tab changes as soon as the drag is long enough, not on letting go: the page the finger
+            // started on is gone by then, so a short swipe that begins and ends on one key cannot also press it.
+            DragGesture(minimumDistance: 20, coordinateSpace: .global).updating($turned) { value, turned, _ in
+                guard !turned,
+                      let next = PageSwipe.page(from: page, translation: value.translation, count: count),
                       !startsAtLeadingEdge(value.startLocation),
                       !PageSwipe.claimedForReply(value.startLocation),
                       !PageSwipe.isOwned(value.startLocation) else { return }
+                turned = true
                 Haptics.select()
                 page = next
-            })
+            }.onEnded { _ in PageSwipe.replyClaim = nil })
     }
 
     private func startsAtLeadingEdge(_ point: CGPoint) -> Bool {

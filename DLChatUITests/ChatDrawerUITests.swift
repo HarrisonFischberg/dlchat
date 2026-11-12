@@ -132,9 +132,11 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         let y = 0.55
 
-        // From the middle: still in the chat.
+        // From the middle: still in the chat. Clear of a bubble the same swipe is a page swipe to Receive
+        // (PageSwipeUITests), which leaves the conversation open, so come back to Chat before looking.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)))
+        if !app.buttons["Chat"].isSelected { app.buttons["Chat"].tap() }
         XCTAssertTrue(back.waitForExistence(timeout: 3), "a swipe from the middle does not go back")
 
         // A short drag from the edge settles back.
