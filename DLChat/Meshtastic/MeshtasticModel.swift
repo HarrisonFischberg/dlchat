@@ -601,7 +601,10 @@ extension MeshtasticModel {
             guard let i = list.lastIndex(where: { $0.outgoing && $0.packetID == p.requestID }) else { continue }
             let error = Meshtastic.routingError(p.payload)
             let state: MeshText.State
-            if error != 0 {
+            if !conversation.isDirect, Meshtastic.transmittedUnheard(error) {
+                // Never downgrade: a repeat may already have been heard.
+                state = list[i].state == .relayed ? .relayed : .unheard
+            } else if error != 0 {
                 state = .failed(Meshtastic.routingProblem(error))
             } else if case .direct(let num) = conversation {
                 state = p.from == num ? .delivered : (list[i].state == .delivered ? .delivered : .relayed)
