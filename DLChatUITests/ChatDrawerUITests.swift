@@ -95,7 +95,7 @@ final class ChatDrawerUITests: XCTestCase {
         app.buttons["Chat"].tap()
         app.buttons["drawer-add-contact"].tap()
         XCTAssertTrue(app.buttons["contact-make-invite"].waitForExistence(timeout: 5))
-        app.open(contactLink)
+        XCUIDevice.shared.system.open(contactLink) // not app.open: that relaunches the app, and this is about a link reaching the running one
         XCTAssertTrue(app.staticTexts["contact-from-link"].waitForExistence(timeout: 15))
         // Closing it and adding a contact from the drawer starts clean, not on the old link.
         app.buttons["add-contact-close"].tap()
