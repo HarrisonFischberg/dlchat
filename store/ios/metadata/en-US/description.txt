@@ -17,4 +17,4 @@ What DLChat does not protect, which the app also lists in Settings:
 - No outside cryptographer has checked the design yet.
 - Encrypted messages may be prohibited on some radio services. Check the rules where you live. DLChat is not approved or certified by any regulator.
 
-There are no accounts and no analytics. Your groups, phrases and messages stay on your phone, and nothing reaches the developer unless you choose to send a bug report.
+There are no accounts and no analytics. Your groups, phrases and messages stay on your phone unless you turn on online chat, which posts sealed messages to public relays run by other people. Nothing reaches the developer unless you choose to send a bug report.
