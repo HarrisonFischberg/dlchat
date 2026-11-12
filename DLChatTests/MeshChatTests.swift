@@ -13,7 +13,9 @@ final class MeshChatTests: XCTestCase {
         suites.append(suite)
         let fake = FakeRadio(node: node)
         fake.licensed = licensed
-        let mesh = MeshtasticModel(defaults: UserDefaults(suiteName: suite)!, country: { "US" }) { fake }
+        let d = UserDefaults(suiteName: suite)!
+        d.set(true, forKey: MeshtasticModel.lawAcceptedKey)
+        let mesh = MeshtasticModel(defaults: d, country: { "US" }) { fake }
         return (mesh, fake)
     }
 
