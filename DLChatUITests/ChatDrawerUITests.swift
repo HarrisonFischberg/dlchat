@@ -47,14 +47,20 @@ final class ChatDrawerUITests: XCTestCase {
     /// Harold's report: scroll the drawer, open a chat, tap Chats, and the drawer had jumped to the top.
     func testDrawerKeepsItsPlaceAfterAChat() throws {
         let app = XCUIApplication()
-        // Very large text, so the drawer is sure to be taller than the screen.
+        // Large text, so the drawer is sure to be taller than the screen.
         app.launchArguments = ["-seed-demo", "-reset-demo", "-online-relays", "ws://127.0.0.1:1", "-no-tor",
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Chat"].waitForExistence(timeout: 20))
         app.buttons["Chat"].tap()
         let header = app.buttons["drawer-section-groups"]
         let row = app.buttons["drawer-group-Demo group"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        // Answer the group's one-time "Chat online?" question first, so the chat opened below is a plain chat.
+        row.tap()
+        XCTAssertTrue(app.buttons["online-not-now"].waitForExistence(timeout: 5))
+        app.buttons["online-not-now"].tap()
+        app.buttons["chat-back"].tap()
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         // Scroll a little at a time until the first header is off the top but the group's row still shows.
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
@@ -68,7 +74,8 @@ final class ChatDrawerUITests: XCTestCase {
 
         row.tap()
         XCTAssertTrue(app.buttons["chat-back"].waitForExistence(timeout: 5))
-        XCTAssertFalse(row.exists, "the drawer is hidden under an open chat")
+        // Not `exists`: the test tree still lists views that are hidden from VoiceOver.
+        XCTAssertFalse(row.exists && row.isHittable, "the drawer can't be tapped under an open chat")
         app.buttons["chat-back"].tap()
 
         XCTAssertTrue(row.waitForExistence(timeout: 5))
