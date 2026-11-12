@@ -15,7 +15,7 @@ Seeds: signal.org, simplex.chat, getsession.org (+ 8 similar apps). Research: `e
 
 ## How to test
 - Simulator: the candidate is installed and open. Launch with all flags on:
-  `xcrun simctl launch --terminate-running-process booted com.harrisonfischberg.dlchat -seed-demo -reset-demo -evolve_all YES`
+  `xcrun simctl launch --terminate-running-process booted app.rarecreatures.dlchat -seed-demo -reset-demo -evolve_all YES`
 - On a test build (Debug or TestFlight): Settings, scroll to the version row at the bottom, long-press it
   (VoiceOver: "Open experiments" action). One switch per flag, "Turn all on", "Reset".
 - Tests: see "Verification" below.

@@ -12,7 +12,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-BUNDLE=com.harrisonfischberg.dlchat
+BUNDLE=app.rarecreatures.dlchat
 OUT=store/ios/screenshots/en-US
 WORK=$(mktemp -d)
 UDID=$(xcrun simctl create "dlchat-store-$$" "iPhone 17 Pro Max")

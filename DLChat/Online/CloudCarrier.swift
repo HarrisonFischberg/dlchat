@@ -9,7 +9,7 @@ import UserNotifications
 /// which Nostr relays cannot do. Apple sees which iCloud account posted and when, never the text.
 @MainActor
 final class CloudCarrier {
-    static let containerID = "iCloud.com.harrisonfischberg.dlchat"
+    static let containerID = "iCloud.app.rarecreatures.dlchat"
     /// False until the owner has created the iCloud container, refreshed signing and deployed the
     /// schema (docs/icloud-setup.md). Then: set true, add CODE_SIGN_ENTITLEMENTS = Config/DLChat.entitlements
     /// and UIBackgroundModes remote-notification. While false nothing here touches CloudKit, which
