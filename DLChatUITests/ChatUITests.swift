@@ -5,9 +5,10 @@ import XCTest
 final class ChatUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private func openChat(tor: Bool = false) -> XCUIApplication {
+    private func openChat(tor: Bool = false, largestText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-seed-demo", "-reset-demo", "-online-relays", "ws://127.0.0.1:1"] + (tor ? [] : ["-no-tor"])
+            + (largestText ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
         app.launch()
         let chat = app.buttons["Chat"]
         XCTAssertTrue(chat.waitForExistence(timeout: 20))
@@ -88,6 +89,26 @@ final class ChatUITests: XCTestCase {
         app.buttons["chat-send"].tap()
         let problem = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Nothing is chosen'")).firstMatch
         XCTAssertTrue(problem.waitForExistence(timeout: 5))
+    }
+
+    /// At the largest text size the ask-once card scrolls inside its space, so the bars above stay
+    /// in reach and both buttons can be scrolled to.
+    func testAskOnceScrollsAtLargestTextSize() throws {
+        let app = openChat(largestText: true)
+        XCTAssertTrue(app.staticTexts["Chat online?"].waitForExistence(timeout: 10))
+        for tab in ["Chat", "Receive"] {
+            XCTAssertTrue(app.buttons[tab].isHittable, "\(tab) tab is out of reach")
+        }
+        XCTAssertTrue(app.buttons["chat-back"].isHittable, "the Chats back button is out of reach")
+        let notNow = app.buttons["online-not-now"]
+        // Swipes on the card itself (the bars above are tall at this size), slowly: a tap during a fling only stops it.
+        let card = app.scrollViews["chat-ask-scroll"]
+        for _ in 0..<12 where !notNow.isHittable { card.swipeUp(velocity: .slow) }
+        XCTAssertTrue(notNow.isHittable, "Not now can't be scrolled to")
+        XCTAssertTrue(app.buttons["chat-back"].isHittable)
+        notNow.tap()
+        XCTAssertTrue(app.buttons["chat-status-summary"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Chat online?"].exists)
     }
 
     func testNotNowKeepsItOffAndSettingsCanTurnItOn() throws {
