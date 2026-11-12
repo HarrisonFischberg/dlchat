@@ -173,3 +173,6 @@ struct MeshStreetMap: UIViewRepresentable {
         }
     }
 }
+
+/// Dragging the map pans it; it never changes tab (see `PageSwipe`).
+extension MLNMapView: SideSwipeOwner {}

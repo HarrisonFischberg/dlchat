@@ -13,7 +13,10 @@ final class OnlineModel {
     /// both through Tor and directly. Dropped: nos.lol (unreachable from Tor exits), Damus and
     /// relay.nostr.net (require NIP-42 sign-in to read gift wraps, then refuse every sign-in:
     /// "relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
-    static let defaultRelays = ["wss://relay.primal.net", "wss://nostr.bitcoiner.social", "wss://relay.nostrhub.fr"]
+    static let defaultRelays = ["wss://relay.primal.net", "wss://relay.nostrhub.fr"]
+    /// Relays that now refuse every DLChat post, dropped from saved lists too. nostr.bitcoiner.social
+    /// (2026-11-12): "pubkey is not in our web of trust"; DLChat signs each post with a throwaway key.
+    static let refusingRelays: Set<String> = ["wss://nostr.bitcoiner.social"]
 
     /// nil until the person has been asked.
     private(set) var enabled: Bool?
@@ -79,7 +82,8 @@ final class OnlineModel {
         }
         torOn = defaults.object(forKey: Self.torKey) == nil ? true : defaults.bool(forKey: Self.torKey)
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool
-        relays = defaults.stringArray(forKey: Self.relaysKey) ?? Self.defaultRelays
+        let saved = defaults.stringArray(forKey: Self.relaysKey)?.filter { !Self.refusingRelays.contains($0) }
+        relays = saved.flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultRelays
         defaults.removeObject(forKey: Self.syncKey)  // older builds kept the last sync time in plain settings
         cloudOn = CloudCarrier.isConfigured && defaults.bool(forKey: Self.cloudKey)
         cloud = CloudCarrier(defaults: defaults)

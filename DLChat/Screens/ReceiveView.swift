@@ -270,14 +270,19 @@ struct ReceiveView: View {
             .accessibilityIdentifier("decoded-text")
         // The only action: Acknowledged posts "Decrypted" in Chat (never the words) and opens Chat.
         // Not acknowledged, nothing is posted. The decrypted text is never copied or put in Chat.
-        if let acknowledge, let target = decode.replyTarget(for: message) {
+        // Once per message: decrypting it again shows it again, but "Decrypted" is not posted a second time.
+        if decode.alreadyAcknowledged {
+            Label("Already acknowledged. Decrypted is posted in Chat once.", systemImage: "lock.open")
+                .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("already-acknowledged")
+        } else if let acknowledge, let target = decode.replyTarget(for: message) {
             if let ackProblem {
                 Label(ackProblem, systemImage: "exclamationmark.triangle").font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("acknowledge-problem")
             }
             Button("Acknowledged") {
                 ackProblem = acknowledge(target.groupID, target.room)
-                if ackProblem == nil { decode.clear() } else { Haptics.warn() }
+                if ackProblem == nil { decode.markAcknowledged(message); decode.clear() } else { Haptics.warn() }
             }
             .buttonStyle(.dlPrimary).accessibilityIdentifier("acknowledge")
             .accessibilityHint("Posts Decrypted in Chat, without the message, and opens Chat")

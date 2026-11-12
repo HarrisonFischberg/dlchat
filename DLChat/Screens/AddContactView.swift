@@ -23,6 +23,7 @@ struct AddContactView: View {
     @State private var pasted = ""
     @State private var scanning = false
     @State private var accepted: UUID?
+    @State private var confirmingCancel = false
     @FocusState private var nameFocused: Bool
     @FocusState private var pasteFocused: Bool
 
@@ -66,10 +67,20 @@ struct AddContactView: View {
                     Button(finished == nil ? "Cancel" : "Close") {
                         Haptics.tap()
                         // An unused invite is withdrawn when this screen closes, so it cannot be used later.
-                        if let pending, joined == nil { direct.cancelInvite(pending.id) }
-                        done()
+                        // That also kills a link or code already sent, so ask first.
+                        if pending != nil, joined == nil { confirmingCancel = true } else { done() }
                     }
                     .accessibilityIdentifier("add-contact-close")
+                    .confirmationDialog("Cancel this invite?", isPresented: $confirmingCancel, titleVisibility: .visible) {
+                        Button("Cancel the invite", role: .destructive) {
+                            if let pending, joined == nil { direct.cancelInvite(pending.id) }
+                            done()
+                        }
+                        .accessibilityIdentifier("add-contact-cancel-invite")
+                        Button("Keep waiting", role: .cancel) {}
+                    } message: {
+                        Text("The link and QR code you shared stop working. If they already opened it, they will not be connected.")
+                    }
                 }
             }
         }
@@ -107,7 +118,9 @@ struct AddContactView: View {
     @ViewBuilder private var mine: some View {
         if let pending {
             step(1, "Let them scan this, or send the link")
-            QRCodeBox(text: pending.invite.url.absoluteString, label: "QR code with your one-time contact invite")
+            // The short link once a relay holds the sealed invite: a small code any camera reads off a screen.
+            // Until then (and for a private-relays-only invite) the full invite, which is far denser.
+            QRCodeBox(text: (shareURL ?? pending.invite.url).absoluteString, label: "QR code with your one-time contact invite")
                 .accessibilityIdentifier("contact-invite-qr")
             if let shareURL {
                 ShareLink(item: shareURL, subject: Text("DLChat invite"),
@@ -170,24 +183,35 @@ struct AddContactView: View {
     // MARK: Their invite
 
     @ViewBuilder private var theirs: some View {
-        step(1, "Scan or paste their invite")
-        Button { scanning = true } label: {
-            Label("Scan their QR code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+        // Opened from their link: the invite is already here, so the one thing to do is connect. After a
+        // failure the scan and paste choices come back.
+        let fromLink = incoming != nil && pasted == incoming?.url.absoluteString && problem == nil
+        if fromLink {
+            step(1, "You opened their invite")
+            Text("Tap Connect. It reaches them over Tor, which can take a minute the first time.")
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("contact-from-link")
+        } else {
+            step(1, "Scan or paste their invite")
+            Button { scanning = true } label: {
+                Label("Scan their QR code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.dlPrimary).disabled(working)
+            .accessibilityIdentifier("contact-scan")
+            TextField("Or paste the invite link", text: $pasted, axis: .vertical)
+                .focused($pasteFocused).lineLimit(1...4).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .dlField(focused: pasteFocused) { pasteFocused = true }
+                .accessibilityIdentifier("contact-paste")
         }
-        .buttonStyle(.dlPrimary).disabled(working)
-        .accessibilityIdentifier("contact-scan")
-        TextField("Or paste the invite link", text: $pasted, axis: .vertical)
-            .focused($pasteFocused).lineLimit(1...4).autocorrectionDisabled().textInputAutocapitalization(.never)
-            .dlField(focused: pasteFocused) { pasteFocused = true }
-            .accessibilityIdentifier("contact-paste")
-        Button {
+        let acceptButton = Button {
             guard let invite = DirectInviteText(text: pasted) else { problem = "That is not a DLChat contact invite."; return }
             Task { await accept(invite) }
         } label: {
-            HStack { if working { ProgressView() }; Text(finding ? "Finding their invite…" : working ? "Connecting to Tor…" : "Add contact") }.frame(maxWidth: .infinity)
+            HStack { if working { ProgressView() }; Text(finding ? "Finding their invite…" : working ? "Connecting to Tor…" : fromLink ? "Connect" : "Add contact") }.frame(maxWidth: .infinity)
         }
-        .buttonStyle(.dlSecondary).disabled(working || pasted.trimmingCharacters(in: .whitespaces).isEmpty)
+        .disabled(working || pasted.trimmingCharacters(in: .whitespaces).isEmpty)
         .accessibilityIdentifier("contact-accept")
+        if fromLink { acceptButton.buttonStyle(.dlPrimary) } else { acceptButton.buttonStyle(.dlSecondary) }
         step(2, "Then read the safety words to each other", dim: true)
     }
 

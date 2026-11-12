@@ -28,7 +28,8 @@ struct StaysAtNewest<ID: Hashable>: ViewModifier {
             .defaultScrollAnchor(.bottom)
             .onChange(of: Place(conversation: conversation, newest: newest), initial: true) { old, now in
                 // Opening or switching conversations jumps; a new message in the same one glides.
-                toBottom(animated: old.conversation == now.conversation && old.newest != nil)
+                // The first call (on opening) passes the same value twice, so it must not count as a new message.
+                toBottom(animated: old != now && old.conversation == now.conversation && old.newest != nil)
             }
             // The visible area got shorter: the keyboard is coming up or the message box grew a line.
             // Only on shrinking, so dragging the keyboard down to close it is never fought mid-drag.
