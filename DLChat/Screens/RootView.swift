@@ -249,25 +249,31 @@ struct RootView: View {
     }
 
     /// Chat: the drawer, or the chosen conversation under a "Chats" back bar.
-    @ViewBuilder private var chatTab: some View {
-        if let selection = chatSelection {
-            VStack(spacing: 0) {
-                ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
-                switch selection {
-                case .direct(let id):
-                    DirectChatView(direct: direct, contactID: id).id(id)
-                case .group, .mesh:
-                    ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
-                        decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
-                    }, openSound: { sound in
-                        decode.clear(); decode.pendingSound = sound; mode = 1
-                    }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
-                    canRead: scenePhase == .active && !lock.coversApp)
-                }
-            }
-        } else {
+    private var chatTab: some View {
+        ZStack {
+            // The drawer stays alive (unseen, untouchable) under an open conversation, so "Chats" goes
+            // back to it scrolled where it was left, not rebuilt at the top.
             ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
                            newGroup: { creating = true }, addContact: { addingContact = true })
+                .opacity(chatSelection == nil ? 1 : 0)
+                .allowsHitTesting(chatSelection == nil)
+                .accessibilityHidden(chatSelection != nil)
+            if let selection = chatSelection {
+                VStack(spacing: 0) {
+                    ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
+                    switch selection {
+                    case .direct(let id):
+                        DirectChatView(direct: direct, contactID: id).id(id)
+                    case .group, .mesh:
+                        ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                            decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                        }, openSound: { sound in
+                            decode.clear(); decode.pendingSound = sound; mode = 1
+                        }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                        canRead: scenePhase == .active && !lock.coversApp)
+                    }
+                }
+            }
         }
     }
 
