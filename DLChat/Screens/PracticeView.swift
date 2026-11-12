@@ -31,12 +31,14 @@ struct RadioNoticeView: View {
                             Text($0).font(.dl(.body)).foregroundStyle(Color.dlSoft)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        if let extra {
-                            Text(extra).font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityIdentifier("radio-notice-extra")
-                        }
                     }
+                }
+                // Outside the scroll, right above the button, so what is being accepted is always in view.
+                if let extra {
+                    Text(extra).font(.dl(.callout, .semibold)).foregroundStyle(Color.dlText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("radio-notice-extra")
                 }
                 if let onContinue {
                     Button(continueTitle, action: onContinue)
