@@ -4,7 +4,9 @@ extension XCUIApplication {
     /// The Chat tab opens on the drawer of all chats: pick the seeded demo group's chat.
     func openDemoGroupFromDrawer() {
         let row = buttons["drawer-group-Demo group"]
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the Chat drawer lists the demo group")
+        // The drawer is a lazy List: at the largest text sizes the row exists only once scrolled on screen.
+        for _ in 0..<4 where !row.waitForExistence(timeout: 10) { swipeUp() }
+        XCTAssertTrue(row.exists, "the Chat drawer lists the demo group")
         row.tap()
     }
 }
