@@ -276,7 +276,10 @@ struct EdgeSwipeBack<Content: View, Behind: View>: View {
                 if offset > 0 { behind.accessibilityHidden(true).allowsHitTesting(false) }
                 content
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .background(Color.dlNight)
+                    // Down to the screen's bottom edge, under the keyboard too: the frame stops at the
+                    // keyboard's top, and the keyboard is see-through, so a background that stopped there
+                    // let the Chats list under this conversation show behind the keys.
+                    .background(Color.dlNight.ignoresSafeArea())
                     .offset(x: offset)
             }
             .simultaneousGesture(
