@@ -132,9 +132,11 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         let y = 0.55
 
-        // From the middle: still in the chat.
+        // From the middle: a page swipe to Receive (see PageSwipeUITests), not back. The chat is still open on return.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)))
+        XCTAssertTrue(app.buttons["paste-decrypt"].waitForExistence(timeout: 5), "a swipe from the middle goes to Receive")
+        app.buttons["Chat"].firstMatch.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 3), "a swipe from the middle does not go back")
 
         // A short drag from the edge settles back.
