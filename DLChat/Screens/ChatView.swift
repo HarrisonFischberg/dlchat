@@ -573,7 +573,8 @@ private struct SwipeToReply: ViewModifier {
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 20)
+        // Global, so the start point can be compared with the page swipe's (see `PageSwipe.replyClaim`).
+        DragGesture(minimumDistance: 20, coordinateSpace: .global)
             .onChanged { value in
                 let dx = value.translation.width
                 // Mostly sideways and to the right; anything else is a scroll.
@@ -581,6 +582,8 @@ private struct SwipeToReply: ViewModifier {
                     if offset != 0 { offset = 0; armed = false }
                     return
                 }
+                // This drag is a reply, so it must not also change tab.
+                PageSwipe.replyClaim = value.startLocation
                 offset = dx < trigger ? dx : trigger + (dx - trigger) * 0.2
                 if (dx >= trigger) != armed {
                     armed = dx >= trigger

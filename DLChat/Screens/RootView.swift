@@ -297,7 +297,11 @@ struct RootView: View {
                 TabSlider(selection: tabSelection, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                Group {
+                    if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                }
+                // Swiping the page left or right does what the tab slider does. An open conversation stays open.
+                .pageSwipe($mode, count: 4)
 
             }
         }
