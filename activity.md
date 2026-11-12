@@ -491,3 +491,18 @@ Report: /mnt/project-files/audits/ponytail-audit-build17.md. Written in a cloud 
 - 16 PIN wait: a restart of the iPhone since the wrong try starts the full wait again (once).
 - 17 Last sync time now in the Keychain (data-inventory updated). The paired radio's Bluetooth identifier stays in UserDefaults on purpose: it must be readable while the iPhone is locked to reconnect, and it is a random per-phone number, not the radio's address.
 - 18 Tor control: bytes left from a timed-out command are dropped before the next command.
+
+## 2026-11-12 Add a contact: invite link and QR code (owner's test with a friend failed)
+
+Owner sent the short link and showed the QR code to a friend; the friend did not get connected. What the friend saw is not known yet. Written in a cloud container with no Swift toolchain; see the PR for the Mac test run. Found by reading the code:
+
+- A contact link arriving while Add a contact was open was dropped (the sheet's onDismiss cleared it), leaving "Show my invite". Fixed like the group invite: the link is kept, the sheet reopens on it.
+- A contact link on a fresh install (PIN not made yet) was covered by, or lost behind, the first-run "Create a group?" question. The question now waits when a contact link is opening.
+- Opened from a link, Add a contact showed "Scan their QR code" as the main button and a small "Add contact" under it. It now shows one main button, "Connect"; scan and paste come back if it fails.
+- The QR code held the full invite (about 1,700 characters, a very dense code). Once a relay holds the sealed invite the QR code is the short link, the same text as the link that is sent. No new data flow: that sealed invite was already posted for the link.
+- Cancel on "Waiting for their phone" withdrew the invite without a word, so a link already sent died and the friend's phone still said "Connected". Cancel now asks first.
+- New gated real-relay test `testContactInviteOverDefaultRelays` / `...OverTor`: Internet Messages had only been tested against a local relay. Their events are about 5.5 KB (group messages are at most about 2.8 KB). Not run without the owner's OK.
+- Real relays, direct (owner ran it, 2026-11-12): relay.primal.net and relay.nostrhub.fr each carried the sealed invite and the first message end to end. nostr.bitcoiner.social now refuses every event ("Policy violated and pubkey is not in our web of trust"); DLChat signs each post with a throwaway key, so it can never pass that relay, for group chat as well. It passed on 2026-11-07. Over Tor not run yet.
+- Owner chose (2026-11-12): drop nostr.bitcoiner.social now and find a replacement. Removed from the defaults, from lists saved by older builds (`OnlineModel.refusingRelays`; an emptied list falls back to the defaults), from the privacy text, the support-reports reader and data-inventory. Defaults are relay.primal.net and relay.nostrhub.fr until a replacement passes over Tor.
+- Real relays over Tor (owner ran it, 2026-11-12), group round trip: relay.primal.net, relay.nostrhub.fr, nostr.data.haus, nostr.oxtr.dev and relay.nostr.wirednet.jp pass; nos.lol and offchain.pub never answer over Tor. The contact test never reached a relay: Tor's first start on a fresh simulator threw `timedOut` at 30% after 34 s.
+- Cause, and likely what the owner's friend hit: during a first bootstrap tor can be silent on the control socket longer than its 30 s read timeout, and `Tor.start` treated that one slow GETINFO as a failure. The app then marked Tor failed and never started it again until Settings > retry, so Connect could only say it couldn't find the invite. Fixed: `Tor.start` keeps asking until its 120 s deadline; Make invite and Connect retry a failed Tor start.

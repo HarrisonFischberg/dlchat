@@ -74,6 +74,38 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawer-add-contact"].waitForExistence(timeout: 5))
     }
 
+    /// A made-up short invite link (version byte 1, then 32 zero bytes). Nothing is fetched: Tor is off.
+    private let contactLink = URL(string: "dlchat://contact#AQAA" + String(repeating: "A", count: 40))!
+
+    /// A contact invite link opens Add a contact with one thing to do: Connect. When that fails (no Tor
+    /// here), the scan and paste choices come back with the reason.
+    func testContactLinkOpensReadyToConnect() throws {
+        let app = launch()
+        app.open(contactLink)
+        XCTAssertTrue(app.staticTexts["contact-from-link"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["contact-scan"].exists)
+        XCTAssertEqual(app.buttons["contact-accept"].label, "Connect")
+        app.buttons["contact-accept"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["add-contact-problem"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["contact-scan"].waitForExistence(timeout: 5))
+    }
+
+    /// The link arrives while Add a contact is already open (they opened it, then tapped the link in
+    /// Messages). It used to be dropped, leaving the screen on "Show my invite".
+    func testContactLinkWhileAddContactIsOpenIsKept() throws {
+        let app = launch()
+        app.buttons["Chat"].tap()
+        app.buttons["drawer-add-contact"].tap()
+        XCTAssertTrue(app.buttons["contact-make-invite"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.system.open(contactLink) // not app.open: that relaunches the app, and this is about a link reaching the running one
+        XCTAssertTrue(app.staticTexts["contact-from-link"].waitForExistence(timeout: 15))
+        // Closing it and adding a contact from the drawer starts clean, not on the old link.
+        app.buttons["add-contact-close"].tap()
+        app.buttons["drawer-add-contact"].tap()
+        XCTAssertTrue(app.buttons["contact-make-invite"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["contact-from-link"].exists)
+    }
+
     func testSettingsOffersPrivatePublicOrBoth() throws {
         let app = launch()
         app.buttons["settings-button"].tap()
