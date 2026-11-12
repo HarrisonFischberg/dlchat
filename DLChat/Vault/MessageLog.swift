@@ -54,6 +54,8 @@ struct StoredMessage: Codable, Identifiable, Equatable {
     /// repeat can be told. Never shown in Chat or exported.
     /// Chat shows only the "Decrypted" note the person sends with Acknowledged.
     var opened: Bool? = nil
+    /// Acknowledged was used for this message, so "Decrypted" is not posted for it a second time.
+    var acknowledged: Bool? = nil
     /// Received chat: the sender's call sign, when their message carried one.
     var callSign: CallSign? = nil
     /// Chat: the fingerprint of the earlier message this one answers (swipe to reply; see DLCore `ReplyTo`).
