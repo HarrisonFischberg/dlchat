@@ -49,6 +49,23 @@ final class FirstRunWelcomeUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["welcome-title"].waitForExistence(timeout: 2))
     }
 
+    /// A friend installs DLChat and taps a contact invite link before making a PIN: after the PIN, Add a
+    /// contact is showing on that invite, not the group question on top of it.
+    func testContactLinkOnFirstRunOpensAddContactAfterThePIN() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-fresh-lock", "-no-demo-group", "-no-tor"]
+        app.launch()
+        let create = app.buttons["lock-create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 20))
+        app.open(URL(string: "dlchat://contact#AQAA" + String(repeating: "A", count: 40))!)
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        type(app, "123456"); create.tap()
+        type(app, "123456"); create.tap()
+        XCTAssertTrue(app.staticTexts["contact-from-link"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["contact-accept"].isHittable)
+        XCTAssertFalse(app.staticTexts["welcome-title"].exists)
+    }
+
     func testCreateOpensNewGroup() throws {
         let app = launchToWelcome()
         app.buttons["welcome-create"].tap()

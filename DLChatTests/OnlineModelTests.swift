@@ -308,6 +308,24 @@ final class OnlineModelTests: XCTestCase {
         XCTAssertEqual(p.online.relays, ["wss://relay.example", "ws://10.0.0.2:7777"])
     }
 
+    /// A relay that refuses every DLChat post is dropped from a list saved by an older build; a list
+    /// left empty falls back to the defaults.
+    func testRefusingRelayIsDroppedFromASavedList() throws {
+        let vault = Vault(service: "app.dlchat.tests.\(UUID().uuidString)",
+                          directory: FileManager.default.temporaryDirectory.appending(path: "dlchat-online-\(UUID().uuidString)", directoryHint: .isDirectory))
+        cleanup.append { try? vault.wipe() }
+        let groups = GroupModel(vault: vault)
+        for (saved, expected) in [(["wss://relay.primal.net", "wss://nostr.bitcoiner.social", "wss://relay.example"], ["wss://relay.primal.net", "wss://relay.example"]),
+                                  (["wss://nostr.bitcoiner.social"], OnlineModel.defaultRelays)] {
+            let suite = "dlchat.online.tests.\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            cleanup.append { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(saved, forKey: OnlineModel.relaysKey)
+            XCTAssertEqual(OnlineModel(groups: groups, defaults: defaults).relays, expected)
+        }
+        XCTAssertFalse(OnlineModel.defaultRelays.contains { OnlineModel.refusingRelays.contains($0) })
+    }
+
     func testPlainWebSocketOnlyToLocalOrOnionRelays() throws {
         let p = try phone(try Phrase.generate(words: 10), relay: URL(string: "ws://127.0.0.1:1")!)
         p.online.setRelays(["ws://relay.example", "ws://8.8.8.8", "ws://192.168.1.5:7777", "ws://abc.onion", "ws://localhost:1"])

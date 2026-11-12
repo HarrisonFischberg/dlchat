@@ -13,7 +13,7 @@ import Foundation
 
 /// Keep in step with `OnlineModel.defaultRelays`; a person who changed their relays in Settings may
 /// have sent elsewhere (pass those relays as arguments).
-let defaultRelays = ["wss://relay.primal.net", "wss://nostr.bitcoiner.social", "wss://relay.nostrhub.fr"]
+let defaultRelays = ["wss://relay.primal.net", "wss://relay.nostrhub.fr"]
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let days = arguments.first.flatMap(Double.init) ?? 45

@@ -233,6 +233,56 @@ final class DecryptedStaysOutOfChatTests: XCTestCase {
         assertNoPlaintextInChat(groups, group, "bring the radio")
     }
 
+    /// A sound can be decrypted any number of times, but once acknowledged it does not offer Acknowledged again,
+    /// in this run or (by its kept fingerprint) the next. Another message is still offered.
+    func testAcknowledgedIsOfferedOncePerMessage() throws {
+        let (groups, decode, compose, group) = try make()
+        compose.text = "bring the radio to the barn"
+        let sound = try XCTUnwrap(ChatCarry.parse(try XCTUnwrap(compose.sealedSound(for: group, room: "")))).payload
+
+        XCTAssertTrue(decode.readHeard(sound))
+        guard case .message(let message, _) = decode.outcome else { return XCTFail("sound not decoded") }
+        XCTAssertFalse(decode.alreadyAcknowledged)
+        decode.clear()
+        XCTAssertTrue(decode.readHeard(sound))
+        XCTAssertFalse(decode.alreadyAcknowledged, "decrypting twice without acknowledging still offers it")
+
+        decode.markAcknowledged(message)
+        decode.clear()
+        XCTAssertTrue(decode.readHeard(sound))
+        guard case .message(let again, _) = decode.outcome else { return XCTFail("sound not decoded again") }
+        XCTAssertEqual(again.text, "bring the radio to the barn", "it still decrypts")
+        XCTAssertTrue(decode.alreadyAcknowledged)
+
+        // After a relaunch (a new model over the same store) it is still not offered.
+        let relaunched = DecodeModel(groups: groups)
+        relaunched.refreshKeys()
+        XCTAssertTrue(relaunched.readHeard(sound))
+        XCTAssertTrue(relaunched.alreadyAcknowledged)
+        XCTAssertTrue(groups.messages().isEmpty, "still no words kept")
+
+        // A different message is offered as usual.
+        compose.text = "second message"
+        let other = try XCTUnwrap(ChatCarry.parse(try XCTUnwrap(compose.sealedSound(for: group, room: "")))).payload
+        relaunched.clear()
+        XCTAssertTrue(relaunched.readHeard(other))
+        XCTAssertFalse(relaunched.alreadyAcknowledged)
+    }
+
+    /// With nothing kept there is no fingerprint to mark: once is remembered until the app closes.
+    func testAcknowledgedOnceWithNothingKept() throws {
+        let (groups, decode, compose, group) = try make()
+        groups.setRetention(.off)
+        compose.text = "bring the radio to the barn"
+        let sound = try XCTUnwrap(ChatCarry.parse(try XCTUnwrap(compose.sealedSound(for: group, room: "")))).payload
+        XCTAssertTrue(decode.readHeard(sound))
+        guard case .message(let message, _) = decode.outcome else { return XCTFail("sound not decoded") }
+        decode.markAcknowledged(message)
+        decode.clear()
+        XCTAssertTrue(decode.readHeard(sound))
+        XCTAssertTrue(decode.alreadyAcknowledged)
+    }
+
     /// Acknowledged posts exactly "Decrypted": no word of the message.
     func testAcknowledgedTextIsOnlyDecrypted() {
         XCTAssertEqual(DecodeModel.acknowledgedText, "Decrypted")

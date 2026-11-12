@@ -202,6 +202,19 @@ struct RootView: View {
         }
     }
 
+    /// A contact invite link opens Add a contact on it. Whatever was open closes first, Add a contact and
+    /// the first-run group question included: the link is what the person came for.
+    private func open(_ contact: DirectInviteText) {
+        let wasOpen = closeAll()
+        // Set now, so first run (PIN, then the group question) sees it and does not cover this with the question.
+        incomingContact = contact
+        Task {
+            // Same fixed wait as a group invite: SwiftUI drops a sheet presented mid-dismiss.
+            if wasOpen { try? await Task.sleep(for: .milliseconds(600)) }
+            addingContact = true
+        }
+    }
+
     private func pill(oneLine: Bool) -> some View {
         // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
         let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
@@ -249,25 +262,31 @@ struct RootView: View {
     }
 
     /// Chat: the drawer, or the chosen conversation under a "Chats" back bar.
-    @ViewBuilder private var chatTab: some View {
-        if let selection = chatSelection {
-            VStack(spacing: 0) {
-                ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
-                switch selection {
-                case .direct(let id):
-                    DirectChatView(direct: direct, contactID: id).id(id)
-                case .group, .mesh:
-                    ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
-                        decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
-                    }, openSound: { sound in
-                        decode.clear(); decode.pendingSound = sound; mode = 1
-                    }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
-                    canRead: scenePhase == .active && !lock.coversApp)
+    private var chatTab: some View {
+        ZStack {
+            // The drawer stays alive (unseen, untouchable) under an open conversation, so "Chats" goes
+            // back to it scrolled where it was left, not rebuilt at the top.
+            ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
+                           newGroup: { creating = true }, addContact: { incomingContact = nil; addingContact = true })
+                .opacity(chatSelection == nil ? 1 : 0)
+                .allowsHitTesting(chatSelection == nil)
+                .accessibilityHidden(chatSelection != nil)
+            if let selection = chatSelection {
+                VStack(spacing: 0) {
+                    ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
+                    switch selection {
+                    case .direct(let id):
+                        DirectChatView(direct: direct, contactID: id).id(id)
+                    case .group, .mesh:
+                        ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                            decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                        }, openSound: { sound in
+                            decode.clear(); decode.pendingSound = sound; mode = 1
+                        }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                        canRead: scenePhase == .active && !lock.coversApp)
+                    }
                 }
             }
-        } else {
-            ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
-                           newGroup: { creating = true }, addContact: { addingContact = true })
         }
     }
 
@@ -297,7 +316,11 @@ struct RootView: View {
                 TabSlider(selection: tabSelection, labels: ["Send", "Receive", "Chat", "Map"])
                     .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm).padding(.bottom, DLSpace.xs)
 
-                if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                Group {
+                    if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
+                }
+                // Swiping the page left or right does what the tab slider does. An open conversation stays open.
+                .pageSwipe($mode, count: 4)
 
             }
         }
@@ -335,12 +358,15 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $settings) { SettingsView(lock: lock, compose: compose, groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
-        .sheet(isPresented: $addingContact, onDismiss: { incomingContact = nil }) {
+        // No onDismiss clearing `incomingContact`: a link arriving while this is open closes and reopens it,
+        // and that dismissal would wipe the new link. Its own buttons and opening from the drawer clear it.
+        .sheet(isPresented: $addingContact) {
             AddContactView(direct: direct, incoming: incomingContact, openChat: { id in
                 addingContact = false
+                incomingContact = nil
                 chatSelection = .direct(id)
                 mode = 2
-            }) { addingContact = false }
+            }) { addingContact = false; incomingContact = nil }
         }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
@@ -363,11 +389,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             if let found = GroupInvite(url: url) { open(found) }
-            else if let contact = DirectInviteText(text: url.absoluteString) {
-                closeAll()
-                incomingContact = contact
-                Task { try? await Task.sleep(for: .milliseconds(600)); addingContact = true }
-            }
+            else if let contact = DirectInviteText(text: url.absoluteString) { open(contact) }
         }
         .onAppear {
             ScreenShield.protectAppWindows()
@@ -405,11 +427,11 @@ struct RootView: View {
         .onChange(of: groups.groups.isEmpty, initial: true) { _, empty in if !empty { mesh.startIfWanted() } }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
-        .onChange(of: groups.wipes) { _, _ in closeAll() }
+        .onChange(of: groups.wipes) { _, _ in closeAll(); incomingContact = nil }
         // After a wipe the next open asks for a new PIN (see AppLock.lock()); once it is made, setup carries on
         // with the group question, as on first run. The first-run case is already open from `.task` below.
         .onChange(of: lock.mustCreatePIN) { was, now in
-            guard was, !now, !welcoming, invite == nil, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
+            guard was, !now, !welcoming, invite == nil, incomingContact == nil, !addingContact, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
             welcoming = true
         }
         .task {
@@ -452,9 +474,9 @@ struct RootView: View {
                 if let group = groups.activeGroup { chatSelection = .group(group.id) }
                 mode = 2
             // First run (or no group and the question never answered): the PIN screen first, then "Create a
-            // group for friends or family?", unless an invite link is already opening Join. Asked once: after
+            // group for friends or family?", unless an invite link is already opening Join or Add a contact. Asked once: after
             // Skip, later launches open on the app with no group.
-            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil { welcoming = true }
+            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil && incomingContact == nil { welcoming = true }
             }
         }
     }

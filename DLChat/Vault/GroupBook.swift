@@ -185,6 +185,20 @@ final class GroupBook {
         return .new
     }
 
+    /// Whether Receive > Acknowledged already posted "Decrypted" for the message with this identity.
+    func isAcknowledged(id: String) throws -> Bool {
+        try loadStore().messages.contains { $0.id == id && $0.acknowledged == true }
+    }
+
+    /// Notes on the message's fingerprint that "Decrypted" was posted for it. Nothing to note when no
+    /// fingerprint is kept (read once, or nothing is kept): the caller remembers that until the app closes.
+    func markAcknowledged(id: String) throws {
+        var file = try loadForChange()
+        guard let i = file.messages.firstIndex(where: { $0.id == id }), file.messages[i].acknowledged != true else { return }
+        file.messages[i].acknowledged = true
+        try saveStore(file)
+    }
+
     /// Keeps a message this phone sent, for the chat. Its id is the same identity a received copy
     /// would get, so our own message echoed back by a relay is recognised, not shown twice.
     func recordSent(_ message: ReadMessage, group: ChatGroup, room: String, via: String, relays: Int?, now: Date = Date()) throws {

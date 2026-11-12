@@ -184,6 +184,15 @@ final class GroupModel {
         return (try? book.record(message, group: group, room: keySet.room, opened: opened, chat: chat)) ?? .new
     }
 
+    /// Whether "Decrypted" was already posted for this message decrypted in Receive.
+    func isAcknowledged(_ message: ReadMessage, from keySet: KeySet) -> Bool {
+        (try? book.isAcknowledged(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))) ?? false
+    }
+
+    func markAcknowledged(_ message: ReadMessage, from keySet: KeySet) {
+        try? book.markAcknowledged(id: StoredMessage.identity(of: message, groupID: keySet.groupID, room: keySet.room))
+    }
+
     /// A message that came in by a chat carrier (relays, radio). Nil when it could not be saved (the store
     /// cannot be read while the iPhone is locked), so the caller keeps it and tries again instead of
     /// announcing a message that is not there.

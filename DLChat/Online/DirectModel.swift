@@ -385,6 +385,9 @@ final class DirectModel {
     /// Waits (up to 90 s) for Tor, so an invite can carry a private relay queue.
     private func waitForTor() async {
         guard !allowWithoutTor else { return }
+        // Someone tapped Make invite or Connect: an earlier failed start is tried again, not left failed
+        // until they find Settings (a friend's first Tor start on a new install can fail once).
+        if online.torFailed { online.retryTor() }
         online.requestTor()
         let deadline = ContinuousClock.now + .seconds(90)
         while online.torPort == nil, online.torOn, !online.torFailed, ContinuousClock.now < deadline {
