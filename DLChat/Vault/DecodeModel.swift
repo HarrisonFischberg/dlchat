@@ -25,11 +25,15 @@ final class DecodeModel {
     var wordByWord = false
     /// Set when the message on screen was heard before; the time it was first recorded.
     private(set) var heardBefore: Date?
+    /// Set when "Decrypted" was already posted for the message on screen: it can be decrypted again, not acknowledged again.
+    private(set) var alreadyAcknowledged = false
 
     @ObservationIgnored private let groups: GroupModel
     @ObservationIgnored private var keySets: [KeySet] = []
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var lastShown: (message: ReadMessage, result: RecordResult)?
+    /// Messages acknowledged since the app opened, for those with no fingerprint kept (read once, or nothing kept).
+    @ObservationIgnored private var acknowledged: Set<String> = []
 
     init(groups: GroupModel) {
         self.groups = groups
@@ -151,6 +155,7 @@ final class DecodeModel {
         generation += 1
         outcome = .typing
         heardBefore = nil
+        alreadyAcknowledged = false
         guard hasEnoughWords, !keySets.isEmpty else { return }
         if gaps == 0 {
             if let message = Receiver.read(words: entered, trying: keySets.map(\.keys)) {
@@ -194,7 +199,26 @@ final class DecodeModel {
             result = .new
         }
         if case .repeated(let first) = result { heardBefore = first } else { heardBefore = nil }
+        alreadyAcknowledged = wasAcknowledged(message)
         outcome = .message(message, groupName: name(for: message))
+    }
+
+    private func identity(of message: ReadMessage) -> String? {
+        guard keySets.indices.contains(message.keysIndex) else { return nil }
+        return StoredMessage.identity(of: message, groupID: keySets[message.keysIndex].groupID, room: keySets[message.keysIndex].room)
+    }
+
+    private func wasAcknowledged(_ message: ReadMessage) -> Bool {
+        guard let id = identity(of: message) else { return false }
+        return acknowledged.contains(id) || groups.isAcknowledged(message, from: keySets[message.keysIndex])
+    }
+
+    /// Call once Acknowledged has posted "Decrypted" for `message`, so it is not posted for it again.
+    func markAcknowledged(_ message: ReadMessage) {
+        guard let id = identity(of: message) else { return }
+        acknowledged.insert(id)
+        groups.markAcknowledged(message, from: keySets[message.keysIndex])
+        alreadyAcknowledged = true
     }
 
     /// Where Acknowledged posts "Decrypted" for `message`: the group and room it was sealed under.
