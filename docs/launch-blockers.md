@@ -25,8 +25,8 @@
 
 Never infer these from a reference app. Never invent them.
 
-- Legal entity and trading name: UNKNOWN
-- Business location: UNKNOWN
+- Legal entity and trading name: Rare Creatures LLC (Colorado; owner confirmed 2026-11-12), rarecreatures.app
+- Business location: Colorado, United States (owner, 2026-11-12)
 - Launch countries/states: UNKNOWN
 - Public business contact: UNKNOWN
 - Privacy contact: UNKNOWN

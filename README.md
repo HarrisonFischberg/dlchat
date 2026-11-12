@@ -38,7 +38,7 @@ Data the app sends and where it goes: `docs/data-inventory.md`. Third-party code
 
 ## License
 
-Copyright (C) 2026 Harrison Fischberg
+Copyright (C) 2026 Rare Creatures LLC
 
 This program is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3 of the
