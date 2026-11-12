@@ -57,8 +57,9 @@ struct ChatView: View {
                 note("Create or join a group first (top left).")
                 Spacer()
             } else if online.enabled == nil {
-                askOnce
-                Spacer()
+                // Scrolls, so at the largest text sizes the card can't outgrow the screen and push the bars out.
+                ScrollView { askOnce.padding(.bottom, DLSpace.md) }
+                    .scrollBounceBehavior(.basedOnSize).accessibilityIdentifier("chat-ask-scroll")
             } else {
                 ChatStatusHeader(online: online, mesh: mesh)
                 conversation
