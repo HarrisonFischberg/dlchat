@@ -24,7 +24,16 @@ public final class Tor: @unchecked Sendable {
         let deadline = ContinuousClock.now + timeout
         while true {
             // After a pause, bootstrap still reads 100 while no circuit exists yet, so wait for both.
-            let reply = try await run { try self.command("GETINFO status/bootstrap-phase status/circuit-established") }
+            // On a first bootstrap tor can stay silent on the control socket for more than the 30 s read
+            // timeout while it loads the network consensus (seen at 30% on a fresh install). That is tor
+            // being busy, not failing: ask again until the overall deadline.
+            let reply: [String]
+            do {
+                reply = try await run { try self.command("GETINFO status/bootstrap-phase status/circuit-established") }
+            } catch TorError.timedOut {
+                if ContinuousClock.now > deadline { throw TorError.timedOut }
+                continue
+            }
             if let p = Self.progress(in: reply) {
                 progress(p)
                 if p >= 100, reply.contains("250-status/circuit-established=1") { break }
