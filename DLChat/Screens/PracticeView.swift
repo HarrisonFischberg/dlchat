@@ -4,6 +4,10 @@ import SwiftUI
 /// The radio-rules notice. `onContinue` is set for the first-use gate; without it the notice is read-only.
 struct RadioNoticeView: View {
     var onContinue: (() -> Void)?
+    /// The continue button's words; turning the Meshtastic radio on asks for an explicit acceptance.
+    var continueTitle = "I understand, continue"
+    /// Shown after the notice's paragraphs, before the buttons.
+    var extra: String?
     let done: () -> Void
 
     var body: some View {
@@ -27,10 +31,15 @@ struct RadioNoticeView: View {
                             Text($0).font(.dl(.body)).foregroundStyle(Color.dlSoft)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        if let extra {
+                            Text(extra).font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("radio-notice-extra")
+                        }
                     }
                 }
                 if let onContinue {
-                    Button("I understand, continue", action: onContinue)
+                    Button(continueTitle, action: onContinue)
                         .buttonStyle(.dlPrimary).accessibilityIdentifier("radio-notice-continue")
                     Button("Not now") { Haptics.tap(); done() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)

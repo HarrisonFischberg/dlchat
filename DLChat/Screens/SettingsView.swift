@@ -16,6 +16,8 @@ struct SettingsView: View {
     @State private var notifyDenied = false
     @State private var practicing = Launch().screen == .practice
     @State private var showingRules = Launch().screen == .radio
+    /// Turning the Meshtastic radio on for the first time: the radio rules must be accepted first.
+    @State private var acceptingRadio = false
     @State private var document: SettingsText.Document?
     @State private var exported = ""
     @State private var experimenting = false
@@ -70,6 +72,10 @@ struct SettingsView: View {
         .task { groups.loadRetention(); refreshExport() }
         .sheet(isPresented: $practicing) { PracticeView { practicing = false } }
         .sheet(isPresented: $showingRules) { RadioNoticeView { showingRules = false } }
+        .sheet(isPresented: $acceptingRadio) {
+            RadioNoticeView(onContinue: { mesh.acceptLaw(); mesh.setOn(true); acceptingRadio = false },
+                            continueTitle: RadioNotice.radioOnButton, extra: RadioNotice.radioOnAcceptance) { acceptingRadio = false }
+        }
         .sheet(item: $document) { DocumentView(document: $0) { document = nil } }
         .sheet(isPresented: $experimenting) { ExperimentsView { experimenting = false } }
         .sheet(isPresented: $showingInternet) { InternetMessagingSettingsView(direct: direct) { showingInternet = false } }
@@ -177,7 +183,10 @@ struct SettingsView: View {
 
     @ViewBuilder private var radioSection: some View {
         subheading("Meshtastic radio")
-        Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isActive }, set: { mesh.setOn($0) }))
+        // Off until turned on here; the first time, the radio rules notice must be accepted.
+        Toggle("Send and receive by radio", isOn: Binding(get: { mesh.isActive }, set: { on in
+            if on && !mesh.lawAccepted { acceptingRadio = true } else { mesh.setOn(on) }
+        }))
             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
             .accessibilityIdentifier("settings-radio")
         note("Uses a Meshtastic LoRa radio over Bluetooth to reach other radios kilometres away, with no signal or internet. Messages are sealed before they reach the radio. Listeners can tell which radio sent something and when, never the words. Short messages only.")

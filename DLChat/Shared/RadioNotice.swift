@@ -15,6 +15,10 @@ enum RadioNotice {
         "QR codes and copy and paste do not use a radio. The practice drill uses none of them.",
     ]
 
+    /// Turning the Meshtastic radio on: the person takes responsibility before it can start.
+    static let radioOnAcceptance = "DLChat is free, open source software provided as is, with no warranty. By turning the radio on you confirm that you know the laws for your radio, band and country, that you will follow them, and that you alone are responsible for what you transmit."
+    static let radioOnButton = "I accept, turn the radio on"
+
     static func seen(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: defaultsKey)
     }

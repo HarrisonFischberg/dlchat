@@ -112,6 +112,15 @@ final class MeshtasticModel {
     @ObservationIgnored private var letGoForBackground = false
 
     static let onKey = "mesh.on", radioKey = "mesh.radio", backgroundKey = "mesh.letGoInBackground"
+    /// The person accepted the radio rules notice ("I know the radio laws and I am responsible").
+    /// The radio never starts without it, including for anyone who had it on from an older build.
+    static let lawAcceptedKey = "mesh.lawAccepted"
+
+    /// Whether the person has accepted responsibility for following the radio laws where they are.
+    var lawAccepted: Bool { defaults.bool(forKey: Self.lawAcceptedKey) }
+
+    /// Recorded when the person taps "I accept" on the radio rules notice, before turning the radio on.
+    func acceptLaw() { defaults.set(true, forKey: Self.lawAcceptedKey) }
     /// The saved radio was picked on its own and the person has not yet said it is theirs.
     static let unconfirmedKey = "mesh.radio.unconfirmed"
 
@@ -140,9 +149,10 @@ final class MeshtasticModel {
         self.pickTimeout = pickTimeout
         self.makeLink = makeLink ?? { MeshtasticLink() }
         letsGoInBackground = defaults.object(forKey: Self.backgroundKey) as? Bool ?? true
-        // On by default (owner decision 2026-11-08): once a radio is chosen, DLChat keeps reconnecting to it.
+        // Off until the person turns it on and accepts the radio rules (owner decision 2026-11-12, replaces
+        // on-by-default from 2026-11-08). Once on, DLChat keeps reconnecting to the chosen radio.
         let chosen = defaults.object(forKey: Self.onKey) != nil
-        isOn = chosen ? defaults.bool(forKey: Self.onKey) : Self.onByDefault
+        isOn = chosen && defaults.bool(forKey: Self.onKey) && defaults.bool(forKey: Self.lawAcceptedKey)
         // A default (never-touched) setting waits for `startIfWanted()`, so iOS asks for Bluetooth after setup, not at first launch.
         if isOn && chosen { start() }
     }
@@ -161,13 +171,12 @@ final class MeshtasticModel {
         askForConfig()
     }
 
-    /// shortcut: the demo vault (UI tests, screenshots) keeps the radio off so no Bluetooth prompt covers the screens.
-    static var onByDefault: Bool { !ProcessInfo.processInfo.arguments.contains("-seed-demo") }
-
     /// Starts the radio if it is on and not running yet. RootView calls it once a group exists.
     func startIfWanted() { if isOn { start() } }
 
+    /// Turning it on needs the radio rules accepted first (`acceptLaw()`); Settings asks before calling this.
     func setOn(_ on: Bool) {
+        guard !on || lawAccepted else { return }
         isOn = on
         defaults.set(on, forKey: Self.onKey)
         if on { start() } else { stop() }
@@ -483,6 +492,7 @@ final class MeshtasticModel {
         defaults.removeObject(forKey: Self.radioKey)
         defaults.removeObject(forKey: Self.unconfirmedKey)
         defaults.set(false, forKey: Self.onKey)  // a wipe leaves the radio off, like online chat
+        defaults.removeObject(forKey: Self.lawAcceptedKey)  // and asks for the radio rules again
         isOn = false
         radioName = nil
         licensed = false
