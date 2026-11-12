@@ -333,6 +333,69 @@ final class ChatUITests: XCTestCase {
         return false
     }
 
+    /// Turns online chat on, then posts the seeded draft into the demo group's chat as encrypted words
+    /// (`sound: false`) or an encrypted sound, which leaves Chat open on that bubble.
+    private func postEncrypted(sound: Bool) -> XCUIApplication {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        XCTAssertTrue(app.textFields["chat-field"].waitForExistence(timeout: 10))
+        // By way of Receive: in Chat, "Send" also names the message box's Send key.
+        app.buttons["Receive"].tap()
+        app.buttons["Send"].tap()
+        let key = app.buttons[sound ? "play-tones" : "copy-words"]
+        XCTAssertTrue(key.waitForExistence(timeout: 10))
+        key.tap()
+        if sound {
+            let notice = app.buttons["radio-notice-continue"]
+            if notice.waitForExistence(timeout: 3) { notice.tap() }
+        }
+        let post = app.buttons["post-chat-send"]
+        XCTAssertTrue(post.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !post.isHittable { app.swipeUp() }
+        post.tap()
+        XCTAssertTrue(app.buttons[sound ? "chat-carried-sound" : "chat-carried-words"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    /// A tap on encrypted words opens a small menu on the bubble (Copy, Decrypt) and nothing else: Chat
+    /// stays, nothing is copied. A tap outside closes it. Decrypt then opens the message in Receive.
+    func testTapOnEncryptedWordsShowsAMenuAndDoesNotLeaveChat() throws {
+        let app = postEncrypted(sound: false)
+        let bubble = app.buttons["chat-carried-words"]
+        bubble.tap()
+        let copy = app.buttons["Copy"], decrypt = app.buttons["Decrypt"]
+        XCTAssertTrue(decrypt.waitForExistence(timeout: 5))
+        XCTAssertTrue(copy.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["paste-field"].exists, "Receive did not open")
+        XCTAssertFalse(app.staticTexts["chat-copied-words"].exists, "nothing was copied")
+        shot(app, "encrypted-words-menu")
+
+        // A tap outside closes the menu and costs nothing.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(decrypt.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["chat-field"].exists, "still in Chat")
+
+        bubble.tap()
+        XCTAssertTrue(decrypt.waitForExistence(timeout: 5))
+        decrypt.tap()
+        XCTAssertTrue(app.staticTexts["decoded-text"].waitForExistence(timeout: 10), "Decrypt opens it in Receive")
+    }
+
+    /// The same for an encrypted sound, which used to jump straight to Receive on a tap.
+    func testTapOnEncryptedSoundShowsAMenuAndDoesNotLeaveChat() throws {
+        let app = postEncrypted(sound: true)
+        let bubble = app.buttons["chat-carried-sound"]
+        bubble.tap()
+        let decrypt = app.buttons["Decrypt"]
+        XCTAssertTrue(decrypt.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Copy"].exists)
+        XCTAssertFalse(app.buttons["decrypt-sound"].exists, "Receive did not open")
+        XCTAssertTrue(app.textFields["chat-field"].exists, "still in Chat")
+        shot(app, "encrypted-sound-menu")
+        decrypt.tap()
+        XCTAssertTrue(app.buttons["decrypt-sound"].waitForExistence(timeout: 10), "Decrypt opens it in Receive")
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways

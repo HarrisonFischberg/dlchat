@@ -97,12 +97,67 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5))
     }
 
+    /// Manage sits in the DL Group Chats header: it opens the group list, never folds the section, and is
+    /// still there when the section is folded.
+    func testManageInTheGroupsHeaderOpensTheGroupList() throws {
+        let app = launch()
+        app.buttons["Chat"].tap()
+        let manage = app.buttons["drawer-manage-groups"], header = app.buttons["drawer-section-groups"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertEqual(manage.label, "Manage groups")
+        XCTAssertGreaterThanOrEqual(manage.frame.height, 44)
+        manage.tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10), "the group list opened")
+        app.buttons["groups-done"].tap()
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5), "the section did not fold")
+
+        header.tap()
+        XCTAssertFalse(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 2))
+        XCTAssertTrue(manage.isHittable, "Manage stays when the section is folded")
+        manage.tap()
+        XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10))
+        // The fold is remembered between launches: open the section again for the tests that follow.
+        app.buttons["groups-done"].tap()
+        header.tap()
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5))
+    }
+
+    /// A swipe right from the left edge of an open chat goes back to the Chats list; the same swipe from
+    /// the middle of the screen does not (that is swipe to reply), and a short edge drag settles back.
+    func testSwipeFromTheLeftEdgeGoesBackToChats() throws {
+        let app = launch()
+        app.buttons["Chat"].tap()
+        app.openDemoGroupFromDrawer()
+        let back = app.buttons["chat-back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let y = 0.55
+
+        // From the middle: a page swipe to Receive (see PageSwipeUITests), not back. The chat is still open on return.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: y)))
+        XCTAssertTrue(app.buttons["paste-decrypt"].waitForExistence(timeout: 5), "a swipe from the middle goes to Receive")
+        app.buttons["Chat"].firstMatch.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "a swipe from the middle does not go back")
+
+        // A short drag from the edge settles back.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y)).withOffset(CGVector(dx: 6, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: y)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(back.waitForExistence(timeout: 3), "a short drag settles back")
+        XCTAssertTrue(back.isHittable)
+
+        // A full drag from the edge goes back.
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: y)))
+        XCTAssertTrue(app.buttons["drawer-group-Demo group"].waitForExistence(timeout: 5), "back on the Chats list")
+        XCTAssertFalse(back.exists)
+    }
+
     func testAddContactShowsTheSteps() throws {
         let app = launch()
         app.buttons["Chat"].tap()
         app.buttons["drawer-add-contact"].tap()
         XCTAssertTrue(app.buttons["contact-make-invite"].waitForExistence(timeout: 5))
-        app.segmentedControls["add-contact-mode"].buttons["Use their invite"].tap()
+        app.buttons["Use their invite"].tap()
         let paste = app.textViews["contact-paste"].exists ? app.textViews["contact-paste"] : app.textFields["contact-paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         paste.tap()

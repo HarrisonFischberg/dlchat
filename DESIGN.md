@@ -1,27 +1,25 @@
 ---
 name: DLChat
-description: A glove-friendly radio console for sending and reading private messages as spoken words.
+description: The front panel of a handheld radio, for sending and reading private messages as spoken words.
 colors:
-  obsidian: "#0B0D0C"
-  panel: "#161917"
-  hairline: "#2A2E2B"
-  edge: "#3A3F3B"
-  bone: "#E8E6DF"
-  ash: "#9C9A93"
+  graphite: "#0A0C0E"
+  panel: "#14181B"
+  well: "#040506"
+  hairline: "#2A3035"
+  edge: "#3B4248"
+  bone: "#E1E6E4"
+  ash: "#97A19F"
   neon-green: "#39FF14"
   danger-coral: "#FF7366"
-  danger-on-bone: "#B3261E"
-  ink-soft: "#4A4943"
 typography:
   display:
-    fontFamily: "SF Pro Rounded"
-    fontSize: "54pt"
+    fontFamily: "Manrope"
+    fontSize: "54pt (scales, shrinks to fit)"
     fontWeight: 700
-    lineHeight: 1.1
-  count:
-    fontFamily: "SF Pro Rounded"
-    fontSize: "56pt"
-    fontWeight: 700
+  readout:
+    fontFamily: "SF Mono"
+    fontSize: "42pt (scales, shrinks to fit)"
+    fontWeight: 600
   title:
     fontFamily: "Manrope"
     fontSize: "Title 2 (22pt, scales)"
@@ -32,189 +30,225 @@ typography:
     fontWeight: 400
   label:
     fontFamily: "Manrope"
-    fontSize: "Headline (17pt, scales)"
+    fontSize: "Headline (17pt, scales); Title 3 bold on bars; Footnote semibold on keys"
     fontWeight: 600
-  caps:
-    fontFamily: "Manrope"
-    fontSize: "Footnote or Caption (scales), uppercase, tracking 1.2"
+  legend:
+    fontFamily: "SF Mono"
+    fontSize: "Footnote or Caption (scales), uppercase, tracking 0.4"
     fontWeight: 600
 rounded:
-  chip: "9999pt"
-  panel: "28pt"
-  bubble: "22pt (6pt on the speaker's corner)"
-  pill: "9999pt"
+  tag: "3pt"
+  inner: "4pt"
+  key: "8pt"
 spacing:
   xs: "8pt"
   sm: "12pt"
   md: "16pt"
   lg: "20pt"
+stroke:
+  hair: "1pt"
+  field: "1.5pt"
+  strong: "2pt"
+motion:
+  press: "spring, 200ms (a key going down 3%)"
+  move: "snappy, 250ms (tab highlight, a new log line, the next three words)"
+  exit: "ease-out, 200ms (leaving or settling back; a fifth shorter than move)"
 components:
-  button-primary:
+  bar-primary:
     backgroundColor: "{colors.neon-green}"
-    textColor: "{colors.obsidian}"
-    rounded: "{rounded.pill}"
+    textColor: "{colors.graphite}"
+    rounded: "{rounded.key}"
     height: "64pt"
-    glow: "neon-green at 35%, 14pt"
-  button-secondary:
+  bar-secondary:
     backgroundColor: "transparent"
     textColor: "{colors.bone}"
     border: "1pt {colors.edge}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.key}"
     height: "64pt"
-  button-danger:
+  bar-danger:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.danger-coral}"
     border: "1pt {colors.edge}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.key}"
     height: "64pt"
+  key:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
+    height: "64pt, icon over label"
+  readout:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.bone}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
   word-chip:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.bone}"
     border: "1pt {colors.hairline}"
-    rounded: "{rounded.chip}"
+    rounded: "{rounded.key}"
     height: "48pt"
   word-chip-missing:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.danger-coral}"
     border: "2pt {colors.danger-coral}"
-    rounded: "{rounded.chip}"
+    rounded: "{rounded.key}"
     height: "48pt"
   field:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.bone}"
-    border: "1.5pt {colors.ash}; 2pt neon-green with glow when focused"
-    rounded: "{rounded.panel}"
+    border: "1.5pt {colors.ash}; 2pt neon-green when focused"
+    rounded: "{rounded.key}"
     padding: "18pt"
-  group-pill:
+  bubble-mine:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.bone}"
-    border: "1pt {colors.hairline}"
-    rounded: "{rounded.pill}"
-    height: "48pt"
-  chat-bubble-sent:
-    backgroundColor: "{colors.bone}"
-    textColor: "{colors.obsidian}"
-    rounded: "{rounded.bubble}"
-  chat-bubble-received:
-    backgroundColor: "{colors.panel}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
+    align: "trailing"
+  bubble-theirs:
+    backgroundColor: "{colors.well}"
     textColor: "{colors.bone}"
-    border: "1pt {colors.hairline}"
-    rounded: "{rounded.bubble}"
+    border: "1pt {colors.edge}"
+    rounded: "{rounded.key}"
+    align: "leading"
+  tag:
+    backgroundColor: "the friend's call sign colour; outline only for YOU"
+    textColor: "{colors.graphite}"
+    rounded: "{rounded.tag}"
 ---
 
 # Design System: DLChat
 
 ## Overview
 
-**Creative North Star: "Blackout Signal"** (owner pick, 2026-11-07, from four directions on the design canvas)
+**Creative North Star: "Faceplate"** (owner pick, 2026-11-10, from three directions on the design review page; it replaces "Blackout Signal")
 
-DLChat looks and behaves like well-made field gear: one unmistakable action per screen, large soft-edged controls, and nothing that needs a second look. It is used in the dark, outdoors, with one hand busy holding a radio, often by someone stressed. The system removes decisions rather than adding polish.
+DLChat looks and behaves like the front panel of a handheld radio: squared keys with fine bezels, a recessed readout for numbers, legends in small mono capitals, and every chat as a transmission log. It is used in the dark, outdoors, with one hand busy holding a radio, often by someone stressed. The system removes decisions rather than adding polish.
 
-Everything sits on near-black obsidian. Content lives on slightly lighter panels with hairline edges. Two soft colours (obsidian and bone) carry the screen; one loud neon green says "do this" or "this is live", and a single coral says "something is wrong or destructive". Shapes are pills and generous rounded panels; chat bubbles have one tight corner pointing at the speaker. Small labels (tabs, status) are uppercase and tracked out. Motion is short and physical and never decorates.
+Everything sits on near-black graphite. Controls are slightly lighter panels with a hairline bezel. Two soft colours (graphite and bone) carry the screen; one loud neon green says "do this" or "this is live", and a single coral says "something is wrong or destructive". Motion is short and physical and never decorates.
 
 **Key Characteristics:**
-- One primary action per screen, at the bottom, in reach of a thumb.
-- Controls are at least 48pt, primary actions 64pt pills, so gloves work.
+- Message on top in a compact box, the control deck straight under it: the readout, the keys, and one green bar.
+- Controls are at least 48pt; bars and keys are 64pt, so gloves work.
 - Dark only in v1 (a deliberate choice for night use). The app forces the dark appearance; a light theme is a later decision.
 - Words are the content: when a word is being read aloud it is shown at display size.
-- No gradients and no glass. The only shadow is the neon glow, and it appears only on the primary action, a focused field, a live status dot and Chat's Send button.
+- No gradients, no glass, no shadows and no glow.
 
 ## Colors
 
-Obsidian and bone, one neon green and one coral, each with exactly one meaning.
+Graphite and bone, one neon green and one coral, each with exactly one meaning. Contrast figures are measured (WCAG).
 
 ### Primary
-- **Neon Green** (#39FF14): the single primary action on a screen, live connection, progress and "verified" states. Obsidian text on it is far above 7:1.
+- **Neon Green** (#39FF14): the single primary action on a screen, live connection, progress and "verified" states. Graphite text on it is 14.4:1; green on graphite 14.4:1.
 
 ### Secondary
-- **Danger Coral** (#FF7366): a missing word and anything destructive (wipe), on dark surfaces.
-- **Danger on Bone** (#B3261E): the same meaning inside a bone (sent) chat bubble, 5.6:1.
+- **Danger Coral** (#FF7366): a missing word, a message that will not go out, and anything destructive (wipe). 7.4:1 on graphite, 6.7:1 on panel. Always paired with words or a warning triangle, never colour alone.
 
 ### Neutral
-- **Obsidian** (#0B0D0C): the screen background.
-- **Panel** (#161917): panels, fields, chips, received bubbles.
-- **Bone** (#E8E6DF): main text, the selected tab capsule and sent chat bubbles.
-- **Ash** (#9C9A93): secondary text and field edges, 6.4:1 on Panel.
-- **Ink Soft** (#4A4943): secondary text inside bone, 7.2:1.
-- **Hairline** (#2A2E2B): panel edges and dividers.
-- **Edge** (#3A3F3B): the outline of secondary and danger buttons.
+- **Graphite** (#0A0C0E): the screen background.
+- **Panel** (#14181B): keys, modules, fields, chips, and the band behind your own lines in a log.
+- **Well** (#040506): the recessed readout window only.
+- **Bone** (#E1E6E4): main text and the selected tab. 15.5:1 on graphite, 14.2:1 on panel.
+- **Ash** (#97A19F): secondary text, legends and field edges. 7.4:1 on graphite, 6.7:1 on panel.
+- **Hairline** (#2A3035): module edges and the rule under each log row.
+- **Edge** (#3B4248): the bezel of a key or secondary bar (1.9:1 on graphite: a bezel, never the only sign of a control; Increase Contrast swaps it for a 2pt Ash line).
+
+Call sign colours (eight, `CallSignPalette`) carry graphite letters at 9.6:1 or better.
 
 ### Named Rules
-**The One Loud Colour Rule.** Neon green means go, live or verified; coral means missing or destructive. Secondary buttons are bone outlines, never green, so green on screen always means the one next step.
+**The One Loud Colour Rule.** Neon green means go, live or verified; coral means missing or destructive. Secondary bars and keys are bone on panel, never green, and navigation (the "Chats" back link) is bone, so green on screen always means the one next step.
 
-**The Edge Rule.** A control's boundary cannot rely on Panel against Obsidian alone. Fields carry a 1.5pt Ash edge; buttons and chips carry a Hairline or Edge outline.
+**The Edge Rule.** A control's boundary cannot rely on Panel against Graphite alone (1.1:1). Fields carry a 1.5pt Ash edge; keys, bars and chips carry an Edge or Hairline bezel.
 
 ## Typography
 
-**Font:** Manrope (bundled variable font, SIL Open Font License; `DLChat/Design/Fonts`), through `Font.dl(...)`, which scales with Dynamic Type.
-**Display and Count:** still SF Pro Rounded at fixed sizes with `minimumScaleFactor` (the teleprompter and the word total).
-
-**Character:** Clean and a little technical, with soft geometric forms that stay legible at arm's length or under a pocket light.
+**Text:** Manrope (bundled variable font, SIL Open Font License; `DLChat/Design/Fonts`), through `Font.dl(...)`, which scales with Dynamic Type. It is used for everything a person wrote or has to read as a sentence.
+**Data and legends:** SF Mono (system), through `Font.dlMono(...)` and `.dlCaps(...)`. It is used only for data and panel legends: times, counts, the readout, tab labels, status and route lines, PIN digits.
 
 ### Hierarchy
-- **Display** (bold, 54pt, tight): the three words being read aloud, one per line.
-- **Count** (bold, 56pt, tabular digits): the live word total on Compose.
+- **Display** (Manrope bold, 54pt, shrinks to fit): the three words being read aloud, one per line.
+- **Readout** (SF Mono semibold, 42pt, shrinks to fit): the number in a readout window.
 - **Title** (semibold, Title 2): messages and screen headings.
-- **Body** (regular, Body): instructions and notes.
-- **Label** (bold, Title 3 on buttons; semibold Headline elsewhere): button labels, group pill, progress.
-- **Caps** (semibold, Footnote or Caption, uppercase, tracking 1.2): the Send / Receive / Chat tabs and the Chat status lines.
+- **Body** (regular, Body): instructions, notes and chat text.
+- **Label** (bold Title 3 on bars; semibold Footnote on keys; semibold Headline elsewhere).
+- **Legend** (SF Mono semibold, Footnote or Caption, uppercase, tracking 0.4): tabs, the readout's lines, Chat status, the route under a log line.
 
 ### Named Rules
-**The System Text Rule.** All sizes except Display and Count follow Dynamic Type (`Font.custom(_:size:relativeTo:)`). Display shrinks with `minimumScaleFactor`, never truncates.
+**The System Text Rule.** All sizes follow Dynamic Type. Display and Readout also shrink with `minimumScaleFactor`, never truncate.
+
+**The Mono Rule.** Mono is for data and legends. A sentence is never set in mono, and legends pass their text already uppercased while the accessibility label stays in normal case.
 
 ## Layout
 
-A single column with 16pt side margins (20pt on long forms), 16pt between blocks and 12pt between side-by-side buttons. Side-by-side buttons stack vertically when text is large enough to truncate their labels. With the keyboard open, secondary controls and the result card collapse so the field, suggestions and entered words stay visible. The primary action pins to the bottom of the screen; content scrolls above it. The Send / Receive / Chat slider sits at the top under the group pill, which is at the top left. Safe areas are always respected and screens work with the keyboard open.
+A single column with 16pt side margins, 16pt between blocks, 8pt between keys in a row. On Send and Receive the message box is compact (four lines; longer text scrolls inside, so the deck never moves while typing) and the deck (readout, keys, primary bar) sits straight under it (owner request, 2026-11-11). With the keyboard open the page scrolls and the field stays in view. Rows of keys and side-by-side bars stack vertically at accessibility text sizes. The Send / Receive / Chat / Map slider sits at the top under the group key, which is at the top left; at the largest text sizes the group key gets its own row. Safe areas are always respected.
 
 ## Elevation & Depth
 
-Flat. Depth comes from tonal steps: Night Slate field, Panel Slate panels, and nothing above that. The only lift is a press: a 3% scale-down with a spring over 200ms. No shadows, blur, or glass.
-
-### Named Rules
-**The Flat Rule.** Nothing casts a shadow. If a thing needs to stand out it gets Signal Green or a Haze Blue edge, not elevation.
+Flat. Depth comes from three tonal steps: the Well (recessed), Graphite (the panel face), Panel (a key standing proud). The only lift is a press: a 3% scale-down on a 200ms spring. No shadows, blur, glass or glow.
 
 ## Shapes
 
-Continuous rounded rectangles. Panels, buttons and fields use 22pt; word chips use 14pt; the group pill is a full capsule. Corners are generous so every control reads as a big, pressable object.
+**The shape lock.** Keys, bars, modules and fields are 8pt continuous rounded rectangles. Anything nested 4pt inside one (the tab highlight, Chat's Send key, colour swatches) is 4pt. Tags (call signs, YOU, unread counts) are 3pt. There are no pills. The only circles are status lights and points on the map.
+
+## Icons
+
+SF Symbols only, outlined by default, in the text colour of their control. A key carries one symbol over its label; section headings carry none. Filled variants are for state (lock, read-once on) or a warning.
 
 ## Components
 
-### Buttons
-- **Shape:** 22pt continuous corners, 72pt minimum height, full width or split evenly.
-- **Primary:** Signal Green fill with Night Slate bold Title 3 label. One per screen.
-- **Secondary:** Panel Slate fill with Signal Green label.
-- **Danger:** Panel Slate fill with Danger Coral label, used for wipe only.
-- **Press / Disabled:** press scales to 97% on a 200ms spring. Disabled turns any button into a Panel Slate pill with soft ink and a hairline outline (no glow), legible but plainly not ready, and is announced as dimmed. Status text turns red only when a message will not go out; waiting is quiet. In-progress shows a label change, not a spinner.
+### Bars (`DLButtonStyle`)
+- **Shape:** 8pt corners, 64pt minimum height, full width or split evenly.
+- **Primary:** Neon Green fill, Graphite bold Title 3 label. One per screen, lowest on the page.
+- **Secondary:** clear with an Edge bezel and a Bone label.
+- **Danger:** Panel fill with a Danger Coral label, for wipe only.
+- **Press / Disabled:** press scales to 97%. Disabled turns any bar into a Panel bar with Ash ink and a hairline, legible but plainly not ready. In-progress shows a label change, not a spinner.
+
+### Keys (`DLKeyStyle`, `KeyLabel`, `KeyRow`)
+A 64pt Panel key with an Edge bezel, one symbol over a Footnote label. Used in a row for the other carriers on Send (Encrypt words, Encrypt sound, Show QR code) and the other ways in on Receive (Listen, Scan QR, Open a sound file). The row stacks at accessibility sizes.
+
+### Readout (`Readout`) (signature)
+A Well window with an Edge bezel: a number in SF Mono and up to two legend lines. Send shows "19 WORDS TO SAY / TO MAPLE STREET"; Encrypt Sound shows the seconds of sound; the PIN pad uses the same window for the digits keyed so far. The number rolls when it changes; with Reduce Motion it changes at once.
+
+### Chat bubbles (`LogRow`, `CallSignBadge`)
+Every chat (group, Meshtastic, Internet Messages) is laid out like Messages (owner request, 2026-11-11): your messages on the right on a raised Panel key, everyone else's on the left in a recessed Well, both with an Edge bezel and 8pt corners. Sides differ by place and fill, never by colour alone. A friend's call sign tag (or radio name) heads their bubble where there is more than one other person; then what was said in Body, how it travelled in a caps legend ("SENT 3 RELAYS VIA TOR", "WAITING FOR A CONNECTION"), and the day and time in mono at the foot. A message that will not go out turns its legend coral with a warning triangle. Long press gives Copy, Reply, Delete; swipe right replies. A tap on encrypted words or an encrypted sound opens a small menu on that bubble (Copy, Decrypt) and nothing else; a tap outside closes it.
+
+### Meters (`SegmentMeter`, `DLMeterStyle`)
+The read-out's progress is one segment per group of three words, lit green up to the current one, with the count beside it. Playback and microphone level are a squared bar.
 
 ### Word chips
-- **Style:** Panel Slate fill, 14pt corners, 48pt height, Console White semibold callout.
-- **Missing:** Danger Coral label and a 2pt Danger Coral edge, labelled "?" and announced as "word N missing".
+Panel fill, 8pt corners, 48pt height, semibold callout. Missing: Danger Coral label and a 2pt coral edge, labelled "?" and announced as "word N missing".
 
 ### Fields
-- **Style:** Panel Slate fill, 22pt corners, 18pt padding, Title 2 text, minimum 140pt tall for messages.
-- **Focus:** Signal Green 2pt edge. At rest: 1.5pt Haze Blue edge (Edge Rule).
+Panel fill, 8pt corners, 18pt padding, Title 2 text. Focus: Neon Green 2pt edge. At rest: 1.5pt Ash edge (Edge Rule).
 
 ### Navigation
-- A three-segment slider at the top (Send, Receive, Chat): the selected segment is a Console White capsule with Night Slate text that slides between segments, so green stays reserved for the primary action. The group pill (a capsule, 48pt, person-group icon, no lock) sits at top left and opens group setup as a sheet. No tab bar. Settings puts controls first and keeps the protected / not-protected explanation in a collapsed section. Only the capsule animates when switching; the screen below swaps at once. Receive puts the word field directly under the result; Listen, Scan QR, Nearby and History sit below the word controls and hide while typing.
+A four-segment slider at the top (Send, Receive, Chat, Map) with mono caps labels: the selected segment is a Bone key with Graphite text that slides between segments, so green stays reserved. The top bar holds only Lock and Settings, squared keys at top right. Groups, Internet Messages and Meshtastic chats are reached from the Chat tab alone; its drawer ends the group section with "Manage groups", which opens the group list as a sheet. Only the highlight animates when switching; the screen below swaps at once.
+
+An open conversation goes back to the Chats list by its "Chats" link or by a swipe right from the left edge, which follows the finger (`EdgeSwipeBack`; Reduce Motion swaps at once). The connection status at the top of a chat is one folded line that opens only when tapped, over the messages, so the list never moves. Manage (the group list) is a small caps key in the DL Group Chats header.
 
 ### Hold-to-wipe
-A Panel Slate button with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture.
+A Panel bar with a Danger Coral label. Pressing and holding for 3 seconds fills it left to right and then wipes with a warning haptic; releasing early cancels. VoiceOver gets a "Wipe everything now" action, because holding is a gesture. It is on the lock screen and in Safety, as before.
 
-### Teleprompter (signature)
-One group of three words at Display size, centered, with a progress bar and count at the top and Back/Next at the bottom. The group slides in from the trailing edge and the previous one fades out in 250ms; Reduce Motion uses a crossfade.
+### Read-out
+One group of three words at Display size, centered, with the segment meter and count at the top and Back/Next at the bottom. The group slides in from the trailing edge and the previous one fades out in 250ms; Reduce Motion uses a crossfade.
+
+## Motion
+
+Three tokens (`DLMotion`): `press` (200ms spring), `move` (250ms snappy) and `exit` (200ms ease-out, for leaving or settling back). Frequent actions (tab switch, typing, scrolling) use the platform default. Every animated change has a Reduce Motion path that changes at once or cross-fades. Nothing loops and nothing animates for decoration. Secret content (a held phrase or its QR code) may fade in but never fades out: it is gone the instant the finger lifts. Keys that draw their own face (PIN digits, the top bar, Chat's Send key) take `DLPressStyle`, the same 3% press as a bar. Haptics go through `Haptics` (tap, select, warn, success, error); success and error fire only once the outcome is known. Every component and gesture is listed in `docs/interaction-matrix.md`.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep one Signal Green primary action per screen.
-- **Do** make every tappable control at least 48pt, primary actions 72pt.
-- **Do** put a visible edge on text fields (Haze Blue, 1.5pt).
+- **Do** keep one Neon Green primary action per screen, at the bottom.
+- **Do** make every tappable control at least 48pt, bars and keys 64pt.
+- **Do** put a visible edge on text fields (Ash, 1.5pt) and a bezel on keys.
 - **Do** give every gesture a button alternative.
-- **Do** keep copy plain and short: say what is protected and what is not.
+- **Do** keep copy plain and short, in sentence case: say what is protected and what is not.
 
 ### Don't:
 - **Don't** use green or coral as decoration.
-- **Don't** add shadows, gradients, glass or blur.
+- **Don't** add pills, shadows, gradients, glass, blur or glow.
+- **Don't** set sentences in mono.
 - **Don't** hide the wipe action or make it a one-tap.
-- **Don't** use Hairline to define the edge of a control.
 - **Don't** call anything "secure", "unbreakable" or "military-grade" in copy.

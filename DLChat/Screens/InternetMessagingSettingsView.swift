@@ -13,7 +13,7 @@ struct InternetMessagingSettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DLSpace.md) {
-                    Text("How messages reach you").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
+                    DLLegend("How messages reach you")
                     choice(.privateRelays, title: "Private relays", badge: "Strongest",
                            text: "DLChat's own servers, reachable only as Tor onion services. They never see your internet address, delete each message once it's delivered, and can't link the two ends of a chat. If they're down, messages wait.")
                     choice(.publicRelays, title: "Public relays", badge: "Default",
@@ -29,7 +29,7 @@ struct InternetMessagingSettingsView: View {
                     Text("This applies to new contacts. Messages to others always go the way they picked. Everything is end-to-end encrypted with post-quantum keys and sent only over Tor whichever you pick.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
 
-                    Text("Private relays").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Private relays")
                     if direct.privateRelays.isEmpty {
                         Text("None yet.").font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
                     }
@@ -53,16 +53,14 @@ struct InternetMessagingSettingsView: View {
                     Text("Anyone can run one (relay/README.md in DLChat's source). A relay only ever holds sealed messages.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
 
-                    Text("Disappearing messages").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
-                    Picker("Keep messages", selection: Binding(get: { direct.keep }, set: { direct.setKeep($0) })) {
-                        ForEach([Retention.day, .week, .month, .forever]) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    DLLegend("Disappearing messages")
+                    DLSegments(selection: Binding(get: { direct.keep }, set: { direct.setKeep($0) }),
+                               options: [Retention.day, .week, .month, .forever]) { $0.title }
                     .accessibilityIdentifier("im-keep")
                     Text("Internet Messages on this phone are erased after this long. 7 days unless you change it. Wipe erases them at once.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
 
-                    Text("Notifications").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Notifications")
                     Text("DLChat doesn't use Apple's push service, so Apple never learns when you get a message. New messages arrive while DLChat is open.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                 }
@@ -94,7 +92,7 @@ struct InternetMessagingSettingsView: View {
                         Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         if let badge {
                             Text(badge).font(.dl(.caption, .bold)).foregroundStyle(Color.dlNight)
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.dlGo, in: Capsule())
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.dlGo, in: RoundedRectangle.tag)
                         }
                     }
                     Text(text).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
@@ -103,7 +101,7 @@ struct InternetMessagingSettingsView: View {
                 Spacer(minLength: 0)
             }
             .padding(DLSpace.sm).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.dlPanel, in: RoundedRectangle.panel())
+            .background(Color.dlPanel, in: RoundedRectangle.key)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

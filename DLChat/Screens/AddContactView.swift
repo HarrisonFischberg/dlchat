@@ -45,11 +45,7 @@ struct AddContactView: View {
                     if let contact = finished {
                         connected(contact)
                     } else {
-                        Picker("How", selection: $mode) {
-                            Text("Show my invite").tag(Mode.mine)
-                            Text("Use their invite").tag(Mode.theirs)
-                        }
-                        .pickerStyle(.segmented)
+                        DLSegments(selection: $mode, options: [Mode.mine, .theirs]) { $0 == .mine ? "Show my invite" : "Use their invite" }
                         .accessibilityIdentifier("add-contact-mode")
                         nameField
                         if mode == .mine { mine } else { theirs }
@@ -197,7 +193,7 @@ struct AddContactView: View {
                 .accessibilityIdentifier("contact-from-link")
         } else {
             step(1, "Scan or paste their invite")
-            Button { Haptics.tap(); scanning = true } label: {
+            Button { scanning = true } label: {
                 Label("Scan their QR code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
             }
             .buttonStyle(.dlPrimary).disabled(working)
@@ -238,7 +234,7 @@ struct AddContactView: View {
         finding = false
         do {
             accepted = try await direct.accept(invite).id
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.success()
         } catch DirectError.needsNewerSystem {
             problem = "Internet Messages need iOS 26 or later on this iPhone."
         } catch {
@@ -256,14 +252,14 @@ struct AddContactView: View {
         SafetyWordsPanel(words: contact.safetyWords)
         Text("Ask: \"Can you read me your six safety words?\" If theirs match yours, you're talking to each other and nobody in between.")
             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
-        Button("Open chat") { Haptics.tap(); openChat(contact.id) }
+        Button("Open chat") { openChat(contact.id) }
             .buttonStyle(.dlPrimary).accessibilityIdentifier("contact-open-chat")
     }
 
     private func step(_ number: Int, _ title: String, dim: Bool = false) -> some View {
         HStack(spacing: DLSpace.sm) {
             Text("\(number)").font(.dl(.headline)).foregroundStyle(Color.dlNight).frame(width: 28, height: 28)
-                .background(dim ? Color.dlSoft : Color.dlGo, in: Circle()).accessibilityHidden(true)
+                .background(dim ? Color.dlSoft : Color.dlGo, in: RoundedRectangle.inner).accessibilityHidden(true)
             Text(title).font(.dl(.headline)).foregroundStyle(dim ? Color.dlSoft : Color.dlText)
         }
         .padding(.top, DLSpace.xs)

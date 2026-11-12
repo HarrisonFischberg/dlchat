@@ -1,6 +1,6 @@
 import XCTest
 
-/// The group pill opens a group list: view a group's phrase behind a hold, then remove it.
+/// Manage groups in the Chat drawer opens the group list: view a group's phrase behind a hold, then remove it.
 /// Uses the throwaway `-seed-demo` vault (one group named "Demo group").
 final class GroupListUITests: XCTestCase {
     override func setUp() {
@@ -18,9 +18,9 @@ final class GroupListUITests: XCTestCase {
         return app
     }
 
-    func testPillOpensTheListAndPhraseNeedsAHold() throws {
+    func testManageGroupsOpensTheListAndPhraseNeedsAHold() throws {
         let app = launch()
-        app.buttons["Group Demo group. Open group details"].tap()
+        app.openManageGroups()
         XCTAssertTrue(app.buttons["choose-Demo group"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["choose-Demo group"].label, "Demo group, active group")
         app.buttons["details-Demo group"].tap()
@@ -36,7 +36,7 @@ final class GroupListUITests: XCTestCase {
     /// going back to "Until DLChat closes" asks first, since it erases what was kept.
     func testMeshtasticHistoryIsOptInAndShowsActivity() throws {
         let app = launch()
-        app.buttons["Group Demo group. Open group details"].tap()
+        app.openManageGroups()
         let history = app.buttons["mesh-history"]
         for _ in 0..<6 where !history.isHittable { app.swipeUp() }
         XCTAssertTrue(history.waitForExistence(timeout: 10))
@@ -62,7 +62,7 @@ final class GroupListUITests: XCTestCase {
 
     func testRemovingTheGroupErasesItAndSendIsDisabled() throws {
         let app = launch()
-        app.buttons["Group Demo group. Open group details"].tap()
+        app.openManageGroups()
         app.buttons["details-Demo group"].tap()
 
         let remove = app.buttons["remove-group"]
@@ -80,7 +80,8 @@ final class GroupListUITests: XCTestCase {
         app.buttons["Remove and erase"].tap()
         XCTAssertTrue(app.staticTexts["No groups yet. Create one and share its words in person, or join with a phrase you were given."].waitForExistence(timeout: 10))
         app.buttons["groups-done"].tap()
-        XCTAssertTrue(app.staticTexts["Create or join a group first (top left)."].waitForExistence(timeout: 10))
+        app.buttons["Send"].firstMatch.tap()  // Manage groups was opened from Chat; the note is on Send
+        XCTAssertTrue(app.staticTexts["Create or join a group first, in Chat."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Show the words"].isEnabled)
     }
 
@@ -99,9 +100,7 @@ final class GroupListUITests: XCTestCase {
         add(shot)
         app.buttons["Join group"].tap()
         // A joined group is added to the list; the active group stays as it was.
-        let pill = app.buttons["Group Demo group. Open group details"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 10))
-        pill.tap()
+        app.openManageGroups()
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
 
@@ -123,7 +122,7 @@ final class GroupListUITests: XCTestCase {
         let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
         add(words)
         // Six words: a new password and a new picture.
-        let six = app.segmentedControls["password-length"].buttons["6 words"]
+        let six = app.buttons["6 words"]
         for _ in 0..<4 where !six.isHittable { app.swipeUp() }
         six.tap()
         expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
@@ -185,9 +184,9 @@ final class GroupListUITests: XCTestCase {
         XCTAssertFalse(app.textFields["picture-password-slot-6"].exists, "five boxes unless six are asked for")
         XCTAssertEqual(first.label, "Word 1 of 5")
 
-        app.segmentedControls["picture-password-length"].buttons["6 words"].tap()
+        app.buttons["6 words"].tap()
         XCTAssertTrue(app.textFields["picture-password-slot-6"].waitForExistence(timeout: 5))
-        app.segmentedControls["picture-password-length"].buttons["5 words"].tap()
+        app.buttons["5 words"].tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.textFields["picture-password-slot-6"])
         waitForExpectations(timeout: 5)
 
@@ -217,5 +216,19 @@ final class GroupListUITests: XCTestCase {
         unlock.tap()
         let accepted = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Picture unlocked")).firstMatch
         XCTAssertTrue(accepted.waitForExistence(timeout: 30))
+    }
+}
+
+extension XCUIApplication {
+    /// Opens the group list the only way there is: the Chat tab's drawer, then Manage groups.
+    func openManageGroups(file: StaticString = #filePath, line: UInt = #line) {
+        let manage = buttons["drawer-manage-groups"]
+        XCTAssertTrue(buttons["Chat"].waitForExistence(timeout: 20), file: file, line: line)
+        buttons["Chat"].tap()
+        // A conversation already open on Chat: a second tap on the tab goes back to the drawer.
+        if !manage.waitForExistence(timeout: 3) { buttons["Chat"].tap() }
+        for _ in 0..<4 where !manage.isHittable { swipeUp() }
+        XCTAssertTrue(manage.waitForExistence(timeout: 10), file: file, line: line)
+        manage.tap()
     }
 }

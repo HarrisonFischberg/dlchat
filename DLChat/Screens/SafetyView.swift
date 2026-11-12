@@ -170,13 +170,14 @@ struct SettingsFold<Content: View>: View {
                     Text(title).font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: DLSpace.xs)
-                    // Tracking widens the frame past Manrope's "f" overhang, which the audit reports as clipped ("Off").
-                    if let summary { Text(summary).font(.dl(.subheadline)).tracking(1).foregroundStyle(Color.dlSoft) }
+                    // The state as a legend, like a switch position printed on the panel.
+                    if let summary { Text(summary.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlSoft) }
                     Image(systemName: "chevron.right").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlSoft)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: DLSize.control).contentShape(Rectangle())
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(summary.map { "\(title), \($0)" } ?? title)
@@ -204,7 +205,10 @@ struct SettingsLink: View {
                 Spacer(minLength: DLSpace.xs)
                 Image(systemName: "chevron.right").foregroundStyle(Color.dlSoft).accessibilityHidden(true)
             }
+            // Room above the rule, so a two-line row's detail never sits on it.
+            .padding(.vertical, DLSpace.xs)
             .frame(minHeight: DLSize.control).contentShape(Rectangle())
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair) }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
@@ -219,9 +223,10 @@ struct SafetyButton: View {
         Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "shield.lefthalf.filled").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Safety and wipe")
         .accessibilityIdentifier("safety-button")
     }
@@ -238,9 +243,10 @@ struct LockNowButton: View {
         } label: {
             Image(systemName: "lock.fill").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Lock now")
         .accessibilityIdentifier("lock-now")
     }

@@ -2,8 +2,8 @@ import DLCore
 import SwiftUI
 import UIKit
 
-/// The group pill's screen: choose the active group, reorder, remove, and open a group's phrase and rooms.
-/// Create and join live here too, so the pill is the one place groups are managed. Below the groups, the
+/// "Manage groups" in the Chat drawer: choose the active group, reorder, remove, and open a group's phrase
+/// and rooms. Create and join live here too, so this is the one place groups are managed. Below the groups, the
 /// Meshtastic section opens the radio's own channels and direct messages in Chat.
 struct GroupListView: View {
     let groups: GroupModel
@@ -18,6 +18,7 @@ struct GroupListView: View {
     @State private var removeFailed = false
     @State private var editing: EditMode = .inactive
     @State private var detailID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let removeNote = "Erases this group's phrase, key and received messages from this phone. You can only join again with the phrase on paper."
 
@@ -28,12 +29,12 @@ struct GroupListView: View {
                     Section {
                         Text("No groups yet. Create one and share its words in person, or join with a phrase you were given.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-                            .listRowBackground(Color.dlPanel)
+                            .listRowBackground(Color.dlNight)
                     }
                 } else {
                     Section {
                         ForEach(groups.groups) { group in row(group) }
-                            .onMove { groups.move(from: $0, to: $1); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                            .onMove { groups.move(from: $0, to: $1); Haptics.tap() }
                     } footer: {
                         Text(mesh.open == nil ? "Send, History and rooms use the group with the check mark."
                                           : "Send, History and rooms use the group with the check mark. Tap it to show its chat again.")
@@ -43,20 +44,20 @@ struct GroupListView: View {
                 if removeFailed {
                     Label("The group could not be removed. Its keys are still on this phone.", systemImage: "exclamationmark.triangle.fill")
                         .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn)
-                        .listRowBackground(Color.dlPanel).accessibilityIdentifier("remove-failed")
+                        .listRowBackground(Color.dlNight).accessibilityIdentifier("remove-failed")
                 }
                 Section {
                     Button { Haptics.tap(); creating = true } label: {
-                        Label("Create or join a group", systemImage: "plus.circle.fill")
+                        Label("Create or join a group", systemImage: "plus.square.fill")
                             .font(.dl(.headline)).foregroundStyle(Color.dlGo).frame(minHeight: DLSize.control)
                     }
-                    .listRowBackground(Color.dlPanel).accessibilityIdentifier("add-group")
+                    .listRowBackground(Color.dlNight).accessibilityIdentifier("add-group")
                 }
                 if !groups.groups.isEmpty {
                     MeshSection(mesh: mesh, openChat: openMesh, showNodes: { showingNodes = true }, showHistory: { showingHistory = true })
                 }
             }
-            .scrollContentBackground(.hidden)
+            .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
             .background(Color.dlNight)
             .navigationTitle("Groups")
             .navigationBarTitleDisplayMode(.inline)
@@ -112,7 +113,7 @@ struct GroupListView: View {
             .accessibilityIdentifier("details-\(group.name)")
         }
         .buttonStyle(.borderless)
-        .listRowBackground(Color.dlPanel)
+        .listRowBackground(Color.dlNight)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !active { Button { choose(group) } label: { Label("Use", systemImage: "checkmark.circle") }.tint(Color.dlGo) }
         }
@@ -137,7 +138,7 @@ struct GroupListView: View {
         mesh.openConversation(nil)  // Chat goes back to the group's own chat
         guard group.id != groups.activeGroup?.id else { return }
         groups.setActive(group)
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptics.select()
     }
 
     private func shift(_ group: ChatGroup, by step: Int) {
@@ -148,8 +149,9 @@ struct GroupListView: View {
     }
 
     private func remove(_ group: ChatGroup) {
-        removeFailed = !groups.remove(group)
-        UINotificationFeedbackGenerator().notificationOccurred(removeFailed ? .error : .success)
+        // The row leaves and the gap closes; a failure is said in words above, never hidden by the motion.
+        withAnimation(reduceMotion ? nil : DLMotion.exit) { removeFailed = !groups.remove(group) }
+        if removeFailed { Haptics.error() } else { Haptics.success() }
     }
 }
 
@@ -180,7 +182,7 @@ struct GroupDetailView: View {
                                     .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                             }
                             .padding(DLSpace.md).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.dlPanel, in: RoundedRectangle.panel())
+                            .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
                         HoldToShowPhrase(phrase: GroupInvite(phrase: phrase, name: group.name).url.absoluteString)
                         Button("Check my written copy") { checking = true }
@@ -198,7 +200,7 @@ struct GroupDetailView: View {
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
                     }
 
-                    Text("Rooms").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Rooms")
                     Text((["Main"] + group.rooms).joined(separator: ", ")).font(.dl(.body)).foregroundStyle(Color.dlText)
                     TextField("New room word", text: $newRoom)
                         .focused($roomFocused).submitLabel(.done)
@@ -211,7 +213,7 @@ struct GroupDetailView: View {
                     Text("Rooms keep the group's chats apart. They are not secret from the group: anyone with the phrase who guesses a room word can read that room.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
 
-                    Text("Read receipts").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+                    DLLegend("Read receipts")
                     Toggle("Send and see read receipts", isOn: Binding(get: { groups.receiptGroups.contains(group.id) },
                                                                       set: { Haptics.tap(); groups.setReceipts($0, for: group) }))
                         .font(.dl(.body)).foregroundStyle(Color.dlText).tint(Color.dlGo).frame(minHeight: DLSize.control)

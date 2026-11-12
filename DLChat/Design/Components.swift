@@ -12,6 +12,26 @@ enum Haptics {
     static func select() { UISelectionFeedbackGenerator().selectionChanged() }
     /// Something the button asked for did not happen.
     static func warn() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    /// It is done and known to be done (joined, scanned, saved), never before the outcome is known.
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    /// It failed and needs attention (wrong PIN, a message that could not go).
+    static func error() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}
+
+/// The press of a key that draws its own face (PIN digits, the top bar's keys, Chat's Send key, word
+/// suggestions): it goes down 3% like a bar does, and nothing else about it changes. The haptic stays
+/// with the button's action. The scale is small enough to keep with Reduce Motion on.
+struct DLPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(DLMotion.press, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == DLPressStyle {
+    static var dlPress: DLPressStyle { .init() }
 }
 
 struct DLButtonStyle: ButtonStyle {
@@ -38,16 +58,15 @@ struct DLButtonStyle: ButtonStyle {
             .padding(.vertical, DLSpace.xs)
             .padding(.horizontal, DLSpace.lg)
             .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-            .background(fill, in: Capsule())
+            .background(fill, in: RoundedRectangle.key)
             .overlay {
                 if kind != .primary || !enabled {
-                    Capsule().stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
+                    RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? 2 : 1)
                 }
             }
-            .dlGlow(kind == .primary && enabled)
             .animation(.snappy(duration: 0.2), value: enabled)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
+            .animation(DLMotion.press, value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
 }
@@ -72,10 +91,9 @@ struct DLFieldStyle: ViewModifier {
             .font(.dl(.title2))
             .foregroundStyle(Color.dlText)
             .padding(18)
-            .background(Color.dlPanel, in: RoundedRectangle.panel())
-            .overlay(RoundedRectangle.panel().stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
-            .dlGlow(focused, radius: 10)
-            .contentShape(RoundedRectangle.panel())
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(focused ? Color.dlGo : Color.dlSoft, lineWidth: focused ? 2 : (contrast == .increased ? 2.5 : 1.5)))
+            .contentShape(RoundedRectangle.key)
             .onTapGesture { onTap?() }
     }
 }
@@ -113,8 +131,8 @@ struct WordChip: View {
             .foregroundStyle(missing ? Color.dlWarn : Color.dlText)
             .minimumScaleFactor(0.7).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: DLSize.control)
-            .background(Color.dlPanel, in: Capsule())
-            .overlay(Capsule().stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(missing ? Color.dlWarn : (contrast == .increased ? Color.dlSoft : Color.dlHairline), lineWidth: missing || contrast == .increased ? 2 : 1))
             .accessibilityLabel(word == "?" ? "Missing word" : missing ? "\(word), not on the word list" : word)
     }
 }
@@ -124,18 +142,19 @@ struct ModeSwitch: View {
     @Binding var mode: Int
     let labels: [String]
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: DLSpace.sm) {
             ForEach(labels.indices, id: \.self) { i in
-                Button { Haptics.select(); withAnimation(.spring(duration: 0.2)) { mode = i } } label: {
+                Button { Haptics.select(); withAnimation(reduceMotion ? nil : DLMotion.press) { mode = i } } label: {
                     Text(labels[i])
                         .font(.dl(.title3, .bold))
                         .foregroundStyle(mode == i ? Color.dlNight : Color.dlSoft)
                         .minimumScaleFactor(0.7).lineLimit(1)
                         .padding(.horizontal, DLSpace.md)
                         .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(mode == i ? Color.dlText : Color.dlPanel, in: Capsule())
-                        .overlay { if contrast == .increased && mode != i { Capsule().stroke(Color.dlSoft, lineWidth: 2) } }
+                        .background(mode == i ? Color.dlText : Color.dlPanel, in: RoundedRectangle.key)
+                        .overlay { if contrast == .increased && mode != i { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
                 }
                 .accessibilityAddTraits(mode == i ? .isSelected : [])
             }
@@ -148,54 +167,53 @@ struct ModeSwitch: View {
 struct TabSlider: View {
     @Binding var selection: Int
     let labels: [String]
+    var body: some View {
+        DLSegments(selection: $selection, options: Array(labels.indices)) { labels[$0] }
+    }
+}
+
+/// A few exclusive choices as squared segments with mono caps legends (the tabs, and wherever a
+/// segmented picker would go). The chosen segment is a bone key that slides to its place.
+struct DLSegments<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [Value]
+    let title: (Value) -> String
     @Namespace private var highlight
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(labels.indices, id: \.self) { i in
-                // Not withAnimation: that would cross-fade the whole screen below. Only the capsule moves
+        // At accessibility text sizes the segments go two to a row, so a legend is never broken mid-word.
+        let columns = typeSize.isAccessibilitySize ? min(2, options.count) : options.count
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: max(columns, 1)), spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                // Not withAnimation: that would cross-fade the whole screen below. Only the highlight moves
                 // (the .animation below); the content swaps at once, like a system tab bar.
-                Button { Haptics.select(); selection = i } label: {
-                    Text(labels[i].uppercased())
+                Button { Haptics.select(); selection = option } label: {
+                    Text(title(option).uppercased())
                         .dlCaps(.footnote)
-                        .accessibilityLabel(labels[i])
-                        .foregroundStyle(selection == i ? Color.dlNight : Color.dlSoft)
-                        .lineLimit(2).multilineTextAlignment(.center)
+                        .accessibilityLabel(title(option))
+                        .foregroundStyle(selection == option ? Color.dlNight : Color.dlSoft)
+                        .lineLimit(typeSize.isAccessibilitySize ? 1 : 2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .padding(.horizontal, DLSpace.xs)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
-                            if selection == i {
-                                Capsule().fill(Color.dlText).padding(4).matchedGeometryEffect(id: "tab", in: highlight)
+                            if selection == option {
+                                RoundedRectangle.inner.fill(Color.dlText).padding(4).matchedGeometryEffect(id: "segment", in: highlight)
                             }
                         }
-                        .contentShape(Capsule())
+                        .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(selection == i ? .isSelected : [])
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
-        // Compact bar: the highlight is inset 4pt, but each tab keeps a full 44pt tap area.
-        .animation(reduceMotion ? nil : .spring(duration: 0.25), value: selection)
-        .background(Color.dlPanel, in: Capsule())
-        .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
-    }
-}
-
-struct GroupPill: View {
-    let name: String
-    let action: () -> Void
-    @Environment(\.colorSchemeContrast) private var contrast
-    var body: some View {
-        Button(action: { Haptics.tap(); action() }) {
-            Label(name, systemImage: "person.3.fill")
-                .font(.dl(.headline))
-                .foregroundStyle(Color.dlText)
-                .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                .background(Color.dlPanel, in: Capsule())
-                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? 2 : 1) }
-        }
-        .accessibilityLabel("Group \(name). Open group details")
+        // Compact bar: the highlight is inset 4pt, but each segment keeps a full 44pt tap area.
+        .animation(reduceMotion ? nil : DLMotion.move, value: selection)
+        .background(Color.dlPanel, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
     }
 }
 
@@ -235,11 +253,12 @@ struct HoldToWipeButton: View {
                         .animation(held ? .linear(duration: seconds) : .easeOut(duration: reduceMotion ? 0 : 0.2), value: held)
                 }
             }
-            .background(Color.dlPanel, in: Capsule())
-            .clipShape(Capsule())
-            .contentShape(Capsule())
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .clipShape(RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
+            .contentShape(RoundedRectangle.key)
             .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40, perform: {
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                Haptics.warn()
                 held = false
                 wipe()
             }, onPressingChanged: { pressing in if pressing { Haptics.tap() }; held = pressing })
@@ -293,5 +312,160 @@ struct RetentionPicker: View {
 
     private func choose(_ new: Retention) {
         if isShorter(new) { pending = new } else { groups.setRetention(new); changed() }
+    }
+}
+
+/// A squared key with an icon over its label: the other carriers on Send, the ways in on Receive.
+struct DLKeyStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.dl(.footnote, .semibold))
+            .foregroundStyle(enabled ? Color.dlText : Color.dlSoft)
+            .frame(maxWidth: .infinity, minHeight: DLSize.primary)
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : (enabled ? Color.dlEdge : Color.dlHairline), lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
+            .scaleEffect(configuration.isPressed ? DLMotion.pressScale : 1)
+            .animation(DLMotion.press, value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+/// The label inside a `DLKeyStyle` button.
+struct KeyLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.dl(.title3, .semibold)).frame(minHeight: 26).accessibilityHidden(true)
+            Text(title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 4).padding(.vertical, DLSpace.xs)
+    }
+}
+
+/// A row of keys, stacked once text is large enough that their labels would truncate.
+struct KeyRow<Keys: View>: View {
+    @ViewBuilder var keys: Keys
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: DLSpace.xs) { keys }
+        } else {
+            HStack(spacing: DLSpace.xs) { keys }
+        }
+    }
+}
+
+/// The recessed readout window: a number in mono digits and up to two legend lines beside it.
+struct Readout: View {
+    let value: String
+    let legend: String
+    var detail: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var size = 42
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: DLSpace.sm) { digits; legends; Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) { digits; legends }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+        .background(Color.dlWell, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(Color.dlEdge, lineWidth: DLStroke.hair) }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var digits: some View {
+        Text(value).font(.system(size: size, weight: .semibold, design: .monospaced)).foregroundStyle(Color.dlText)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            // "07" is read as seven, not zero seven.
+            .accessibilityLabel(Int(value).map(String.init) ?? value)
+            .contentTransition(reduceMotion ? .identity : .numericText())
+            .animation(reduceMotion ? nil : DLMotion.move, value: value)
+    }
+
+    private var legends: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(legend.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlText).accessibilityLabel(legend)
+            if let detail { Text(detail.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft).accessibilityLabel(detail) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One message in any chat, laid out like Messages: yours on the right on a raised panel, everyone
+/// else's on the left in a recessed well. Sides differ by place and fill, never by colour alone. The
+/// day and time sit in mono at the foot of the bubble.
+struct LogRow<Content: View>: View {
+    let time: String
+    /// The day, for a message that is not from today.
+    var day: String?
+    let mine: Bool
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        // The far side keeps a gap so a long message still reads as left or right; narrower at accessibility sizes.
+        let gap: CGFloat = typeSize.isAccessibilitySize ? DLSpace.md : 48
+        HStack(spacing: 0) {
+            if mine { Spacer(minLength: gap) }
+            VStack(alignment: .leading, spacing: 6) {
+                content
+                Text((day.map { $0.uppercased() + " " } ?? "") + time).font(.dlMono(.caption2, .medium)).foregroundStyle(Color.dlSoft)
+            }
+            .padding(.horizontal, DLSpace.sm).padding(.vertical, 10)
+            .background(mine ? Color.dlPanel : Color.dlWell, in: RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlEdge, lineWidth: contrast == .increased ? DLStroke.strong : DLStroke.hair) }
+            if !mine { Spacer(minLength: gap) }
+        }
+        .padding(.horizontal, DLSpace.md).padding(.vertical, 3)
+    }
+}
+
+/// Progress as a row of segments, one per step (the read-out's groups of three): lit up to the current one.
+struct SegmentMeter: View {
+    let step: Int
+    let total: Int
+    var body: some View {
+        HStack(spacing: total > 24 ? 1 : 3) {
+            ForEach(0..<max(total, 1), id: \.self) { i in
+                Rectangle().fill(i < step ? Color.dlGo : Color.dlEdge).frame(height: 6)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Progress")
+        .accessibilityValue("\(step) of \(total)")
+    }
+}
+
+/// A level or playback meter: a squared bar in a well, green as far as it has got.
+struct DLMeterStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        GeometryReader { geo in
+            Rectangle().fill(Color.dlGo).frame(width: geo.size.width * (configuration.fractionCompleted ?? 0))
+        }
+        .frame(height: 6)
+        .background(Color.dlEdge)
+    }
+}
+
+/// A section legend: mono caps under a hairline, like the printed label over a group of controls.
+struct DLLegend: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        VStack(alignment: .leading, spacing: DLSpace.xs) {
+            Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair)
+            Text(text.uppercased()).dlCaps(.footnote).foregroundStyle(Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, DLSpace.sm)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits([.isHeader, .isStaticText])
     }
 }

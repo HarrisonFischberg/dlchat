@@ -2,7 +2,7 @@ import DLCore
 import SwiftUI
 import UIKit
 
-/// A plain Meshtastic chat, opened from the Chat drawer (or the group pill): one of the radio's
+/// A plain Meshtastic chat, opened from the Chat drawer (or Manage groups): one of the radio's
 /// channels (the public one), or one radio directly. Talks with people on the stock Meshtastic app, so
 /// nothing here is sealed with a DLChat phrase, and the screen says so before anything is typed.
 struct MeshChatView: View {
@@ -46,8 +46,8 @@ struct MeshChatView: View {
         return Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: icon) }
             .font(.dl(.footnote)).foregroundStyle(color)
             .padding(DLSpace.sm).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(color.opacity(0.5), lineWidth: 1) }
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay { RoundedRectangle.key.stroke(color.opacity(0.5), lineWidth: 1) }
             .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
             .accessibilityIdentifier("mesh-privacy")
     }
@@ -87,17 +87,17 @@ struct MeshChatView: View {
     private var conversationList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: DLSpace.sm) {
+                LazyVStack(spacing: 0) {
                     if messages.isEmpty {
                         Text(conversation.isDirect ? "No messages with this radio yet."
                              : mesh.keep == .off ? "Nothing heard on this channel since DLChat opened. Messages here are not saved."
                                                  : "Nothing heard on this channel in the time you keep Meshtastic chats.")
                             .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(DLSpace.md)
                     }
                     ForEach(messages) { bubble($0).id($0.id) }
                 }
-                .padding(DLSpace.md)
+                .padding(.vertical, DLSpace.xs)
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("mesh-chat-scroll")
@@ -105,38 +105,40 @@ struct MeshChatView: View {
         }
     }
 
+    /// One line of the log, as in the group chat: time in the gutter, who in a tag, how it travelled in caps.
     private func bubble(_ m: MeshText) -> some View {
         let mine = m.outgoing
-        let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
-                                           bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
         let sender = mine ? nil : (conversation.isDirect ? nil : mesh.nodes[m.from]?.displayName ?? MeshNode(num: m.from, source: .radio).displayName)
         let failed: Bool = { if case .failed = m.state { true } else { false } }()
-        return HStack {
-            if mine { Spacer(minLength: 48) }
-            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                if let sender { Text(sender).font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo) }
-                Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                Text(detail(m)).font(.dl(.caption, .semibold))
-                    .foregroundStyle(failed ? (mine ? Color.dlWarnOnBone : Color.dlWarn) : (mine ? Color.dlInkSoft : Color.dlSoft))
-                    .fixedSize(horizontal: false, vertical: true)
-                if !mine, conversation.isDirect, !m.isPrivate {
-                    Label("Sent with a channel key, not privately", systemImage: "exclamationmark.triangle")
-                        .font(.dl(.caption, .semibold)).foregroundStyle(Color.dlWarn)
+        let time = m.at.formatted(date: .omitted, time: .shortened)
+        let day = Calendar.current.isDateInToday(m.at) ? nil : m.at.formatted(.dateTime.month(.abbreviated).day())
+        return LogRow(time: time, day: day, mine: mine) {
+            if let sender { Text(sender).font(.dl(.caption, .semibold)).foregroundStyle(Color.dlSoft) }
+            Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            let route = detail(m)
+            if !route.isEmpty {
+                Label {
+                    Text(route.uppercased()).dlCaps(.caption)
+                } icon: {
+                    if failed { Image(systemName: "exclamationmark.triangle").font(.dl(.caption, .semibold)) }
                 }
+                .foregroundStyle(failed ? Color.dlWarn : Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(mine ? Color.dlText : Color.dlPanel, in: shape)
-            .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
-            if !mine { Spacer(minLength: 48) }
+            if !mine, conversation.isDirect, !m.isPrivate {
+                Label("Sent with a channel key, not privately", systemImage: "exclamationmark.triangle")
+                    .font(.dl(.caption, .semibold)).foregroundStyle(Color.dlWarn)
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel((mine ? "You: " : "\(sender ?? title): ") + m.text + ". " + detail(m))
+        .accessibilityLabel((mine ? "You: " : "\(sender ?? title): ") + m.text + ". " + (day.map { $0 + ", " } ?? "") + time + (detail(m).isEmpty ? "" : " · " + detail(m)))
     }
 
+    /// How it travelled and what became of it; the time is in the log's gutter.
     private func detail(_ m: MeshText) -> String {
-        var parts = [m.at.formatted(date: Calendar.current.isDateInToday(m.at) ? .omitted : .abbreviated, time: .shortened)]
+        var parts: [String] = []
         if let hops = m.hops { parts.append(hops == 0 ? "heard directly" : "\(hops) \(hops == 1 ? "hop" : "hops")") }
         switch m.state {
         case .received: break
@@ -192,16 +194,17 @@ private struct MeshComposer: View {
                 Button(action: send) {  // send() gives its own haptic
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
-                        .background(Color.dlGo, in: Circle())
+                        .background(Color.dlGo, in: RoundedRectangle.inner)
                 }
+                .buttonStyle(.dlPress)
                 .disabled(bytes == 0 || bytes > limit)
                 .opacity(bytes == 0 || bytes > limit ? 0.4 : 1)
                 .accessibilityLabel("Send on Meshtastic")
                 .accessibilityIdentifier("mesh-send")
             }
             .padding(4)
-            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }
@@ -209,12 +212,12 @@ private struct MeshComposer: View {
     private func send() {
         if let why = onSend(text) {
             problem = why
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            Haptics.error()
         } else {
             echo.sent(text)
             text = ""
             field += 1
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap()
         }
     }
 }

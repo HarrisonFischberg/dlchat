@@ -31,11 +31,13 @@ struct TonePlayView: View {
                 GeometryReader { geo in
                     ScrollView {
                         VStack(alignment: .leading, spacing: DLSpace.md) {
-                            Text("About \(Int(TonePlayer.duration(of: samples).rounded(.up))) seconds of sound")
-                                .font(.dl(.title, .bold)).foregroundStyle(Color.dlText).accessibilityIdentifier("tones-length")
+                            let seconds = Int(TonePlayer.duration(of: samples).rounded(.up))
+                            Readout(value: String(format: "%02d", seconds), legend: "seconds of sound", detail: "approximate")
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("About \(seconds) seconds of sound").accessibilityIdentifier("tones-length")
                             Text("Hold the phone speaker close to the radio microphone and set the phone volume to about three quarters. Press the radio's talk button, then Play. The sound starts with a steady tone so a voice-activated radio can open.")
                                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
-                            ProgressView(value: player.progress).tint(Color.dlGo).accessibilityLabel("Playback progress")
+                            ProgressView(value: player.progress).progressViewStyle(DLMeterStyle()).accessibilityLabel("Playback progress")
                             status
                             ForEach(player.warnings, id: \.self) { RouteWarning(text: $0) }
                             Text("Only phones in this group can read it. Radio tones can be heard by anyone, and they cannot be decoded without the phrase.")
@@ -86,7 +88,7 @@ struct TonePlayView: View {
             .buttonStyle(.dlSecondary)
             .accessibilityIdentifier("tones-share")
             Text("The other person saves it to Files, then opens it in Receive > Open a sound file. Send it as a file, not a voice message: voice messages are squeezed and may not decode.")
-                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
+                .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -149,7 +151,7 @@ struct ToneListenView: View {
         .task {
             listener.onBurst = { data in
                 if onHeard(data) {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    Haptics.success()
                     listener.stop()
                     done()
                 } else {
@@ -168,7 +170,7 @@ struct ToneListenView: View {
             Text("Not listening").font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
         case .listening:
             Text("Listening").font(.dl(.title, .bold)).foregroundStyle(Color.dlGo).accessibilityIdentifier("listen-status")
-            ProgressView(value: listener.level).tint(Color.dlGo)
+            ProgressView(value: listener.level).progressViewStyle(DLMeterStyle())
                 .accessibilityLabel("Sound level").accessibilityValue("\(Int(listener.level * 100)) percent")
         case .denied:
             Text("The microphone is off for DLChat").font(.dl(.title, .bold)).foregroundStyle(Color.dlText)

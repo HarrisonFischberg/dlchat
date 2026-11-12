@@ -33,6 +33,8 @@ struct ReceiveView: View {
     private var enteringWords: Bool { decode.wordByWord || !decode.entered.isEmpty }
 
     var body: some View {
+        // As on Send: a compact paste box with the deck straight under it.
+        GeometryReader { geo in
         ScrollView {
             VStack(alignment: .leading, spacing: DLSpace.md) {
                 if !decode.hasGroup {
@@ -48,9 +50,11 @@ struct ReceiveView: View {
                     pasteFirst
                 }
             }
-            .padding(DLSpace.md)
+            .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+            .frame(minHeight: geo.size.height, alignment: .top)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
+        }
         .onChange(of: soundPlayer.state) { _, state in
             guard let sound = decode.pendingSound else { return }
             switch state {
@@ -84,10 +88,25 @@ struct ReceiveView: View {
         // Encrypted words copied out of Chat or another app (Send > Encrypt Words on the other phone).
         TextField("Paste encrypted words", text: $pasted, axis: .vertical)
             .focused($pasteFocused)
+            // The same compact box as Send: four lines; more words scroll inside.
             .lineLimit(4, reservesSpace: true)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
-            .dlField(focused: pasteFocused, minHeight: 140) { pasteFocused = true }
+            .dlField(focused: pasteFocused) { pasteFocused = true }
             .accessibilityIdentifier("paste-field")
+        if let soundNote {
+            Label(soundNote, systemImage: "exclamationmark.triangle").font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // The deck, as on Send: the other ways in as keys, then the one green bar.
+        // Words read out on a call or over a radio: put them in one at a time.
+        Button("Decrypt word by word") { pasteFocused = false; pasted = ""; decode.wordByWord = true; focused = true }
+            .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-word-by-word")
+        KeyRow {
+            Button { radioGate { listening = true } } label: { KeyLabel(title: "Listen", icon: "ear") }.accessibilityIdentifier("listen")
+            Button { scanning = true } label: { KeyLabel(title: "Scan QR", icon: "qrcode.viewfinder") }.accessibilityIdentifier("scan-qr")
+            Button { openingSound = true } label: { KeyLabel(title: "Open a sound file", icon: "folder") }.accessibilityIdentifier("open-sound")
+        }
+        .buttonStyle(DLKeyStyle())
         Button("Decrypt") {
             pasteFocused = false
             decode.paste(pasted)
@@ -96,20 +115,6 @@ struct ReceiveView: View {
         .buttonStyle(.dlPrimary)
         .disabled(pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .accessibilityIdentifier("paste-decrypt")
-        // Words read out on a call or over a radio: put them in one at a time.
-        Button("Decrypt Word by Word") { pasteFocused = false; pasted = ""; decode.wordByWord = true; focused = true }
-            .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-word-by-word")
-        ButtonPair {
-            Button("Listen") { radioGate { listening = true } }.buttonStyle(.dlSecondary).accessibilityIdentifier("listen")
-        } second: {
-            Button("Scan QR") { scanning = true }.buttonStyle(.dlSecondary).accessibilityIdentifier("scan-qr")
-        }
-        .padding(.top, DLSpace.sm)
-        Button("Open a sound file") { openingSound = true }
-            .buttonStyle(.dlSecondary).accessibilityIdentifier("open-sound")
-        if let soundNote {
-            Text(soundNote).font(.dl(.subheadline)).foregroundStyle(Color.dlWarn)
-        }
     }
 
     /// Decrypt Word by Word: how far along it is, a field for the next word, and the words so far.
@@ -131,8 +136,9 @@ struct ReceiveView: View {
                         Button { Haptics.tap(); decode.add(s); focused = true } label: {
                             Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                 .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                                .background(Color.dlPanel, in: Capsule())
+                                .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
+                        .buttonStyle(.dlPress)
                     }
                 }
             }
@@ -161,7 +167,6 @@ struct ReceiveView: View {
     /// Clear: forgets the words and the message on screen and puts the page back to paste-first.
     private var clearButton: some View {
         Button("Clear") {
-            Haptics.tap()
             focused = false
             pasteFocused = false
             soundPlayer.stop()
@@ -181,11 +186,11 @@ struct ReceiveView: View {
             Text(busy ? "Playing. The message appears when the sound ends."
                       : "About \(Int(Modem.duration(bytes: sound.count).rounded(.up))) seconds. Tap Decrypt Sound to hear it, then read it.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
-            if busy { ProgressView(value: soundPlayer.progress).tint(Color.dlGo).accessibilityLabel("Playback progress") }
+            if busy { ProgressView(value: soundPlayer.progress).progressViewStyle(DLMeterStyle()).accessibilityLabel("Playback progress") }
             Button(busy ? "Playing…" : "Decrypt Sound") { soundPlayer.play(Modem.encode([UInt8](sound)), volume: Self.decryptSoundVolume) }
                 .buttonStyle(.dlPrimary).disabled(busy).accessibilityIdentifier("decrypt-sound")
             // Silences it, before or while it plays; it still finishes and the message still opens.
-            Button { Haptics.tap(); soundPlayer.muted.toggle() } label: {
+            Button { soundPlayer.muted.toggle() } label: {
                 Label(soundPlayer.muted ? "Unmute" : "Mute", systemImage: soundPlayer.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
             .buttonStyle(.dlSecondary).accessibilityIdentifier("decrypt-sound-mute")
@@ -194,7 +199,7 @@ struct ReceiveView: View {
                 .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .background(Color.dlPanel, in: RoundedRectangle.key)
     }
 
     /// Decrypt Sound plays a quarter quieter than Send's full-level tones (it is for this phone's ears, not a radio).
@@ -209,7 +214,7 @@ struct ReceiveView: View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
             if !decode.hasGroup {
                 Text("No group yet").font(.dl(.title2, .bold)).foregroundStyle(Color.dlText)
-                Text("Create or join a group first (top left). Only its members can read a message.")
+                Text("Create or join a group first, in Chat. Only its members can read a message.")
                     .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
             } else {
                 switch decode.outcome {
@@ -228,9 +233,9 @@ struct ReceiveView: View {
             }
         }
         .padding(focused ? DLSpace.sm : 18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
+        .background(Color.dlPanel, in: RoundedRectangle.key)
         .accessibilityElement(children: .contain)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: resultKind)
+        .animation(reduceMotion ? nil : DLMotion.move, value: resultKind)
         // A haptic when a message opens or cannot be read, so the result is felt as well as seen.
         .sensoryFeedback(trigger: resultKind) { _, new in new == 1 ? .success : new == 2 ? .error : nil }
     }

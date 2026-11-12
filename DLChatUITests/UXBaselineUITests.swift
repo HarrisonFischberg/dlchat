@@ -18,7 +18,7 @@ final class UXBaselineUITests: XCTestCase {
         return app
     }
 
-    /// The message box is 140 pt tall but its text field is one line; a tap on the empty part must still open typing.
+    /// The message box is taller than its text (four lines and padding); a tap on the empty part must still open typing.
     func testTappingTheEmptyPartOfTheMessageBoxStartsTyping() throws {
         let app = launch()
         let field = app.descendants(matching: .any)["compose-field"].firstMatch

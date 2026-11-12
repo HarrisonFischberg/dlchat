@@ -215,13 +215,6 @@ struct RootView: View {
         }
     }
 
-    private func pill(oneLine: Bool) -> some View {
-        // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
-        let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
-        return GroupPill(name: meshName ?? groups.activeGroup?.name ?? "New group") { picking = true }
-            .lineLimit(oneLine ? 1 : nil).fixedSize(horizontal: oneLine, vertical: false)
-    }
-
     /// Picking the Chat tab while a conversation is open there goes back to the drawer.
     private var tabSelection: Binding<Int> {
         Binding(get: { mode }, set: { new in
@@ -264,52 +257,51 @@ struct RootView: View {
     /// Chat: the drawer, or the chosen conversation under a "Chats" back bar.
     private var chatTab: some View {
         ZStack {
-            // The drawer stays alive (unseen, untouchable) under an open conversation, so "Chats" goes
-            // back to it scrolled where it was left, not rebuilt at the top.
-            ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
-                           newGroup: { creating = true }, addContact: { incomingContact = nil; addingContact = true })
-                .opacity(chatSelection == nil ? 1 : 0)
+            // The drawer stays alive (untouchable, hidden from VoiceOver) under an open conversation, so
+            // "Chats" goes back to it scrolled where it was left, not rebuilt at the top. The conversation
+            // is opaque, so the drawer only shows while an edge swipe drags the conversation away.
+            chatDrawer
                 .allowsHitTesting(chatSelection == nil)
                 .accessibilityHidden(chatSelection != nil)
             if let selection = chatSelection {
-                VStack(spacing: 0) {
-                    ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
-                    switch selection {
-                    case .direct(let id):
-                        DirectChatView(direct: direct, contactID: id).id(id)
-                    case .group, .mesh:
-                        ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
-                            decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
-                        }, openSound: { sound in
-                            decode.clear(); decode.pendingSound = sound; mode = 1
-                        }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
-                        canRead: scenePhase == .active && !lock.coversApp)
+                // Swipe right from the left edge goes back to the list, like the "Chats" link.
+                EdgeSwipeBack(back: { chatSelection = nil }) {
+                    VStack(spacing: 0) {
+                        ChatBackBar(title: title(of: selection), totalUnread: direct.totalUnread) { chatSelection = nil }
+                        switch selection {
+                        case .direct(let id):
+                            DirectChatView(direct: direct, contactID: id).id(id)
+                        case .group, .mesh:
+                            ChatView(groups: groups, compose: compose, online: online, mesh: mesh, openWords: { words in
+                                decode.clear(); decode.paste(words.joined(separator: " ")); mode = 1
+                            }, openSound: { sound in
+                                decode.clear(); decode.pendingSound = sound; mode = 1
+                            }, markRead: { ReadReceipts.send(for: $0, groups: groups, online: online, mesh: mesh) },
+                            canRead: scenePhase == .active && !lock.coversApp)
+                        }
                     }
+                } behind: {
+                    EmptyView()
                 }
             }
         }
+    }
+
+    private var chatDrawer: some View {
+        ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
+                       newGroup: { creating = true }, manageGroups: { picking = true },
+                       addContact: { incomingContact = nil; addingContact = true })
     }
 
     var body: some View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: 0) {
-                // At the largest text sizes the pill gets its own row instead of wrapping mid-word.
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        pill(oneLine: true)
-                        Spacer()
-                        LockNowButton { lock.lock() }
-                        SettingsButton { settings = true }
-                    }
-                    VStack(alignment: .leading, spacing: DLSpace.xs) {
-                        HStack {
-                            Spacer()
-                            LockNowButton { lock.lock() }
-                            SettingsButton { settings = true }
-                        }
-                        pill(oneLine: false)
-                    }
+                // Groups and every other chat are reached from the Chat tab only; the bar holds Lock and Settings.
+                HStack {
+                    Spacer()
+                    LockNowButton { lock.lock() }
+                    SettingsButton { settings = true }
                 }
                 .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
 
@@ -320,7 +312,7 @@ struct RootView: View {
                     if mode == 3 { MeshMapView(mesh: mesh, online: online) } else if mode == 2 { chatTab } else if mode == 0 { SendView(compose: compose, show: showWords, encryptWords: encryptWords, showQR: showQR, showTones: { afterRadioNotice(showTones) }) } else { ReceiveView(decode: decode, groups: groups, radioGate: afterRadioNotice, acknowledge: acknowledge).id(groups.wipes) }
                 }
                 // Swiping the page left or right does what the tab slider does. An open conversation stays open.
-                .pageSwipe($mode, count: 4)
+                .pageSwipe($mode, count: 4, leadingEdge: mode == 2 && chatSelection != nil ? EdgeSwipeBack<EmptyView, EmptyView>.edge : 0)
 
             }
         }
@@ -406,7 +398,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             LaunchTiming.mark("scene.\(phase)")
             // Locked with Face ID on: ask before anything else here, so the sheet is not kept waiting.
-            if phase == .active { lock.askForBiometricsIfDue() }
+            if phase == .active, !LockView.holdsBiometrics { lock.askForBiometricsIfDue() }
             if phase == .active { ScreenShield.protectAppWindows() }
             PrivacyCoverWindow.set(visible: phase != .active || Hygiene.screenIsCaptured)
             // The Face ID sheet makes DLChat inactive while it is up. That is not leaving the app, so relays,
@@ -438,7 +430,8 @@ struct RootView: View {
             LaunchTiming.mark("root.task.begin")
             defer { LaunchTiming.mark("root.task.end") }
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe() }
+            // The drawer's folded sections are remembered between launches; a reset starts with them all open.
+            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe(); UserDefaults.standard.removeObject(forKey: "drawer.collapsed") }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.
@@ -489,50 +482,40 @@ private struct SendView: View {
     let showQR: () -> Void
     let showTones: () -> Void
     @FocusState private var focused: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var countSize = 56
 
     private func toggleDuress() {
         compose.duress.toggle()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
     }
 
     var body: some View {
         // Scrolls only when the content does not fit (large text), so the top bar stays on screen. One copy of
         // `content`: ViewThatFits built two message fields on one focus flag, so focus could land on the hidden one.
         GeometryReader { geo in
-            ScrollView { content.frame(minHeight: geo.size.height) }
+            ScrollView { content.frame(minHeight: geo.size.height, alignment: .top) }
                 .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         }
     }
 
+    private var off: Bool { compose.count == 0 || compose.group == nil }
+
+    /// Message on top, the control deck straight under it.
     private var content: some View {
         VStack(spacing: DLSpace.md) {
             TextField("Type your message", text: Bindable(compose).text, axis: .vertical)
                 .accessibilityIdentifier("compose-field")
                 .focused($focused).submitLabel(.done)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                // Fixed height (scrolls inside past five lines), so the count below never moves while typing.
-                .lineLimit(5, reservesSpace: true)
-                .dlField(focused: focused, minHeight: 140) { focused = true }
+                // A compact box of four lines; longer text scrolls inside, so the deck below never moves while typing.
+                // (A box that grows, `.lineLimit(3...6)`, fails the system accessibility audit on this screen.)
+                .lineLimit(4, reservesSpace: true)
+                .dlField(focused: focused) { focused = true }
                 // The keyboard's return key closes the keyboard; a message has no line breaks to keep.
                 .onChange(of: compose.text) { _, text in
                     guard text.contains(where: \.isNewline) else { return }
                     compose.text = text.filter { !$0.isNewline }
                     focused = false
                 }
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(compose.count)").font(.system(size: countSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.dlText).monospacedDigit()
-                    .contentTransition(.numericText(value: Double(compose.count)))
-                    .animation(.snappy(duration: 0.2), value: compose.count)
-                Text("words to say").font(.dl(.title3)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-            }
-            .accessibilityElement(children: .combine)
-            // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
-            .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
-            .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
             if let group = compose.group, !group.rooms.isEmpty {
                 Picker("Room", selection: Bindable(compose).room) {
                     Text("Main").tag("")
@@ -541,27 +524,32 @@ private struct SendView: View {
                 .pickerStyle(.menu).frame(minHeight: DLSize.control, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first (top left)." : nil) {
+            if let note = compose.problem ?? (compose.group == nil ? "Create or join a group first, in Chat." : nil) {
                 Text(note).font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
-            Button("Show the words") { focused = false; show() }
-                .buttonStyle(.dlPrimary).disabled(compose.count == 0 || compose.group == nil)
-            // Copies the sealed words and offers to post them in a chat; the other person pastes them in Receive > Decrypt.
-            Button("Encrypt Words") { focused = false; encryptWords() }
-                .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
-                .accessibilityIdentifier("copy-words")
-            ButtonPair {
-                Button("Encrypt Sound") { focused = false; showTones() }
-                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+            // The readout: how many words the read-out will be, and which group (and room) it is sealed for.
+            Readout(value: String(format: "%02d", compose.count), legend: "words to say",
+                    detail: compose.group.map { "to \($0.name)" + (compose.room.isEmpty ? "" : " · \(compose.room)") })
+                .accessibilityElement(children: .combine)
+                // Hidden option: no mark on screen, only a haptic. VoiceOver gets an action instead of the long press.
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 1.0) { toggleDuress() }
+                .accessibilityAction(named: compose.duress ? "Remove pressure mark" : "Mark as sent under pressure") { toggleDuress() }
+            // Three keys for the other carriers, then the one green bar in reach of a thumb.
+            KeyRow {
+                // Copies the sealed words and offers to post them in a chat; the other person pastes them in Receive > Decrypt.
+                Button { focused = false; encryptWords() } label: { KeyLabel(title: "Encrypt words", icon: "lock.doc") }
+                    .accessibilityIdentifier("copy-words")
+                Button { focused = false; showTones() } label: { KeyLabel(title: "Encrypt sound", icon: "waveform") }
                     .accessibilityIdentifier("play-tones")
-            } second: {
-                Button("Show QR code") { focused = false; showQR() }
-                    .buttonStyle(.dlSecondary).disabled(compose.count == 0 || compose.group == nil)
+                Button { focused = false; showQR() } label: { KeyLabel(title: "Show QR code", icon: "qrcode") }
                     .accessibilityIdentifier("show-qr")
             }
+            .buttonStyle(DLKeyStyle()).disabled(off)
+            Button("Show the words") { focused = false; show() }
+                .buttonStyle(.dlPrimary).disabled(off)
         }
-        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs)
+        .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.xs).padding(.bottom, DLSpace.xs)
         .contentShape(Rectangle()).onTapGesture { focused = false }
     }
 }
@@ -584,10 +572,9 @@ private struct TeleprompterView: View {
         ZStack {
             Color.dlNight.ignoresSafeArea()
             VStack(spacing: DLSpace.lg) {
-                let bar = ProgressView(value: Double(i + 1), total: Double(groups.count)).tint(Color.dlGo)
-                    .accessibilityLabel("Progress")
+                let bar = SegmentMeter(step: i + 1, total: groups.count)
                 let controls = Group {
-                    Text("\(i + 1)/\(groups.count)").font(.dl(.headline)).foregroundStyle(Color.dlSoft).monospacedDigit()
+                    Text("\(i + 1)/\(groups.count)").font(.dlMono(.headline)).foregroundStyle(Color.dlSoft)
                     SafetyButton { safety = true }
                     Button("Close") { Haptics.tap(); done() }.font(.dl(.headline)).foregroundStyle(Color.dlText)
                         .lineLimit(1).fixedSize().frame(minHeight: DLSize.control)
@@ -601,7 +588,7 @@ private struct TeleprompterView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: DLSpace.lg) {
                     ForEach(Array(groups[i].enumerated()), id: \.offset) { _, w in
-                        Text(w).font(.system(size: wordSize, weight: .bold, design: .rounded))
+                        Text(w).font(.custom("Manrope", fixedSize: wordSize).weight(.bold))
                             .minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(Color.dlText)
                     }
                 }
@@ -612,10 +599,10 @@ private struct TeleprompterView: View {
                 .accessibilityIdentifier("readout-words")
                 Spacer(minLength: 0)
                 HStack(spacing: DLSpace.sm) {
-                    Button("Back") { withAnimation(.snappy(duration: 0.25)) { step = max(0, i - 1) } }
+                    Button("Back") { withAnimation(DLMotion.move) { step = max(0, i - 1) } }
                         .buttonStyle(.dlSecondary).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 140).disabled(i == 0)
                     Button(i == groups.count - 1 ? "Say \"over\"" : "Next") {
-                        if i == groups.count - 1 { done() } else { withAnimation(.snappy(duration: 0.25)) { step = i + 1 } }
+                        if i == groups.count - 1 { done() } else { withAnimation(DLMotion.move) { step = i + 1 } }
                     }
                     .buttonStyle(.dlPrimary)
                 }
@@ -643,8 +630,8 @@ private struct NewMessageBanner: View {
                         Text("Open Chat").font(.dl(.subheadline)).foregroundStyle(Color.dlGo)
                     }
                     .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                    .background(Color.dlPanel, in: Capsule())
-                    .overlay { Capsule().stroke(Color.dlHairline, lineWidth: 1) }
+                    .background(Color.dlPanel, in: RoundedRectangle.key)
+                    .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                 }
                 .buttonStyle(.plain)
                 .padding(.top, DLSpace.xs)
@@ -652,6 +639,6 @@ private struct NewMessageBanner: View {
                 .accessibilityIdentifier("new-message-banner")
             }
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: visible)
+        .animation(reduceMotion ? nil : DLMotion.move, value: visible)
     }
 }

@@ -27,11 +27,11 @@ struct PictureInviteSteps: View {
                 if let image {
                     Image(image, scale: 1, label: Text("A painted night landscape. Its stars hold the locked group phrase."))
                         .resizable().aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle.panel(DLRadius.chip))
+                        .clipShape(RoundedRectangle.key)
                         .accessibilityIdentifier("picture-invite")
                 } else {
                     // Stretching the password takes about half a second.
-                    RoundedRectangle.panel(DLRadius.chip).fill(Color.dlPanel)
+                    RoundedRectangle.key.fill(Color.dlPanel)
                         .aspectRatio(CGFloat(PictureInvite.width) / CGFloat(PictureInvite.height), contentMode: .fit)
                         .overlay { ProgressView().tint(Color.dlSoft) }
                         .accessibilityLabel("Painting the picture")
@@ -46,10 +46,7 @@ struct PictureInviteSteps: View {
 
             VStack(alignment: .leading, spacing: DLSpace.sm) {
                 WalkthroughStep(number: 2, title: "Say your Picture Password", systemImage: "key.fill")
-                Picker("Password length", selection: $wordCount) {
-                    ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
-                }
-                .pickerStyle(.segmented)
+                DLSegments(selection: $wordCount, options: Array(PictureInvite.passwordWordCounts)) { "\($0) words" }
                 .accessibilityIdentifier("password-length")
                 .onChange(of: wordCount) { password = PictureInvite.makePassword(words: wordCount) }
                 // Hidden until held, so the screen never shows the picture and its password together.
@@ -65,7 +62,7 @@ struct PictureInviteSteps: View {
                             }
                             .padding(.horizontal, DLSpace.sm)
                             .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                            .background(Color.dlPanel, in: RoundedRectangle.key)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -166,15 +163,15 @@ struct SafetyWordsCard: View {
                     Text(word).font(.dl(.title3, .bold)).foregroundStyle(Color.dlText)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Color.dlNight, in: Capsule())
+                        .background(Color.dlNight, in: RoundedRectangle.key)
                 }
             }
             Text(caption).font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(DLSpace.md)
-        .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
-        .overlay { RoundedRectangle.panel(DLRadius.chip).stroke(Color.dlGo.opacity(0.6), lineWidth: 1.5) }
+        .background(Color.dlPanel, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(Color.dlGo.opacity(0.6), lineWidth: 1.5) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Safety words: \(words.joined(separator: ", ")). \(caption)")
         .accessibilityIdentifier("safety-words")

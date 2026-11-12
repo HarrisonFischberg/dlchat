@@ -68,14 +68,14 @@ struct DirectChatView: View {
         let list = direct.messages(for: contactID)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: DLSpace.sm) {
+                LazyVStack(spacing: 0) {
                     if list.isEmpty {
                         Text("No messages yet. Before sharing anything private, check the safety words with them (tap the lock above).")
-                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
+                            .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading).padding(DLSpace.md)
                     }
                     ForEach(list) { m in bubble(m).id(m.id) }
                 }
-                .padding(DLSpace.md)
+                .padding(.vertical, DLSpace.xs)
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("direct-scroll")
@@ -83,28 +83,26 @@ struct DirectChatView: View {
         }
     }
 
+    /// One line of the log, as in the group chat.
     private func bubble(_ m: DirectChatMessage) -> some View {
-        HStack {
-            if m.outgoing { Spacer(minLength: 40) }
-            VStack(alignment: m.outgoing ? .trailing : .leading, spacing: 2) {
-                Text(m.text).font(.dl(.body)).foregroundStyle(m.outgoing ? Color.dlNight : Color.dlText)
-                    .padding(.horizontal, DLSpace.sm).padding(.vertical, DLSpace.xs)
-                    .background(m.outgoing ? Color.dlGo : Color.dlPanel, in: RoundedRectangle(cornerRadius: 16))
-                    .textSelection(.enabled)
-                Text(caption(m)).font(.dl(.caption)).foregroundStyle(Color.dlSoft)
-            }
-            if !m.outgoing { Spacer(minLength: 40) }
+        let time = m.sentAt.formatted(date: .omitted, time: .shortened)
+        return LogRow(time: time, mine: m.outgoing) {
+            Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            if let route = caption(m) { Text(route.uppercased()).dlCaps(.caption).foregroundStyle(Color.dlSoft) }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel((m.outgoing ? "You: " : "") + m.text + ". " + time + (caption(m).map { " · " + $0 } ?? ""))
         .accessibilityIdentifier(m.outgoing ? "direct-sent" : "direct-received")
     }
 
-    private func caption(_ m: DirectChatMessage) -> String {
-        let time = m.sentAt.formatted(date: .omitted, time: .shortened)
+    /// What became of it; the time is in the log's gutter.
+    private func caption(_ m: DirectChatMessage) -> String? {
         switch m.status {
-        case .queued: return "\(time) · waiting for Tor"
-        case .sent: return "\(time) · sent" + (m.via.map { " by \($0.replacingOccurrences(of: "+", with: " and "))" } ?? "")
-        case .received: return time
+        case .queued: return "waiting for Tor"
+        case .sent: return "sent" + (m.via.map { " by \($0.replacingOccurrences(of: "+", with: " and "))" } ?? "")
+        case .received: return nil
         }
     }
 
@@ -136,16 +134,17 @@ struct DirectChatView: View {
                 Button { send() } label: {
                     Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
                         .frame(width: DLSize.control, height: DLSize.control)
-                        .background(Color.dlGo, in: Circle())
+                        .background(Color.dlGo, in: RoundedRectangle.inner)
                 }
+                .buttonStyle(.dlPress)
                 .disabled(isEmpty)
                 .opacity(isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Send")
                 .accessibilityIdentifier("direct-send")
             }
             .padding(4)
-            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
     }
@@ -153,17 +152,19 @@ struct DirectChatView: View {
     private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func send() {
-        Haptics.tap()
         do {
             try direct.send(text, to: contactID)
             echo.sent(text)
             text = ""
             problem = nil
             field += 1
+            Haptics.tap()
         } catch DirectError.tooLarge {
             problem = "That message is too long. Split it in two."
+            Haptics.warn()
         } catch {
             problem = "This message could not be encrypted."
+            Haptics.warn()
         }
     }
 }
@@ -233,7 +234,7 @@ struct SafetyWordsPanel: View {
                 .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(DLSpace.md).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dlPanel, in: RoundedRectangle.panel())
-        .overlay { RoundedRectangle.panel().stroke(Color.dlGo.opacity(0.6), lineWidth: 1) }
+        .background(Color.dlPanel, in: RoundedRectangle.key)
+        .overlay { RoundedRectangle.key.stroke(Color.dlGo.opacity(0.6), lineWidth: 1) }
     }
 }

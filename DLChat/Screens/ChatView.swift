@@ -21,9 +21,10 @@ struct ChatView: View {
     /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
     @State private var route = ChatRoute()
     @State private var choosingRoute = false
-    /// Encrypted words tapped: Copy, or Decrypt in Receive.
-    @State private var wordsMenu: ChatCarry.Carried?
+    /// The encrypted bubble whose Copy / Decrypt menu is open.
+    @State private var menuFor: String?
     @State private var copiedWords = false
+    @State private var copiedSound = false
     /// Swiped to reply: the next message answers this one, until sent or cancelled.
     @State private var replyingTo: StoredMessage?
     /// The original a tapped quote jumped to, lit briefly so the eye finds it.
@@ -45,7 +46,7 @@ struct ChatView: View {
         let fresh = (stored + (online.transient + online.unkept).filter { $0.groupID == group.id }).sorted { $0.recordedAt < $1.recordedAt }
         // Only a message added to the same conversation animates in; switching groups swaps at once.
         let added = !messages.isEmpty && fresh.count > messages.count && fresh.first?.id == messages.first?.id
-        if added && !reduceMotion { withAnimation(.snappy(duration: 0.25)) { messages = fresh } } else { messages = fresh }
+        if added && !reduceMotion { withAnimation(DLMotion.move) { messages = fresh } } else { messages = fresh }
     }
 
     var body: some View {
@@ -54,17 +55,17 @@ struct ChatView: View {
                 // A plain Meshtastic chat chosen in the Chat drawer; "Chats" above is the only way back. The group's own chat is untouched.
                 MeshChatView(mesh: mesh, conversation: open).id(open)
             } else if group == nil {
-                note("Create or join a group first (top left).")
+                note("Create or join a group first, from the Chats list.")
                 Spacer()
             } else if online.enabled == nil {
                 // Scrolls, so at the largest text sizes the card can't outgrow the screen and push the bars out.
                 ScrollView { askOnce.padding(.bottom, DLSpace.md) }
                     .scrollBounceBehavior(.basedOnSize).accessibilityIdentifier("chat-ask-scroll")
             } else {
-                ChatStatusHeader(online: online, mesh: mesh)
+                ChatStatusHeader(online: online, mesh: mesh).zIndex(1)  // its open lines lie over the messages
                 conversation
                 if copiedWords {
-                    Label("Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
+                    Label(copiedSound ? "Copied for 1 minute." : "Copied. Paste them in Receive, then tap Decrypt.", systemImage: "doc.on.doc")
                         .font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)
                         .padding(.horizontal, DLSpace.md).accessibilityIdentifier("chat-copied-words")
                 }
@@ -83,18 +84,6 @@ struct ChatView: View {
             if !Task.isCancelled { markRead(group) }
         }
         .sheet(isPresented: $choosingRoute) { routeSheet }
-        .confirmationDialog("Encrypted words", isPresented: Binding(get: { wordsMenu != nil }, set: { if !$0 { wordsMenu = nil } }),
-                            titleVisibility: .visible, presenting: wordsMenu) { carried in
-            Button("Copy") {
-                Haptics.tap()
-                Hygiene.copyPlaintext(carried.words.joined(separator: " "))
-                copiedWords = true
-                Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
-            }
-            if let openWords { Button("Decrypt in Receive") { Haptics.tap(); openWords(carried.words) } }
-        } message: { carried in
-            Text("\(carried.words.count) words. Copy them, then paste them in Receive and tap Decrypt.")
-        }
         .confirmationDialog("Delete this message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { m in
             Button("Delete", role: .destructive) { delete(m) }.accessibilityIdentifier("chat-delete-confirm")
@@ -119,7 +108,7 @@ struct ChatView: View {
             Button("Not now") { online.setEnabled(false) }
                 .buttonStyle(.dlSecondary).accessibilityIdentifier("online-not-now")
         }
-        .padding(18).background(Color.dlPanel, in: RoundedRectangle.panel())
+        .padding(18).background(Color.dlPanel, in: RoundedRectangle.key)
         .padding(.horizontal, DLSpace.md).padding(.top, DLSpace.sm)
     }
 
@@ -128,7 +117,7 @@ struct ChatView: View {
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: DLSpace.sm) {
+                LazyVStack(spacing: 0) {
                     if messages.isEmpty {
                         note("No messages yet. Say hello.")
                     }
@@ -138,7 +127,8 @@ struct ChatView: View {
                             .id(m.id).transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .padding(DLSpace.md)
+                // Log rows run to the screen edge.
+                .padding(.vertical, DLSpace.xs)
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("chat-scroll")
@@ -146,72 +136,94 @@ struct ChatView: View {
         }
     }
 
+    /// One line of the log: time in the gutter, who in a tag, what was said, then how it travelled in caps.
     private func bubble(_ m: StoredMessage, proxy: ScrollViewProxy) -> some View {
         let mine = m.isOutgoing
-        return HStack {
-            if mine { Spacer(minLength: 48) }
-            // Yours: bone with dark ink. Received: panel with a hairline. The tight corner points at the speaker.
-            let warn: Color = mine ? .dlWarnOnBone : .dlWarn
-            let shape = UnevenRoundedRectangle(topLeadingRadius: DLRadius.bubble, bottomLeadingRadius: mine ? DLRadius.bubble : 6,
-                                               bottomTrailingRadius: mine ? 6 : DLRadius.bubble, topTrailingRadius: DLRadius.bubble, style: .continuous)
-            let carried = ChatCarry.parse(m.text)
-            let content = VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
-                if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
-                if m.replyTo != nil { quote(of: m, mine: mine, proxy: proxy) }
-                if let carried {
-                    carriedLabel(carried, mine: mine)
-                // Words travel lowercase, so the note comes back (sent or received) as "decrypted".
-                } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame {
-                    // Receive > Acknowledged: only this note, never the decrypted words.
-                    Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
-                        .font(.dl(.body, .semibold)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                        .accessibilityIdentifier("chat-decrypted")
-                } else {
-                    // Copy lives in the long-press menu (with Reply and Delete), so no text selection here.
-                    Text(m.text).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(mine ? Color.dlNight : Color.dlText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
-                let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
-                Text(detail(m)).font(.dl(.caption, .semibold)).foregroundStyle(stuck ? warn : (mine ? Color.dlInkSoft : Color.dlSoft))
-                if m.duress {
-                    Label("Sent under pressure", systemImage: "exclamationmark.triangle")
-                        .font(.dl(.caption, .semibold)).foregroundStyle(warn)
-                }
+        let carried = ChatCarry.parse(m.text)
+        let row = LogRow(time: clock(m), day: day(m), mine: mine) {
+            // A friend's call sign (Settings > Call sign), so you can tell who wrote what.
+            if !mine, let sign = m.callSign { CallSignBadge(sign: sign).accessibilityIdentifier("chat-callsign") }
+            if m.replyTo != nil { quote(of: m, proxy: proxy) }
+            if let carried {
+                carriedLabel(carried)
+            // Words travel lowercase, so the note comes back (sent or received) as "decrypted".
+            } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) == .orderedSame {
+                // Receive > Acknowledged: only this note, never the decrypted words.
+                Label(DecodeModel.acknowledgedText, systemImage: "lock.open")
+                    .font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
+                    .accessibilityIdentifier("chat-decrypted")
+            } else {
+                // Copy lives in the long-press menu (with Reply and Delete), so no text selection here.
+                Text(m.text).font(.dl(.body)).foregroundStyle(Color.dlText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(mine ? Color.dlText : Color.dlPanel, in: shape)
-            .overlay { if !mine { shape.stroke(Color.dlHairline, lineWidth: 1) } }
-            .overlay { if flashed == m.id { shape.stroke(Color.dlGo, lineWidth: 2) } }
-            Group {
-                if let carried {
-                    // One tap: words offer Copy; a sound goes straight to Receive to be played and decrypted.
-                    Button { Haptics.tap(); tapped(carried) } label: { content }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(carried.kind == .words ? "Copy the words to decrypt them in Receive" : "Opens it in Receive to play and decrypt")
-                        .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
-                } else {
-                    content
+            // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
+            let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
+            let route = detail(m)
+            if !route.isEmpty {
+                Label {
+                    Text(route.uppercased()).dlCaps(.caption)
+                } icon: {
+                    if stuck { Image(systemName: "exclamationmark.triangle").font(.dl(.caption, .semibold)) }
                 }
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(stuck ? Color.dlWarn : Color.dlSoft)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            // Long press: Copy, Reply, Delete. The lift shows only the bubble, not the row around it.
-            .contentShape(.contextMenuPreview, shape)
-            .contextMenu { menu(for: m, carried: carried) }
-            if !mine { Spacer(minLength: 48) }
+            if m.duress {
+                Label("Sent under pressure", systemImage: "exclamationmark.triangle")
+                    .font(.dl(.caption, .semibold)).foregroundStyle(Color.dlWarn)
+            }
         }
+        return Group {
+            if let carried {
+                // A tap opens a small menu on the bubble (Copy, Decrypt), closed by a tap outside: nothing is
+                // copied and Receive never opens from a stray touch. A touch that becomes a scroll opens nothing.
+                // A popover, not a Menu: a Menu hides its label while open, so the bubble would vanish.
+                Button { Haptics.tap(); menuFor = m.id } label: { row }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens a menu to copy or decrypt it")
+                    .accessibilityIdentifier(carried.kind == .words ? "chat-carried-words" : "chat-carried-sound")
+                    .popover(isPresented: Binding(get: { menuFor == m.id }, set: { if !$0 { menuFor = nil } }),
+                             attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                        carriedMenu(carried).presentationCompactAdaptation(.popover)
+                    }
+            } else {
+                row
+            }
+        }
+        .overlay { Rectangle().stroke(Color.dlGo, lineWidth: DLStroke.strong).opacity(flashed == m.id ? 1 : 0).allowsHitTesting(false) }
+        .animation(reduceMotion ? nil : DLMotion.exit, value: flashed == m.id)
+        // Long press: Copy, Reply, Delete.
+        .contentShape(.contextMenuPreview, Rectangle())
+        .contextMenu { menu(for: m, carried: carried) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel((mine ? "You: " : m.callSign.map { "From \($0.letters): " } ?? "Received: ") + spoken(m.text, carried: ChatCarry.parse(m.text)) + ". "
-                            + (m.replyTo != nil ? "Reply to " + quoteSpoken(m) + ". " : "") + detail(m))
+                            + (m.replyTo != nil ? "Reply to " + quoteSpoken(m) + ". " : "") + (day(m).map { $0 + ", " } ?? "") + clock(m) + (detail(m).isEmpty ? "" : " · " + detail(m)))
         .accessibilityAction(named: "Reply") { if canReply(m) { reply(to: m) } }
         .accessibilityAction(named: "Show original") { if let original = original(of: m) { jump(to: original, proxy: proxy) } }
         .accessibilityAction(named: "Delete") { deleting = m }
     }
 
+    /// Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
+    private func when(_ m: StoredMessage) -> Date { m.isOutgoing ? m.recordedAt : m.sentAt }
+
+    private func clock(_ m: StoredMessage) -> String { when(m).formatted(date: .omitted, time: .shortened) }
+
+    /// Nil for today, else the short day ("Nov 10").
+    private func day(_ m: StoredMessage) -> String? {
+        Calendar.current.isDateInToday(when(m)) ? nil : when(m).formatted(.dateTime.month(.abbreviated).day())
+    }
+
     // MARK: Long press
 
     @ViewBuilder private func menu(for m: StoredMessage, carried: ChatCarry.Carried?) -> some View {
-        if carried == nil, m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) != .orderedSame {
+        if let carried {
+            Button { Haptics.tap(); copy(carried) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                .accessibilityIdentifier("chat-carried-copy")
+            Button { Haptics.tap(); decrypt(carried) } label: { Label("Decrypt", systemImage: "lock.open") }
+                .accessibilityIdentifier("chat-carried-decrypt")
+        } else if m.text.caseInsensitiveCompare(DecodeModel.acknowledgedText) != .orderedSame {
             Button { Haptics.tap(); Hygiene.copyPlaintext(m.text) } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
         if canReply(m) {
@@ -265,10 +277,9 @@ struct ChatView: View {
     }
 
     /// The small quote at the top of a reply. Tapping it scrolls to the original and lights it.
-    @ViewBuilder private func quote(of m: StoredMessage, mine: Bool, proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func quote(of m: StoredMessage, proxy: ScrollViewProxy) -> some View {
         let original = original(of: m)
-        let ink: Color = mine ? .dlNight : .dlText
-        let soft: Color = mine ? .dlInkSoft : .dlSoft
+        let ink = Color.dlText, soft = Color.dlSoft
         Button {
             guard let original else { return }
             Haptics.tap()
@@ -286,7 +297,7 @@ struct ChatView: View {
             }
             .padding(.vertical, 6).padding(.horizontal, DLSpace.xs)
             .frame(maxWidth: 260, alignment: .leading)
-            .background((mine ? Color.dlNight : Color.dlText).opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Color.dlText.opacity(0.08), in: RoundedRectangle.inner)
             .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.plain)
@@ -295,7 +306,7 @@ struct ChatView: View {
     }
 
     private func jump(to original: StoredMessage, proxy: ScrollViewProxy) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(original.id, anchor: .center) }
+        withAnimation(reduceMotion ? nil : DLMotion.move) { proxy.scrollTo(original.id, anchor: .center) }
         flashed = original.id
         Task {
             try? await Task.sleep(for: .seconds(1.2))
@@ -311,42 +322,70 @@ struct ChatView: View {
         }
     }
 
-    private func tapped(_ carried: ChatCarry.Carried) {
+    /// The menu a tap on an encrypted bubble opens: two keys, and a tap outside to go back.
+    private func carriedMenu(_ carried: ChatCarry.Carried) -> some View {
+        VStack(spacing: 0) {
+            menuKey("Copy", "doc.on.doc", id: "chat-carried-copy") { copy(carried) }
+            Rectangle().fill(Color.dlHairline).frame(height: DLStroke.hair)
+            menuKey("Decrypt", "lock.open", id: "chat-carried-decrypt") { decrypt(carried) }
+        }
+        .frame(minWidth: 220)
+        .presentationBackground(Color.dlPanel)
+        .preferredColorScheme(.dark)
+    }
+
+    private func menuKey(_ title: String, _ icon: String, id: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); menuFor = nil; action() } label: {
+            Label(title, systemImage: icon).font(.dl(.headline)).foregroundStyle(Color.dlText)
+                .frame(maxWidth: .infinity, minHeight: DLSize.primary, alignment: .leading)
+                .padding(.horizontal, DLSpace.md).contentShape(Rectangle())
+        }
+        .buttonStyle(.dlPress)
+        .accessibilityIdentifier(id)
+    }
+
+    /// Words are copied as the bare words Receive takes; a sound as its chat text, marker included.
+    private func copy(_ carried: ChatCarry.Carried) {
+        Hygiene.copyPlaintext(carried.kind == .words ? carried.words.joined(separator: " ") : carried.text)
+        copiedSound = carried.kind == .sound
+        copiedWords = true
+        Task { try? await Task.sleep(for: .seconds(4)); copiedWords = false }
+    }
+
+    /// Opens it in Receive: words are pasted there, a sound is played there and then shown.
+    private func decrypt(_ carried: ChatCarry.Carried) {
         switch carried.kind {
-        case .words: wordsMenu = carried
+        case .words: openWords?(carried.words)
         case .sound: openSound?(carried.payload)
         }
     }
 
     /// Encrypted words show as the words; an encrypted sound as a wave with its length.
-    @ViewBuilder private func carriedLabel(_ carried: ChatCarry.Carried, mine: Bool) -> some View {
-        let ink: Color = mine ? .dlNight : .dlText
-        let soft: Color = mine ? .dlInkSoft : .dlSoft
+    @ViewBuilder private func carriedLabel(_ carried: ChatCarry.Carried) -> some View {
+        let ink = Color.dlText, soft = Color.dlSoft
         switch carried.kind {
         case .words:
             Label("Encrypted words", systemImage: "lock").font(.dl(.caption, .semibold)).foregroundStyle(soft)
-            Text(carried.words.joined(separator: " ")).font(.dl(.body, mine ? .medium : .regular)).foregroundStyle(ink)
-                .multilineTextAlignment(mine ? .trailing : .leading)
+            Text(carried.words.joined(separator: " ")).font(.dl(.body)).foregroundStyle(ink)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Tap to copy").font(.dl(.caption, .semibold)).foregroundStyle(mine ? soft : Color.dlGo)
+            Text("Tap to copy or decrypt").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
         case .sound:
             HStack(spacing: DLSpace.xs) {
                 Image(systemName: "waveform").font(.dl(.title2, .semibold)).foregroundStyle(ink).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Encrypted sound").font(.dl(.body, .semibold)).foregroundStyle(ink)
                     let seconds = Int(Modem.duration(bytes: carried.payload.count).rounded(.up))
-                    Text("About \(seconds) seconds · tap to decrypt").font(.dl(.caption, .semibold)).foregroundStyle(mine ? soft : Color.dlGo)
+                    Text("About \(seconds) seconds · tap to copy or decrypt").font(.dl(.caption, .semibold)).foregroundStyle(Color.dlGo)
                 }
             }
         }
     }
 
+    /// How it travelled and what became of it; the time is in the log's gutter.
     private func detail(_ m: StoredMessage) -> String {
         var parts: [String] = []
         if !m.room.isEmpty { parts.append("Room \(m.room)") }
-        // Our own: the moment we sent it. Received: the sender's time, which the format keeps coarse.
-        let when = m.isOutgoing ? m.recordedAt : m.sentAt
-        parts.append(when.formatted(date: Calendar.current.isDateInToday(when) ? .omitted : .abbreviated, time: .shortened))
         if m.isOutgoing {
             switch m.via {
             case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
@@ -387,7 +426,7 @@ struct ChatView: View {
         }
         replyingTo = nil
         compose.sent()  // the hidden duress mark and read once apply to one message only
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.tap()
         return nil
     }
 
@@ -470,6 +509,7 @@ private struct ChatComposer: View {
     @State private var problem: String?
     /// A new box after each send: ends voice typing, which would otherwise write the sent text back.
     @State private var field = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
@@ -499,56 +539,78 @@ private struct ChatComposer: View {
                 .accessibilityIdentifier("chat-replying")
                 .onAppear { focused = true }
             }
-            HStack(alignment: .bottom, spacing: DLSpace.xs) {
-                Button(action: { Haptics.tap(); onRoute() }) {
-                    Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                }
-                .accessibilityLabel("Send by")
-                .accessibilityValue(routeLabel)
-                .accessibilityIdentifier("chat-route")
-                Button { Haptics.tap(); compose.readOnce.toggle() } label: {
-                    Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
-                        .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                }
-                .accessibilityLabel("Read once")
-                .accessibilityValue(compose.readOnce ? "On" : "Off")
-                .accessibilityIdentifier("chat-read-once")
-                TextField("Message", text: Bindable(compose).text, axis: .vertical)
-                    .focused($focused)
-                    .chatKeyboard()
-                    .chatBox()
-                    .accessibilityIdentifier("chat-field")
-                    // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
-                    // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.
-                    .task(id: field) {
-                        guard field > 0 else { return }
-                        try? await Task.sleep(for: .milliseconds(100))
-                        focused = true
+            // At accessibility text sizes the two options get their own row, so the message keeps the width.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: DLSpace.xs) { routeButton; readOnceButton }
+                        HStack(alignment: .bottom, spacing: DLSpace.xs) { messageField; sendButton }
                     }
-                    .id(field)
-                    .onChange(of: compose.text) { problem = nil }
-                Button {
-                    problem = onSend()
-                    if problem != nil { Haptics.warn() } else { field += 1 }
-                } label: {
-                    Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
-                        .frame(width: DLSize.control, height: DLSize.control)
-                        .background(Color.dlGo, in: Circle())
-                        .dlGlow(compose.count > 0, radius: 10)
+                } else {
+                    HStack(alignment: .bottom, spacing: DLSpace.xs) { routeButton; readOnceButton; messageField; sendButton }
                 }
-                .disabled(compose.count == 0)
-                .opacity(compose.count == 0 ? 0.4 : 1)
-                .accessibilityLabel("Send")
-                .accessibilityIdentifier("chat-send")
             }
-            // One pill holds read-once, the field and Send; it grows into a rounded box for long text.
+            // One module holds the route, read-once, the field and Send; it grows taller for long text.
             .padding(4)
-            .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.dlHairline, lineWidth: 1))
+            .background(Color.dlPanel, in: RoundedRectangle.key)
+            .overlay(RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: DLStroke.hair))
         }
         .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.xs)
+    }
+
+    private var routeButton: some View {
+        Button(action: { Haptics.tap(); onRoute() }) {
+            Image(systemName: "chevron.up").font(.dl(.headline, .bold)).foregroundStyle(Color.dlSoft)
+                .frame(width: DLSize.control, height: DLSize.control)
+        }
+        .accessibilityLabel("Send by")
+        .accessibilityValue(routeLabel)
+        .accessibilityIdentifier("chat-route")
+    }
+
+    private var readOnceButton: some View {
+        Button { Haptics.tap(); compose.readOnce.toggle() } label: {
+            Image(systemName: compose.readOnce ? "eye.slash.fill" : "eye")
+                .font(.dl(.headline)).foregroundStyle(compose.readOnce ? Color.dlGo : Color.dlSoft)
+                .contentTransition(.symbolEffect(.replace))  // the eye crossfades; iOS cuts it with Reduce Motion
+                .frame(width: DLSize.control, height: DLSize.control)
+        }
+        .accessibilityLabel("Read once")
+        .accessibilityValue(compose.readOnce ? "On" : "Off")
+        .accessibilityIdentifier("chat-read-once")
+    }
+
+    private var messageField: some View {
+        TextField("Message", text: Bindable(compose).text, axis: .vertical)
+            .focused($focused)
+            .chatKeyboard()
+            .chatBox()
+            .accessibilityIdentifier("chat-field")
+            // Focus moves to the new box once it is there, so the keyboard stays up for the next message.
+            // The old box drops focus as it goes (later, while Chat glides to the new message), so take it after that.
+            .task(id: field) {
+                guard field > 0 else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                focused = true
+            }
+            .id(field)
+            .onChange(of: compose.text) { problem = nil }
+    }
+
+    private var sendButton: some View {
+        Button {
+            problem = onSend()
+            if problem != nil { Haptics.warn() } else { field += 1 }
+        } label: {
+            Image(systemName: "arrow.up").font(.dl(.title3, .bold)).foregroundStyle(Color.dlNight)
+                .frame(width: DLSize.control, height: DLSize.control)
+                .background(Color.dlGo, in: RoundedRectangle.inner)
+        }
+        .buttonStyle(.dlPress)
+        .disabled(compose.count == 0)
+        .opacity(compose.count == 0 ? 0.4 : 1)
+        .accessibilityLabel("Send")
+        .accessibilityIdentifier("chat-send")
     }
 }
 
@@ -559,6 +621,7 @@ private struct SwipeToReply: ViewModifier {
     let onReply: () -> Void
     @State private var offset: CGFloat = 0
     @State private var armed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let trigger: CGFloat = 56
 
     func body(content: Content) -> some View {
@@ -570,6 +633,8 @@ private struct SwipeToReply: ViewModifier {
                     .opacity(Double(min(offset / trigger, 1)))
                     .accessibilityHidden(true)
             }
+            // The whole row takes the swipe, not only the bubble on its side of it.
+            .contentShape(Rectangle())
             .simultaneousGesture(drag, including: enabled ? .all : .subviews)
     }
 
@@ -579,7 +644,8 @@ private struct SwipeToReply: ViewModifier {
             .onChanged { value in
                 let dx = value.translation.width
                 // Mostly sideways and to the right; anything else is a scroll.
-                guard dx > 0, dx > abs(value.translation.height) * 1.5 else {
+                // The first points from the left edge belong to the swipe back to Chats.
+                guard value.startLocation.x > EdgeSwipeBack<EmptyView, EmptyView>.edge, dx > 0, dx > abs(value.translation.height) * 1.5 else {
                     if offset != 0 { offset = 0; armed = false }
                     return
                 }
@@ -594,7 +660,7 @@ private struct SwipeToReply: ViewModifier {
             .onEnded { _ in
                 if armed { onReply() }
                 armed = false
-                withAnimation(.snappy(duration: 0.2)) { offset = 0 }
+                withAnimation(reduceMotion ? nil : DLMotion.exit) { offset = 0 }
             }
     }
 }
@@ -664,8 +730,8 @@ private struct ChatRouteSheet: View {
                                 if url != relays.last { Divider().overlay(Color.dlHairline) }
                             }
                         }
-                        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                        .background(Color.dlPanel, in: RoundedRectangle.key)
+                        .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                     }
                     Text("Your choice applies to the messages you send until you change it. Messages still arrive by every way that is on.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)

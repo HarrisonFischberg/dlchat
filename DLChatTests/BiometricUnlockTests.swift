@@ -181,4 +181,31 @@ final class BiometricUnlockTests: XCTestCase {
         XCTAssertNil(bio.stored)
         XCTAssertNil(try vault.secret(account: "lock.4"))
     }
+
+    /// The lock screen's cover (no PIN pad) shows only while Face ID has yet to answer; any "no" brings the pad.
+    func testCoverHidesThePadOnlyUntilFaceIDAnswers() async {
+        let vault = makeVault()
+        let bio = FakeBiometrics()
+        let lock = makeLock(vault, bio)
+        XCTAssertNil(lock.setPIN("246810"))
+        lock.lock()
+        XCTAssertFalse(LockView.coverHidesPad(lock, pinInstead: false), "Face ID off: the pad shows at once")
+        XCTAssertTrue(lock.enter("246810") == .unlocked)
+        XCTAssertEqual(lock.turnOnBiometrics(pin: "246810"), .on)
+
+        lock.lock()
+        XCTAssertTrue(LockView.coverHidesPad(lock, pinInstead: false), "locked with Face ID on, not asked yet")
+        XCTAssertFalse(LockView.coverHidesPad(lock, pinInstead: true), "Use PIN shows the pad without waiting")
+        bio.next = .declined
+        let opened = await lock.unlockWithBiometrics()
+        XCTAssertFalse(opened)
+        XCTAssertTrue(lock.isLocked)
+        XCTAssertFalse(LockView.coverHidesPad(lock, pinInstead: false), "Face ID said no: the pad shows")
+
+        lock.lock()
+        bio.next = .invalidated
+        _ = await lock.unlockWithBiometrics()
+        XCTAssertFalse(LockView.coverHidesPad(lock, pinInstead: false), "faces changed: Face ID is off, the pad shows")
+        XCTAssertEqual(lock.enter("246810"), .unlocked, "and the PIN still opens DLChat")
+    }
 }

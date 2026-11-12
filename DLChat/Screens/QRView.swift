@@ -50,7 +50,7 @@ struct QRCodeBox: View {
         if let image = QRImage.make(text) {
             Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
                 .frame(maxWidth: 360).frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle.panel(DLRadius.chip))
+                .clipShape(RoundedRectangle.key)
                 .accessibilityLabel(label)
         } else {
             Label("This message is too long for one QR code. Shorten it or use the words.", systemImage: "exclamationmark.triangle.fill")
@@ -63,25 +63,29 @@ struct QRCodeBox: View {
 /// The words above stay on screen as the way to share without holding.
 struct HoldToShowPhrase: View {
     let phrase: String
-    @State private var held = false
+    /// Resets by itself when the touch ends or iOS cancels it, so a lost touch can never leave the code showing.
+    @GestureState private var held = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
-            if held { QRCodeBox(text: phrase, label: "QR code holding the group phrase").accessibilityIdentifier("phrase-qr") }
+            // Fades in once held; gone at once on letting go, never fading out.
+            if held {
+                QRCodeBox(text: phrase, label: "QR code holding the group phrase").accessibilityIdentifier("phrase-qr")
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
             Text(held ? "Let go to hide it" : "Hold to show the phrase as a QR code")
                 .font(.dl(.title2, .bold)).foregroundStyle(Color.dlGo)
                 .frame(maxWidth: .infinity, minHeight: DLSize.primary)
-                .background(Color.dlPanel, in: RoundedRectangle.panel())
+                .background(Color.dlPanel, in: RoundedRectangle.key)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !held { held = true; UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
-                    .onEnded { _ in held = false })
+                .gesture(DragGesture(minimumDistance: 0).updating($held) { _, held, _ in held = true })
+                .onChange(of: held) { _, now in if now { Haptics.tap() } }
                 .accessibilityLabel("Hold to show the phrase as a QR code")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("hold-phrase-qr")
         }
-        .animation(.spring(duration: 0.2), value: held)
-        .onDisappear { held = false }
+        .animation(reduceMotion ? nil : DLMotion.press, value: held)
     }
 }
 
@@ -117,13 +121,13 @@ struct QRScanView: View {
                 case .ready:
                     QRScanner { text in
                         if onFound(text) {
-                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            Haptics.success()
                             done()
                         } else {
                             note = rejected
                         }
                     }
-                    .clipShape(RoundedRectangle.panel())
+                    .clipShape(RoundedRectangle.key)
                     .accessibilityLabel("Camera view for scanning a QR code")
                 case .denied:
                     problem("The camera is off for DLChat. Turn it on in the Settings app, or use the words instead.")

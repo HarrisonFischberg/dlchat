@@ -81,6 +81,6 @@ struct BackupCheckView: View {
         let outcome = BackupCheck.compare(typed: typed, phrase: phrase)
         result = outcome
         UIAccessibility.post(notification: .announcement, argument: BackupCheck.message(outcome))
-        UINotificationFeedbackGenerator().notificationOccurred(outcome == .matches ? .success : .warning)
+        if outcome == .matches { Haptics.success() } else { Haptics.warn() }
     }
 }

@@ -58,21 +58,57 @@ enum PageSwipe {
 private struct PageSwipeModifier: ViewModifier {
     @Binding var page: Int
     let count: Int
+    /// A strip this wide along the leading edge is left to something else (an open conversation's
+    /// swipe back to the Chat list), so a drag starting there never changes tab.
+    let leadingEdge: CGFloat
+    @Environment(\.layoutDirection) private var direction
+    /// A page swipe is under way: the buttons under the finger are switched off, so lifting it on one
+    /// (a key on Send is narrower than a swipe) changes tab without also pressing that button.
+    @State private var swiping = false
+    /// Resets by itself when the drag ends or is cancelled, so `swiping` can never stay on.
+    @GestureState private var dragging = false
 
     func body(content: Content) -> some View {
-        content.simultaneousGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { value in
-                defer { PageSwipe.replyClaim = nil }
-                guard let next = PageSwipe.page(from: page, translation: value.translation, count: count),
-                      !PageSwipe.claimedForReply(value.startLocation),
-                      !PageSwipe.isOwned(value.startLocation) else { return }
-                Haptics.select()
-                page = next
-            })
+        content
+            .disabled(swiping)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                    .updating($dragging) { _, dragging, _ in dragging = true }
+                    .onChanged { value in
+                        if !swiping, isPageSwipe(value) { swiping = true }
+                    }
+                    .onEnded { value in
+                        defer { PageSwipe.replyClaim = nil }
+                        guard isPageSwipe(value),
+                              let next = PageSwipe.page(from: page, translation: value.translation, count: count) else { return }
+                        Haptics.select()
+                        page = next
+                    })
+            // Buttons back on only after the lift has been handled, so the button under the finger stays off for it.
+            .onChange(of: dragging) { _, now in if !now { Task { @MainActor in swiping = false } } }
+    }
+
+    private func isPageSwipe(_ value: DragGesture.Value) -> Bool {
+        PageSwipe.page(from: page, translation: value.translation, count: count) != nil
+            && !startsAtLeadingEdge(value.startLocation)
+            && !PageSwipe.claimedForReply(value.startLocation)
+            && !PageSwipe.isOwned(value.startLocation)
+    }
+
+    private func startsAtLeadingEdge(_ point: CGPoint) -> Bool {
+        guard leadingEdge > 0 else { return false }
+        if direction == .rightToLeft {
+            let width = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.bounds.width ?? 0
+            return point.x > width - leadingEdge
+        }
+        return point.x < leadingEdge
     }
 }
 
 extension View {
-    /// Swiping left or right on this view moves `page` forward or back, within `0..<count`.
-    func pageSwipe(_ page: Binding<Int>, count: Int) -> some View { modifier(PageSwipeModifier(page: page, count: count)) }
+    /// Swiping left or right on this view moves `page` forward or back, within `0..<count`. A drag that
+    /// starts within `leadingEdge` points of the leading edge is left alone.
+    func pageSwipe(_ page: Binding<Int>, count: Int, leadingEdge: CGFloat = 0) -> some View {
+        modifier(PageSwipeModifier(page: page, count: count, leadingEdge: leadingEdge))
+    }
 }

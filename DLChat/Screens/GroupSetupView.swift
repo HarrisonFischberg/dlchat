@@ -184,7 +184,7 @@ struct GroupSetupView: View {
                                     Text(w).font(.dl(.headline, .bold)).foregroundStyle(Color.dlText).minimumScaleFactor(0.7).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 64)
-                                .background(Color.dlPanel, in: RoundedRectangle.panel(DLRadius.chip))
+                                .background(Color.dlPanel, in: RoundedRectangle.key)
                                 .accessibilityElement(children: .combine)
                             }
                         }
@@ -238,10 +238,8 @@ struct GroupSetupView: View {
             Text("Picture invite found. Type the Picture Password your friend said out loud, word 1 in box 1.")
                 .font(.dl(.body)).foregroundStyle(Color.dlText)
             // The friend says how many; the picture does not.
-            Picker("Password length", selection: Binding(get: { pictureSlots.count }, set: { pictureSlots.resize(to: $0) })) {
-                ForEach(Array(PictureInvite.passwordWordCounts), id: \.self) { Text("\($0) words").tag($0) }
-            }
-            .pickerStyle(.segmented)
+            DLSegments(selection: Binding(get: { pictureSlots.count }, set: { pictureSlots.resize(to: $0) }),
+                       options: Array(PictureInvite.passwordWordCounts)) { "\($0) words" }
             .accessibilityIdentifier("picture-password-length")
             ForEach(0..<pictureSlots.count, id: \.self) { index in
                 passwordSlot(index)
@@ -405,7 +403,7 @@ struct GroupSetupView: View {
     private func save(_ prepared: PreparedGroup) {
         do {
             try model.save(name: name, prepared: prepared)
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.success()
             done()
         } catch let found as JoinProblem {
             problem = found.message

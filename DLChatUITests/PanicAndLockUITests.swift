@@ -3,7 +3,7 @@ import XCTest
 /// Panic wipe by holding the button, and the duress PIN through a real background and return.
 /// Both use the throwaway `-seed-demo` vault (one group, one draft).
 final class PanicAndLockUITests: XCTestCase {
-    private let emptyNote = "Create or join a group first (top left)."
+    private let emptyNote = "Create or join a group first, in Chat."
 
     override func setUp() {
         continueAfterFailure = false

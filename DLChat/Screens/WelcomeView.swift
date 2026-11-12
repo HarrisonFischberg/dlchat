@@ -37,7 +37,7 @@ struct WelcomeView: View {
                                 .frame(maxWidth: .infinity, minHeight: DLSize.control)
                         }
                         .accessibilityIdentifier("welcome-skip")
-                        Text("You can make or join a group any time from the button at the top left. To use a Meshtastic radio without a group, turn it on in Settings.")
+                        Text("You can make or join a group any time from the Chat tab. To use a Meshtastic radio without a group, turn it on in Settings.")
                             .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
                             .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                             .fixedSize(horizontal: false, vertical: true)

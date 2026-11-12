@@ -354,8 +354,7 @@ struct SettingsView: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
-            .accessibilityAddTraits(.isHeader)
+        DLLegend(text)
     }
 
     private func subheading(_ text: String) -> some View {
@@ -412,9 +411,10 @@ struct SettingsButton: View {
         Button(action: { Haptics.tap(); action() }) {
             Image(systemName: "gearshape").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText)
                 .frame(width: DLSize.control, height: DLSize.control)
-                .background(Color.dlPanel, in: Circle())
-                .overlay { if contrast == .increased { Circle().stroke(Color.dlSoft, lineWidth: 2) } }
+                .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { if contrast == .increased { RoundedRectangle.key.stroke(Color.dlSoft, lineWidth: 2) } }
         }
+        .buttonStyle(.dlPress)
         .accessibilityLabel("Settings and safety")
         .accessibilityIdentifier("settings-button")
     }

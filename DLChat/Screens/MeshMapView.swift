@@ -176,8 +176,8 @@ struct MeshMapView: View {
         Button { Haptics.tap(); miles.toggle() } label: {
             Text(miles ? "mi" : "km").font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlText)
                 .frame(minWidth: DLSize.control, minHeight: DLSize.control)
-                .background(Color.dlPanel, in: Capsule())
-                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: 1) }
+                .background(Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: 1) }
         }
         .accessibilityLabel("Units")
         .accessibilityValue(miles ? "Miles" : "Kilometres")
@@ -197,8 +197,8 @@ struct MeshMapView: View {
             Text(title).font(.dl(.subheadline, .semibold))
                 .foregroundStyle(on.wrappedValue ? Color.dlNight : Color.dlSoft)
                 .padding(.horizontal, DLSpace.md).frame(minHeight: 44)
-                .background(on.wrappedValue ? Color.dlText : Color.dlPanel, in: Capsule())
-                .overlay { Capsule().stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: 1) }
+                .background(on.wrappedValue ? Color.dlText : Color.dlPanel, in: RoundedRectangle.key)
+                .overlay { RoundedRectangle.key.stroke(contrast == .increased ? Color.dlSoft : Color.dlHairline, lineWidth: 1) }
         }
         .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
         .accessibilityIdentifier(id)
@@ -224,8 +224,8 @@ struct MeshMapView: View {
             if let torPort {
                 MeshStreetMap(torPort: torPort, nodes: onMap, here: map.here?.coordinate, rangeMetres: range, summary: summary) { selected = $0 }
                     .frame(height: 380)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                    .clipShape(RoundedRectangle.key)
+                    .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                     .accessibilityIdentifier("meshmap-streets")
                 Text("Pinch and drag to see more. Tap a dot for a summary, then tap the summary for details. Streets download through Tor from OpenFreeMap, so it sees a Tor address, not yours. Nothing is saved on this phone.")
                     .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)
@@ -262,7 +262,7 @@ struct MeshMapView: View {
                     Text(MeshMap.format(metres: ranges[i], miles: miles)).font(.dl(.subheadline, .semibold))
                         .foregroundStyle(on ? Color.dlNight : Color.dlSoft)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(on ? Color.dlText : Color.dlPanel, in: Capsule())
+                        .background(on ? Color.dlText : Color.dlPanel, in: RoundedRectangle.key)
                 }
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
@@ -326,8 +326,8 @@ struct MeshMapView: View {
                         .fixedSize()
                         .padding(.horizontal, DLSpace.sm).padding(.vertical, DLSpace.xs)
                         .frame(minHeight: 44)
-                        .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                        .background(Color.dlPanel, in: RoundedRectangle.key)
+                        .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
                     // Above the dot, kept inside the radar.
@@ -397,9 +397,9 @@ struct MeshMapView: View {
                     }
                     .padding(.horizontal, DLSpace.md).padding(.vertical, DLSpace.sm)
                     .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
-                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Color.dlPanel, in: RoundedRectangle.key)
+                    .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
+                    .contentShape(RoundedRectangle.key)
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
@@ -429,7 +429,7 @@ struct MeshMapView: View {
 
     private var worldwideControls: some View {
         VStack(alignment: .leading, spacing: DLSpace.xs) {
-            Text("Worldwide radios").font(.dl(.title3, .semibold)).foregroundStyle(Color.dlText).padding(.top, DLSpace.sm)
+            DLLegend("Worldwide radios")
                 .accessibilityAddTraits(.isHeader)
             Text(map.worldwideNote ?? "Download meshmap.net's public list of radios that share their location over the internet (about 4 MB). Through Tor when Tor is on, so meshmap.net does not see your address.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft)
@@ -477,8 +477,8 @@ struct MeshNodeDetail: View {
                             if label != rows.last?.0 { Divider().overlay(Color.dlHairline) }
                         }
                     }
-                    .background(Color.dlPanel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.dlHairline, lineWidth: 1) }
+                    .background(Color.dlPanel, in: RoundedRectangle.key)
+                    .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                     Text(node.source == .radio ? "Your radio heard this one over the air."
                                                : "From meshmap.net's public list. Its owner chose to share its location over the internet.")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft)

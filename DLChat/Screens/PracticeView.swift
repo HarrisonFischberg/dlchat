@@ -98,13 +98,13 @@ struct PracticeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("On a real send you would read these aloud, a few at a time.")
                 .font(.dl(.subheadline)).foregroundStyle(Color.dlSoft).frame(maxWidth: .infinity, alignment: .leading)
-            ProgressView(value: Double(i + 1), total: Double(max(groups.count, 1))).tint(Color.dlGo)
+            SegmentMeter(step: i + 1, total: max(groups.count, 1))
                 .accessibilityLabel("Progress").accessibilityValue("\(i + 1) of \(groups.count)")
             Spacer(minLength: 0)
             if groups.indices.contains(i) {
                 VStack(spacing: DLSpace.md) {
                     ForEach(Array(groups[i].enumerated()), id: \.offset) { _, w in
-                        Text(w).font(.system(size: wordSize, weight: .bold, design: .rounded))
+                        Text(w).font(.custom("Manrope", fixedSize: wordSize).weight(.bold))
                             .minimumScaleFactor(0.5).lineLimit(1).foregroundStyle(Color.dlText)
                     }
                 }
@@ -114,10 +114,10 @@ struct PracticeView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: DLSpace.sm) {
-                Button("Back") { withAnimation(.snappy(duration: 0.25)) { wordStep = max(0, i - 1) } }
+                Button("Back") { withAnimation(DLMotion.move) { wordStep = max(0, i - 1) } }
                     .buttonStyle(.dlSecondary).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 140).disabled(i == 0)
                 if i < groups.count - 1 {
-                    Button("Next") { withAnimation(.snappy(duration: 0.25)) { wordStep = i + 1 } }
+                    Button("Next") { withAnimation(DLMotion.move) { wordStep = i + 1 } }
                         .buttonStyle(.dlPrimary).accessibilityIdentifier("practice-next")
                 } else {
                     Button("Now listen") { focused = false; model.startListening() }
@@ -160,8 +160,9 @@ struct PracticeView: View {
                             Button { Haptics.tap(); model.add(s); focused = true } label: {
                                 Text(s).font(.dl(.headline)).foregroundStyle(Color.dlText)
                                     .padding(.horizontal, DLSpace.md).frame(minHeight: DLSize.control)
-                                    .background(Color.dlPanel, in: Capsule())
+                                    .background(Color.dlPanel, in: RoundedRectangle.key)
                             }
+                            .buttonStyle(.dlPress)
                         }
                     }
                 }
