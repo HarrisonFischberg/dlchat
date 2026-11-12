@@ -46,6 +46,45 @@ final class ChatDrawerUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["chat-drawer"].exists)
     }
 
+    /// Harold's report: scroll the drawer, open a chat, tap Chats, and the drawer had jumped to the top.
+    func testDrawerKeepsItsPlaceAfterAChat() throws {
+        let app = XCUIApplication()
+        // Large text, so the drawer is sure to be taller than the screen.
+        app.launchArguments = ["-seed-demo", "-reset-demo", "-online-relays", "ws://127.0.0.1:1", "-no-tor",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Chat"].waitForExistence(timeout: 20))
+        app.buttons["Chat"].tap()
+        let header = app.buttons["drawer-section-groups"]
+        let row = app.buttons["drawer-group-Demo group"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        // Answer the group's one-time "Chat online?" question first, so the chat opened below is a plain chat.
+        row.tap()
+        XCTAssertTrue(app.buttons["online-not-now"].waitForExistence(timeout: 5))
+        app.buttons["online-not-now"].tap()
+        app.buttons["chat-back"].tap()
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        // Scroll a little at a time until the first header is off the top but the group's row still shows.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+        for _ in 0..<20 where header.exists && header.isHittable {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertFalse(header.exists && header.isHittable, "the drawer scrolled")
+        XCTAssertTrue(row.isHittable, "the group's row is still on screen")
+        let rowTop = row.frame.minY
+
+        row.tap()
+        XCTAssertTrue(app.buttons["chat-back"].waitForExistence(timeout: 5))
+        // Not `exists`: the test tree still lists views that are hidden from VoiceOver.
+        XCTAssertFalse(row.exists && row.isHittable, "the drawer can't be tapped under an open chat")
+        app.buttons["chat-back"].tap()
+
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertFalse(header.exists && header.isHittable, "the drawer did not jump back to the top")
+        XCTAssertEqual(row.frame.minY, rowTop, accuracy: 2, "the drawer is where it was left")
+    }
+
     func testSectionsCollapse() throws {
         let app = launch()
         app.buttons["Chat"].tap()
