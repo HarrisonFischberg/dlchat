@@ -202,6 +202,19 @@ struct RootView: View {
         }
     }
 
+    /// A contact invite link opens Add a contact on it. Whatever was open closes first, Add a contact and
+    /// the first-run group question included: the link is what the person came for.
+    private func open(_ contact: DirectInviteText) {
+        let wasOpen = closeAll()
+        // Set now, so first run (PIN, then the group question) sees it and does not cover this with the question.
+        incomingContact = contact
+        Task {
+            // Same fixed wait as a group invite: SwiftUI drops a sheet presented mid-dismiss.
+            if wasOpen { try? await Task.sleep(for: .milliseconds(600)) }
+            addingContact = true
+        }
+    }
+
     private func pill(oneLine: Bool) -> some View {
         // On Chat with a Meshtastic conversation open, the pill names it, so it is clear which chat this is.
         let meshName = mode == 2 ? mesh.open.map(mesh.title(of:)) : nil
@@ -267,7 +280,7 @@ struct RootView: View {
             }
         } else {
             ChatDrawerView(groups: groups, direct: direct, mesh: mesh, open: openChat,
-                           newGroup: { creating = true }, addContact: { addingContact = true })
+                           newGroup: { creating = true }, addContact: { incomingContact = nil; addingContact = true })
         }
     }
 
@@ -335,12 +348,15 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $settings) { SettingsView(lock: lock, compose: compose, groups: groups, online: online, mesh: mesh, direct: direct, wipe: wipeEverything) { settings = false } }
-        .sheet(isPresented: $addingContact, onDismiss: { incomingContact = nil }) {
+        // No onDismiss clearing `incomingContact`: a link arriving while this is open closes and reopens it,
+        // and that dismissal would wipe the new link. Its own buttons and opening from the drawer clear it.
+        .sheet(isPresented: $addingContact) {
             AddContactView(direct: direct, incoming: incomingContact, openChat: { id in
                 addingContact = false
+                incomingContact = nil
                 chatSelection = .direct(id)
                 mode = 2
-            }) { addingContact = false }
+            }) { addingContact = false; incomingContact = nil }
         }
         .sheet(isPresented: $radioNotice, onDismiss: {
             if radioAccepted { radioContinue?() }
@@ -363,11 +379,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             if let found = GroupInvite(url: url) { open(found) }
-            else if let contact = DirectInviteText(text: url.absoluteString) {
-                closeAll()
-                incomingContact = contact
-                Task { try? await Task.sleep(for: .milliseconds(600)); addingContact = true }
-            }
+            else if let contact = DirectInviteText(text: url.absoluteString) { open(contact) }
         }
         .onAppear {
             ScreenShield.protectAppWindows()
@@ -405,11 +417,11 @@ struct RootView: View {
         .onChange(of: groups.groups.isEmpty, initial: true) { _, empty in if !empty { mesh.startIfWanted() } }
         .onChange(of: groups.activeGroup?.id) { _, _ in compose.syncGroup() }
         // A wipe from the lock screen must not leave open screens behind it. No animation: they may hold plaintext.
-        .onChange(of: groups.wipes) { _, _ in closeAll() }
+        .onChange(of: groups.wipes) { _, _ in closeAll(); incomingContact = nil }
         // After a wipe the next open asks for a new PIN (see AppLock.lock()); once it is made, setup carries on
         // with the group question, as on first run. The first-run case is already open from `.task` below.
         .onChange(of: lock.mustCreatePIN) { was, now in
-            guard was, !now, !welcoming, invite == nil, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
+            guard was, !now, !welcoming, invite == nil, incomingContact == nil, !addingContact, Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) else { return }
             welcoming = true
         }
         .task {
@@ -452,9 +464,9 @@ struct RootView: View {
                 if let group = groups.activeGroup { chatSelection = .group(group.id) }
                 mode = 2
             // First run (or no group and the question never answered): the PIN screen first, then "Create a
-            // group for friends or family?", unless an invite link is already opening Join. Asked once: after
+            // group for friends or family?", unless an invite link is already opening Join or Add a contact. Asked once: after
             // Skip, later launches open on the app with no group.
-            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil { welcoming = true }
+            default: if Onboarding.shouldAsk(hasGroups: !groups.groups.isEmpty) && invite == nil && incomingContact == nil { welcoming = true }
             }
         }
     }

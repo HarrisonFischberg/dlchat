@@ -491,3 +491,14 @@ Report: /mnt/project-files/audits/ponytail-audit-build17.md. Written in a cloud 
 - 16 PIN wait: a restart of the iPhone since the wrong try starts the full wait again (once).
 - 17 Last sync time now in the Keychain (data-inventory updated). The paired radio's Bluetooth identifier stays in UserDefaults on purpose: it must be readable while the iPhone is locked to reconnect, and it is a random per-phone number, not the radio's address.
 - 18 Tor control: bytes left from a timed-out command are dropped before the next command.
+
+## 2026-11-12 Add a contact: invite link and QR code (owner's test with a friend failed)
+
+Owner sent the short link and showed the QR code to a friend; the friend did not get connected. What the friend saw is not known yet. Written in a cloud container with no Swift toolchain; see the PR for the Mac test run. Found by reading the code:
+
+- A contact link arriving while Add a contact was open was dropped (the sheet's onDismiss cleared it), leaving "Show my invite". Fixed like the group invite: the link is kept, the sheet reopens on it.
+- A contact link on a fresh install (PIN not made yet) was covered by, or lost behind, the first-run "Create a group?" question. The question now waits when a contact link is opening.
+- Opened from a link, Add a contact showed "Scan their QR code" as the main button and a small "Add contact" under it. It now shows one main button, "Connect"; scan and paste come back if it fails.
+- The QR code held the full invite (about 1,700 characters, a very dense code). Once a relay holds the sealed invite the QR code is the short link, the same text as the link that is sent. No new data flow: that sealed invite was already posted for the link.
+- Cancel on "Waiting for their phone" withdrew the invite without a word, so a link already sent died and the friend's phone still said "Connected". Cancel now asks first.
+- New gated real-relay test `testContactInviteOverDefaultRelays` / `...OverTor`: Internet Messages had only been tested against a local relay. Their events are about 5.5 KB (group messages are at most about 2.8 KB). Not run without the owner's OK.
