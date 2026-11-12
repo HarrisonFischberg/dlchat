@@ -13,7 +13,7 @@ final class OnlineModel {
     /// both through Tor and directly. Dropped: nos.lol (unreachable from Tor exits), Damus and
     /// relay.nostr.net (require NIP-42 sign-in to read gift wraps, then refuse every sign-in:
     /// "relay needs serviceUrl to be configured before AUTH can work"). Changeable in Settings.
-    static let defaultRelays = ["wss://relay.primal.net", "wss://relay.nostrhub.fr"]
+    static let defaultRelays = ["wss://relay.primal.net", "wss://relay.nostrhub.fr", "wss://nostr.data.haus"]
     /// Relays that now refuse every DLChat post, dropped from saved lists too. nostr.bitcoiner.social
     /// (2026-11-12): "pubkey is not in our web of trust"; DLChat signs each post with a throwaway key.
     static let refusingRelays: Set<String> = ["wss://nostr.bitcoiner.social"]
