@@ -94,6 +94,27 @@ final class MeshChatTests: XCTestCase {
         XCTAssertTrue(why.contains("key"))
     }
 
+    /// A channel message gets no receipt. When the radio gives up hearing another radio repeat it
+    /// (MAX_RETRANSMIT), it was still transmitted, so it must not read as "not sent".
+    func testChannelMessageWithNoRepeatHeardIsSentNotFailed() throws {
+        let (mesh, fake) = radio(0xA1)
+        mesh.setOn(true); mesh.choose(mesh.radios[0])
+        XCTAssertNil(mesh.sendText("anyone?", in: .channel(0)))
+        let id = try XCTUnwrap(mesh.texts[.channel(0)]?.last?.packetID)
+        ack(id, from: 0xA1, error: 5, to: fake)
+        XCTAssertEqual(mesh.texts[.channel(0)]?.last?.state, .unheard)
+        XCTAssertNil(mesh.sendText("again", in: .channel(0)))
+        let second = try XCTUnwrap(mesh.texts[.channel(0)]?.last?.packetID)
+        ack(second, from: 0xA1, to: fake)
+        XCTAssertEqual(mesh.texts[.channel(0)]?.last?.state, .relayed)
+        ack(second, from: 0xA1, error: 5, to: fake)
+        XCTAssertEqual(mesh.texts[.channel(0)]?.last?.state, .relayed, "a repeat already heard is not undone")
+        XCTAssertNil(mesh.sendText("too much", in: .channel(0)))
+        let third = try XCTUnwrap(mesh.texts[.channel(0)]?.last?.packetID)
+        ack(third, from: 0xA1, error: 9, to: fake)
+        guard case .failed = mesh.texts[.channel(0)]?.last?.state else { return XCTFail("airtime limit: never sent") }
+    }
+
     func testRepeatsFromTheMeshShowOnce() {
         let a = radio(0xA1), b = radio(0xB2)
         pair(a, b)
