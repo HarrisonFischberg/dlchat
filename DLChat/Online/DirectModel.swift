@@ -65,6 +65,8 @@ final class DirectModel {
     private(set) var store = DirectStore()
     /// Counts new incoming messages, for RootView's banner.
     private(set) var arrivals = 0
+    /// The contact the newest arrival was from, so the banner can name them and open their chat.
+    private(set) var lastArrivalContact: UUID?
     /// A problem to show (Tor off, a relay unreachable), or nil.
     private(set) var problem: String?
     /// The contact whose chat is on screen: its messages are not counted as unread.
@@ -335,6 +337,7 @@ final class DirectModel {
             store.pending.removeAll { $0.id == id }
             store.contacts.append(contact)
             remember(fingerprint)
+            lastArrivalContact = contact.id
             arrivals += 1
             let saved = save()
             Notifier.newMessage()
@@ -350,6 +353,7 @@ final class DirectModel {
             store.messages.append(DirectChatMessage(id: messageID, contactID: id, text: message.text, sentAt: message.sentAt,
                                                     recordedAt: Date(), outgoing: false, status: .received, via: via))
             if openContact != id { store.unread[id, default: 0] += 1 }
+            lastArrivalContact = id
             arrivals += 1
             Notifier.newMessage()
         }
@@ -556,6 +560,7 @@ final class DirectModel {
         store = DirectStore()
         vault?.removeStore(named: Self.fileName)
         arrivals = 0
+        lastArrivalContact = nil
         problem = nil
         openContact = nil
     }
