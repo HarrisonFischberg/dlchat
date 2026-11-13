@@ -36,7 +36,7 @@ final class GroupListUITests: XCTestCase {
     /// going back to "Until DLChat closes" asks first, since it erases what was kept.
     func testMeshtasticHistoryIsOptInAndShowsActivity() throws {
         let app = launch()
-        app.openManageGroups()
+        app.openManage("drawer-manage-public")
         let history = app.buttons["mesh-history"]
         for _ in 0..<6 where !history.isHittable { app.swipeUp() }
         XCTAssertTrue(history.waitForExistence(timeout: 10))
@@ -221,8 +221,11 @@ final class GroupListUITests: XCTestCase {
 
 extension XCUIApplication {
     /// Opens the group list the only way there is: the Chat tab's drawer, then Manage groups.
-    func openManageGroups(file: StaticString = #filePath, line: UInt = #line) {
-        let manage = buttons["drawer-manage-groups"]
+    func openManageGroups(file: StaticString = #filePath, line: UInt = #line) { openManage("drawer-manage-groups", file: file, line: line) }
+
+    /// Opens one section's Manage screen from the Chat drawer by the key's identifier.
+    func openManage(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let manage = buttons[id]
         XCTAssertTrue(buttons["Chat"].waitForExistence(timeout: 20), file: file, line: line)
         buttons["Chat"].tap()
         // A conversation already open on Chat: a second tap on the tab goes back to the drawer.
