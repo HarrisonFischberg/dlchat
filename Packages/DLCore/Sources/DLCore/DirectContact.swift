@@ -71,6 +71,11 @@ public struct DirectInvite: Equatable, Sendable {
     /// What the inviter's build can do. 1: builds up to 28 (six safety words from the two identity keys).
     /// 2: eight safety words that cover the whole invite, and a contact secret with the ML-KEM secret mixed in.
     /// It travels as one byte after the name, which older builds ignore; an invite without it is version 1.
+    ///
+    /// Nothing protects the byte, and it cannot while older builds must still be answered: someone able to
+    /// change an invite on its way can cut it off, and both phones then show the six words of version 1,
+    /// which is no worse than builds up to 28 but no better. Eight words mean both phones checked the whole
+    /// invite; six mean they did not. Refuse version 1 once no supported build makes it.
     public let version: UInt8
 
     static let magic = Data("DLC1".utf8)

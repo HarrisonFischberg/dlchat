@@ -104,7 +104,7 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
 
-    /// Create opens straight on the picture invite: the painted picture and a five-word password,
+    /// Create opens straight on the picture invite: the painted picture and a six-word password,
     /// ready to share, with no other tap first.
     func testCreateMakesAPictureInvite() throws {
         let app = XCUIApplication()

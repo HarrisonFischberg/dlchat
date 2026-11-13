@@ -130,6 +130,11 @@ final class DirectTests: XCTestCase {
         let (ana, _) = try Direct.openHello(hello, pending: pending, now: now)
         XCTAssertNil(ana.safetyBinding)
         XCTAssertNil(ben.safetyBinding)
+        // The contact secret is the one an older build works out: X25519 and the invite secret, nothing more.
+        let classical = DirectContact.sharedSecrets(dh: try DirectKDF.dh(pending.identityPrivate, ben.identityPublic),
+                                                    inviteSecret: pending.secret).contact
+        XCTAssertEqual(ana.contactSecret, classical)
+        XCTAssertEqual(ben.contactSecret, classical)
         XCTAssertEqual(ana.safetyWords, ben.safetyWords)
         XCTAssertEqual(ana.safetyWords.count, 6)
         // The first three are the words builds up to 17 showed (the top 30 bits of the same hash).
@@ -211,8 +216,13 @@ final class DirectTests: XCTestCase {
         XCTAssertThrowsError(try Direct.open(try resealed { $0.kemPublic = nil }, from: ben)) {
             XCTAssertEqual($0 as? DirectError, .malformed)
         }
-        // Nothing moved, and the real message still opens.
-        XCTAssertEqual(ben, before)
+        // A refused message leaves the ratchet exactly as it was, and the real message still opens.
+        var ratchet = ben.ratchet
+        var stripped = header
+        stripped.kemCiphertext = nil
+        stripped.kemKeyID = nil
+        XCTAssertThrowsError(try ratchet.decrypt(stripped.encoded + body))
+        XCTAssertEqual(ratchet, before.ratchet)
         let (b2, message) = try Direct.open(envelope, from: ben)
         ben = b2
         XCTAssertEqual(message.text, "reply")
