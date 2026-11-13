@@ -95,7 +95,9 @@ struct MeshRadioSettingsView: View {
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("mesh-set-ignoremqtt")
             }
         }
-        .tint(Color.dlGo).disabled(locked)
+        // Not .disabled on the List itself: that also switches off scrolling, so a change in progress (or a
+        // radio slow to come back from its restart) left the screen stuck. Only the controls lock.
+        .tint(Color.dlGo)
         .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
         .background(Color.dlNight)
         .navigationTitle("Radio settings")
@@ -114,7 +116,7 @@ struct MeshRadioSettingsView: View {
 
     private func section<C: View>(_ title: String, footer: String, @ViewBuilder _ content: () -> C) -> some View {
         Section {
-            content().font(.dl(.body)).foregroundStyle(Color.dlText).listRowBackground(Color.dlNight)
+            content().font(.dl(.body)).foregroundStyle(Color.dlText).listRowBackground(Color.dlNight).disabled(locked)
         } header: {
             Text(title).font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft)
         } footer: {

@@ -97,6 +97,7 @@ final class MeshtasticModel {
     @ObservationIgnored private var pickTask: Task<Void, Never>?
     /// A radio picked on its own that has not finished connecting; passed over if it never does.
     @ObservationIgnored private var pickWatch: Task<Void, Never>?
+    @ObservationIgnored private var applyTimeout: Task<Void, Never>?
     @ObservationIgnored private let pickTimeout: Duration
     /// Radios not to pick on their own again this run: forgotten, or never finished connecting
     /// (another person's radio, or its PIN was not entered).
@@ -393,6 +394,13 @@ final class MeshtasticModel {
     /// a restart asks again on reconnect.
     private func apply(_ changes: [Data], to node: UInt32) {
         applying = true
+        // A restart that never reports back must not leave the settings locked for good.
+        applyTimeout?.cancel()
+        applyTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            self?.applying = false
+        }
         for admin in [Meshtastic.beginEdit] + changes + [Meshtastic.commitEdit] {
             link?.write(Meshtastic.adminPacket(admin, to: node, id: Self.packetID()))
         }
