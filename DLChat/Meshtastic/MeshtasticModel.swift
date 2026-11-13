@@ -611,6 +611,55 @@ extension MeshtasticModel {
         return true
     }
 
+    /// Settings picked on the radio settings screen and not yet sent. nil = leave as it is.
+    struct SettingsDraft {
+        var txPower: Int?, hops: Int?, preset: UInt64?, okToMQTT: Bool?, ignoreMQTT: Bool?
+        var role: UInt64?, relay: UInt64?, powerSaving: Bool?, shareLocation: Bool?, pin: UInt32?
+        var longName: String?, shortName: String?
+        var isEmpty: Bool {
+            txPower == nil && hops == nil && preset == nil && okToMQTT == nil && ignoreMQTT == nil && role == nil && relay == nil
+                && powerSaving == nil && shareLocation == nil && pin == nil && longName == nil && shortName == nil
+        }
+    }
+
+    /// Sends every picked setting as one saved batch: one restart however many changed. Sections with several
+    /// changes are chained so none undoes another. Returns false, sending nothing, if any one cannot apply.
+    @discardableResult func apply(_ d: SettingsDraft) -> Bool {
+        guard canChangeSettings, let node = myNode, !d.isEmpty else { return false }
+        var out: [Data] = []
+        func step(_ raw: inout Data?, _ make: (Data) -> Data?) -> Bool {
+            guard let r = raw, let admin = make(r), let next = Meshtastic.configSection(of: admin) else { return false }
+            out.append(admin); raw = next; return true
+        }
+        var lora = loraRaw, device = deviceRaw
+        if let v = d.txPower, !step(&lora, { Meshtastic.setTxPower(v, currentLoRa: $0) }) { return false }
+        if let v = d.hops, !step(&lora, { Meshtastic.setHopLimit(v, currentLoRa: $0) }) { return false }
+        if let v = d.preset, !step(&lora, { Meshtastic.setModemPreset(v, currentLoRa: $0) }) { return false }
+        if d.okToMQTT != nil || d.ignoreMQTT != nil {
+            let now = mqtt ?? (okToMQTT: false, ignoreMQTT: false)
+            if !step(&lora, { Meshtastic.setMQTT(okToMQTT: d.okToMQTT ?? now.okToMQTT, ignoreMQTT: d.ignoreMQTT ?? now.ignoreMQTT, currentLoRa: $0) }) { return false }
+        }
+        if let v = d.role, !step(&device, { Meshtastic.setRole(v, currentDevice: $0) }) { return false }
+        if let v = d.relay, !step(&device, { Meshtastic.setRebroadcastMode(v, currentDevice: $0) }) { return false }
+        var power = powerRaw, bluetooth = bluetoothRaw
+        if let v = d.powerSaving, !step(&power, { Meshtastic.setPowerSaving(v, currentPower: $0) }) { return false }
+        if let v = d.pin, !step(&bluetooth, { Meshtastic.setBluetoothPIN(v, currentBluetooth: $0) }) { return false }
+        if d.longName != nil || d.shortName != nil {
+            guard let owner = ownerRaw, let admin = Meshtastic.setOwner(longName: d.longName ?? radioName ?? "", shortName: d.shortName ?? shortName ?? "", currentUser: owner) else { return false }
+            out.append(admin)
+        }
+        if let on = d.shareLocation {
+            guard let positionRaw, let channelRaw = primaryChannel?.raw else { return false }
+            let changes = on
+                ? [Meshtastic.locationOn(intervalSecs: 900, currentPosition: positionRaw), Meshtastic.channel(positionPrecision: 13, currentChannel: channelRaw)]
+                : [Meshtastic.locationOff(currentPosition: positionRaw), Meshtastic.channelWithoutPosition(currentChannel: channelRaw)]
+            guard changes.allSatisfy({ $0 != nil }) else { return false }
+            out += changes.compactMap { $0 }
+        }
+        apply(out, to: node)
+        return true
+    }
+
     /// nil `admin`: the radio has not sent that section yet, or the value was out of range.
     private func sendSetting(_ admin: Data?) -> Bool {
         guard canChangeSettings, let node = myNode, let admin else { return false }
