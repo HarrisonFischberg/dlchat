@@ -24,8 +24,11 @@ struct MeshRadioSettingsView: View {
                     .font(.dl(.subheadline, .semibold)).foregroundStyle(Color.dlWarn).listRowBackground(Color.dlNight)
                     .accessibilityIdentifier("mesh-settings-failed")
             }
-            section("Transmit power", footer: "Region maximum (0) means the highest level legal where you are, not low power. A number from 1 to 30 dBm caps it lower; the radio still limits it to its own hardware and your region.") {
-                Picker("Transmit power", selection: Binding(get: { mesh.txPower ?? 0 }, set: { apply(mesh.setTxPower($0)) })) {
+            section("Transmit power", footer: "Region maximum (0) means the highest level legal where you are, not low power. A number from 1 to 30 dBm caps it lower; the radio still limits it to its own hardware and your region. After you pick Region maximum, the radio may report its top level (for example 30 dBm in the US); that is the same thing.") {
+                // A radio may report its legal maximum (30 dBm in the US) after being set to 0, so 30 is shown as the
+                // region maximum: for a 30 dBm region they are the same power, and below that the radio reports its own cap.
+                Picker("Transmit power", selection: Binding(get: { let dBm = mesh.txPower ?? 0; return dBm >= 30 ? 0 : dBm },
+                                                            set: { apply(mesh.setTxPower($0)) })) {
                     Text("Region maximum (0, default)").tag(0)
                     ForEach(1...30, id: \.self) { Text("\($0) dBm").tag($0) }
                 }
@@ -95,7 +98,9 @@ struct MeshRadioSettingsView: View {
                     .frame(minHeight: DLSize.control).accessibilityIdentifier("mesh-set-ignoremqtt")
             }
         }
-        .tint(Color.dlGo).disabled(locked)
+        // Not .disabled on the List itself: that also switches off scrolling, so a change in progress (or a
+        // radio slow to come back from its restart) left the screen stuck. Only the controls lock.
+        .tint(Color.dlGo)
         .listStyle(.grouped).listRowSeparatorTint(Color.dlHairline).scrollContentBackground(.hidden)
         .background(Color.dlNight)
         .navigationTitle("Radio settings")
@@ -114,7 +119,7 @@ struct MeshRadioSettingsView: View {
 
     private func section<C: View>(_ title: String, footer: String, @ViewBuilder _ content: () -> C) -> some View {
         Section {
-            content().font(.dl(.body)).foregroundStyle(Color.dlText).listRowBackground(Color.dlNight)
+            content().font(.dl(.body)).foregroundStyle(Color.dlText).listRowBackground(Color.dlNight).disabled(locked)
         } header: {
             Text(title).font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlSoft)
         } footer: {
