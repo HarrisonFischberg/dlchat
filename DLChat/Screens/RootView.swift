@@ -62,7 +62,7 @@ struct RootView: View {
         #if DEBUG
         // The throwaway `-seed-demo` vault gets a known PIN (and starts unlocked), so UI tests and screenshots
         // skip the create-a-PIN screen. `-fresh-lock` leaves it out to test that screen.
-        let arguments = ProcessInfo.processInfo.arguments
+        let arguments = LaunchSwitches.arguments
         if arguments.contains("-seed-demo"), !arguments.contains("-fresh-lock"), !appLock.hasPIN {
             _ = appLock.setPIN(Self.demoPIN)
         }
@@ -413,13 +413,13 @@ struct RootView: View {
             defer { LaunchTiming.mark("root.task.end") }
             #if DEBUG
             // The drawer's folded sections are remembered between launches; a reset starts with them all open.
-            if ProcessInfo.processInfo.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe(); UserDefaults.standard.removeObject(forKey: "drawer.collapsed") }
+            if LaunchSwitches.arguments.contains("-reset-demo") { RadioNotice.reset(); Onboarding.reset(); online.wipe(); mesh.wipe(); UserDefaults.standard.removeObject(forKey: "drawer.collapsed") }
             // UI tests point online chat at a local address so they never post to real relays.
             if let relay = UserDefaults.standard.string(forKey: "online-relays") { online.setRelays([relay]) }
             // ...and can keep Tor off, so they never reach the Tor network either.
-            if ProcessInfo.processInfo.arguments.contains("-no-tor") { online.setTor(false) }
+            if LaunchSwitches.arguments.contains("-no-tor") { online.setTor(false) }
             // `-store-shots`: Chat opens on the conversation, past the ask-once card.
-            if ProcessInfo.processInfo.arguments.contains("-store-shots") { online.setEnabled(true) }
+            if LaunchSwitches.arguments.contains("-store-shots") { online.setEnabled(true) }
             // Internet Messages against a local relay (relay/README.md), without Tor.
             if let relay = UserDefaults.standard.string(forKey: "direct-relay") {
                 direct.allowWithoutTor = true

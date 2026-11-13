@@ -104,7 +104,7 @@ final class GroupListUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Porch"].waitForExistence(timeout: 10))
     }
 
-    /// Create opens straight on the picture invite: the painted picture and a five-word password,
+    /// Create opens straight on the picture invite: the painted picture and a six-word password,
     /// ready to share, with no other tap first.
     func testCreateMakesAPictureInvite() throws {
         let app = XCUIApplication()
@@ -117,15 +117,15 @@ final class GroupListUITests: XCTestCase {
         add(shot)
         let password = app.descendants(matching: .any)["picture-password"].firstMatch
         XCTAssertTrue(password.exists)
-        XCTAssertEqual(password.label.split(separator: " ").count, 6, "\"Password:\" and five words")
+        XCTAssertEqual(password.label.split(separator: " ").count, 7, "\"Password:\" and six words, the default")
         // The throwaway password, so the screenshot above can be opened by DLCore's screenshot check.
         let words = XCTAttachment(string: password.label); words.name = "picture-password"; words.lifetime = .keepAlways
         add(words)
-        // Six words: a new password and a new picture.
-        let six = app.buttons["6 words"]
-        for _ in 0..<4 where !six.isHittable { app.swipeUp() }
-        six.tap()
-        expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){6}"), evaluatedWith: password)
+        // Five words: a new password and a new picture.
+        let five = app.buttons["5 words"]
+        for _ in 0..<4 where !five.isHittable { app.swipeUp() }
+        five.tap()
+        expectation(for: NSPredicate(format: "label MATCHES %@", "Password:( [a-z]+){5}"), evaluatedWith: password)
         waitForExpectations(timeout: 20)
         XCTAssertTrue(app.buttons["share-picture"].waitForExistence(timeout: 20))
     }
