@@ -643,6 +643,16 @@ extension MeshtasticModel {
         }.values.reduce(0, +)
     }
 
+    /// Unread in every plain Meshtastic chat the Chats list shows a count for (not muted, hidden or ignored).
+    var unreadShown: Int {
+        let prefs = MeshPrefs.shared
+        let channels = unread.filter { key, _ in
+            guard case .channel(let index) = key else { return false }
+            return !prefs.hiddenChannels.contains(index) && !prefs.mutedChannels.contains(index)
+        }.values.reduce(0, +)
+        return channels + unreadDirect
+    }
+
     /// Shows a conversation in Chat and marks it read.
     func openConversation(_ conversation: MeshConversation?) {
         open = conversation

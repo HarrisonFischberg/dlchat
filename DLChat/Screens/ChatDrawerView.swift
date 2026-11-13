@@ -14,6 +14,7 @@ enum ChatSelection: Hashable {
 /// DLChat), Meshtastic Public (the radio's channels) and Meshtastic Nodes (direct messages to radios).
 struct ChatDrawerView: View {
     let groups: GroupModel
+    let online: OnlineModel
     let direct: DirectModel
     let mesh: MeshtasticModel
     let open: (ChatSelection) -> Void
@@ -49,7 +50,7 @@ struct ChatDrawerView: View {
                         note("No groups yet.")
                     }
                     ForEach(groups.groups) { group in
-                        row(icon: "person.3.fill", title: group.name, subtitle: "\(group.wordCount)-word phrase", unread: 0) {
+                        row(icon: "person.3.fill", title: group.name, subtitle: "\(group.wordCount)-word phrase", unread: online.unread[group.id] ?? 0) {
                             open(.group(group.id))
                         }
                         .accessibilityIdentifier("drawer-group-\(group.name)")

@@ -44,6 +44,12 @@ final class OnlineModel {
     @ObservationIgnored private var active = false
     /// Counts messages newly stored from any carrier, so RootView can show the in-app banner.
     private(set) var arrivals = 0
+    /// The group the newest arrival was for, so the banner can name it and open it.
+    private(set) var lastArrivalGroup: UUID?
+    /// Messages that came in for each group while its chat was not showing. Memory only: nothing new on disk.
+    private(set) var unread: [UUID: Int] = [:]
+    /// The group whose chat is on screen: its messages are not counted as unread.
+    var openGroup: UUID? { didSet { if let openGroup { unread[openGroup] = nil } } }
     /// Leaving the screen keeps relays open this long (iOS allows about 30 seconds), so a quick reply still notifies.
     static let backgroundGrace: Duration = .seconds(25)
     @ObservationIgnored private var graceTask: Task<Void, Never>?
@@ -479,17 +485,20 @@ final class OnlineModel {
             transient.append(StoredMessage(id: id, groupID: keySet.groupID, room: keySet.room, text: message.text,
                                            sentAt: message.sentAt, recordedAt: Date(), repairedWord: nil, duress: message.duress, timesHeard: 1,
                                            callSign: message.callSign, replyTo: message.replyTo?.fingerprint))
-            arrivals += 1
-            Notifier.newMessage()
+            arrived(in: keySet.groupID)
         } else {
             // Not saved (the store is locked): keep the sealed bytes and try again, and announce nothing yet.
             guard let result = groups.recordChat(message, from: keySet) else { hold(wire); return true }
-            if result == .new {
-                arrivals += 1
-                Notifier.newMessage()
-            }
+            if result == .new { arrived(in: keySet.groupID) }
         }
         return true
+    }
+
+    private func arrived(in groupID: UUID) {
+        if openGroup != groupID { unread[groupID, default: 0] += 1 }
+        lastArrivalGroup = groupID
+        arrivals += 1
+        Notifier.newMessage()
     }
 
     /// Chat > long press > Delete on a message held only in memory (read once, or "Don't keep").
@@ -526,6 +535,8 @@ final class OnlineModel {
         seen = []
         heldWires = []
         caughtUp = []
+        unread = [:]
+        lastArrivalGroup = nil
         connected = 0
     }
 }

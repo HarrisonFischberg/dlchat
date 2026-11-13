@@ -143,6 +143,34 @@ final class OnlineModelTests: XCTestCase {
         return p.compose.prepareNearby()!
     }
 
+    /// The Chats list counts what came in for a group whose chat is not showing, and the banner knows which
+    /// group the newest one was for. Opening the chat clears the count; a repeat and a wipe add nothing.
+    func testUnreadCountsPerGroupUntilItsChatIsOpen() throws {
+        let phrase = try Phrase.generate(words: 10)
+        let dead = URL(string: "ws://127.0.0.1:1")!
+        let a = try phone(phrase, relay: dead), b = try phone(phrase, relay: dead)
+        let groupID = b.groups.groups[0].id
+        let first = wire("one", from: a)
+        XCTAssertTrue(b.online.store(wire: first))
+        XCTAssertTrue(b.online.store(wire: first), "a relay's second copy is not a new message")
+        XCTAssertTrue(b.online.store(wire: wire("two", from: a, readOnce: true)))
+        XCTAssertEqual(b.online.unread[groupID], 2)
+        XCTAssertEqual(b.online.lastArrivalGroup, groupID)
+
+        b.online.openGroup = groupID
+        XCTAssertNil(b.online.unread[groupID], "opening the chat reads it")
+        XCTAssertTrue(b.online.store(wire: wire("three", from: a)))
+        XCTAssertNil(b.online.unread[groupID], "nothing is unread while the chat is on screen")
+        XCTAssertEqual(b.online.arrivals, 3)
+
+        b.online.openGroup = nil
+        XCTAssertTrue(b.online.store(wire: wire("four", from: a)))
+        XCTAssertEqual(b.online.unread[groupID], 1)
+        b.online.wipe()
+        XCTAssertTrue(b.online.unread.isEmpty)
+        XCTAssertNil(b.online.lastArrivalGroup)
+    }
+
     /// CODE_AUDIT §5.4: relays keep sealed copies for days; a deleted message must not come back.
     func testDeletedMessageIsNotStoredAgainFromARelay() throws {
         let phrase = try Phrase.generate(words: 10)
