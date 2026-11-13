@@ -534,7 +534,6 @@ extension MeshtasticModel {
     /// Whether the radio asks for a fixed PIN. The PIN itself is never shown.
     var usesFixedPIN: Bool? { bluetoothRaw.map { Meshtastic.usesFixedPIN(currentBluetooth: $0) } }
     var shortName: String? { ownerRaw.flatMap(Meshtastic.Reader.fields)?.string(3) }
-    /// The person chose to share location; DLChat no longer turns it off on connection.
     /// What the radio says now: it broadcasts its position, or its primary channel carries one.
     var sharesLocation: Bool { positionShares || (primaryChannel?.precision ?? 0) != 0 }
     var positionPrecision: UInt32? { primaryChannel.map { UInt32(clamping: $0.precision) } }
