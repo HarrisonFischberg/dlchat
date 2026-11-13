@@ -109,10 +109,13 @@ final class MeshtasticModelTests: XCTestCase {
     private var cleanup: [() -> Void] = []
     override func tearDown() { cleanup.forEach { $0() }; cleanup = [] }
 
-    private func defaults() -> UserDefaults {
+    /// `accepted`: the person has already accepted the radio rules, as anyone who turned the radio on has.
+    private func defaults(accepted: Bool = true) -> UserDefaults {
         let suite = "dlchat.mesh.tests.\(UUID().uuidString)"
         cleanup.append { UserDefaults().removePersistentDomain(forName: suite) }
-        return UserDefaults(suiteName: suite)!
+        let d = UserDefaults(suiteName: suite)!
+        if accepted { d.set(true, forKey: MeshtasticModel.lawAcceptedKey) }
+        return d
     }
 
     private struct Phone { let groups: GroupModel; let online: OnlineModel; let mesh: MeshtasticModel; let radio: FakeRadio; let defaults: UserDefaults }
@@ -140,19 +143,50 @@ final class MeshtasticModelTests: XCTestCase {
         return NearbyWire.wire(frame: try Composer.composeNearby(text: text, keys: keys), ttl: 0)
     }
 
-    /// On by default (owner decision 2026-11-08), but no Bluetooth (and no permission prompt) until
-    /// RootView starts it once a group exists.
-    func testOnByDefaultButTouchesNoBluetoothUntilStarted() {
+    /// Off by default (owner decision 2026-11-12): a fresh install never starts the radio or touches
+    /// Bluetooth, even once a group exists.
+    func testOffByDefaultAndTouchesNoBluetooth() {
         var made = false
-        let mesh = MeshtasticModel(defaults: defaults()) { made = true; return FakeRadio(node: 1) }
-        XCTAssertTrue(mesh.isOn)
-        XCTAssertFalse(mesh.isActive, "Settings shows the switch off while nothing is running")
-        XCTAssertEqual(mesh.status, .off)
-        XCTAssertFalse(made, "no Bluetooth before there is a group")
-        XCTAssertFalse(mesh.send(Data([1, 2, 3])))
+        let mesh = MeshtasticModel(defaults: defaults(accepted: false)) { made = true; return FakeRadio(node: 1) }
+        XCTAssertFalse(mesh.isOn)
         mesh.startIfWanted()
+        XCTAssertFalse(made)
+        XCTAssertFalse(mesh.lawAccepted)
+    }
+
+    /// The radio can't be turned on until the radio rules are accepted; accepting then turning it on works.
+    func testTurningOnNeedsTheRadioRulesAccepted() {
+        var made = false
+        let mesh = MeshtasticModel(defaults: defaults(accepted: false)) { made = true; return FakeRadio(node: 1) }
+        mesh.setOn(true)
+        XCTAssertFalse(mesh.isOn)
+        XCTAssertFalse(made)
+        mesh.acceptLaw()
+        mesh.setOn(true)
+        XCTAssertTrue(mesh.isOn)
         XCTAssertTrue(made)
-        XCTAssertTrue(mesh.isActive)
+    }
+
+    /// Someone who had the radio on in an older build, before the rules had to be accepted, starts with it off.
+    func testOnFromAnOlderBuildStaysOffUntilTheRulesAreAccepted() {
+        let d = defaults(accepted: false)
+        d.set(true, forKey: MeshtasticModel.onKey)
+        var made = false
+        let mesh = MeshtasticModel(defaults: d) { made = true; return FakeRadio(node: 1) }
+        mesh.startIfWanted()
+        XCTAssertFalse(mesh.isOn)
+        XCTAssertFalse(made)
+    }
+
+    /// Turned on (rules accepted) in an earlier launch: it comes back on and reconnects at launch.
+    func testOnAndAcceptedStaysOnAcrossLaunches() {
+        let d = defaults()
+        MeshtasticModel(defaults: d) { FakeRadio(node: 1) }.setOn(true)
+        var made = false
+        let again = MeshtasticModel(defaults: d) { made = true; return FakeRadio(node: 1) }
+        XCTAssertTrue(again.isOn)
+        XCTAssertTrue(made)
+        XCTAssertTrue(again.isActive)
     }
 
     /// First run skipped with no group: turning the radio on in Settings starts it, with no group needed
@@ -389,6 +423,58 @@ final class MeshtasticModelTests: XCTestCase {
         p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
         XCTAssertEqual(p.radio.adminCount, 0)
         XCTAssertNil(p.mesh.locationNote)
+    }
+
+    /// The LoRa section of the last set_config this phone sent to its radio.
+    private func lastLoRaSent(_ p: Phone) -> [Meshtastic.Field]? {
+        p.radio.written.compactMap { Meshtastic.Reader.fields($0)?.bytes(1) }.compactMap(p.radio.adminPayload)
+            .compactMap { $0.bytes(34).flatMap(Meshtastic.Reader.fields)?.bytes(6).flatMap(Meshtastic.Reader.fields) }.last
+    }
+
+    func testRadioSettingsChangeOnlyMyConnectedRadioAndKeepTheRegion() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.region = 3 }
+        XCTAssertFalse(p.mesh.setHopLimit(5), "not connected")
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertEqual(p.mesh.hopLimit, 3)
+        XCTAssertTrue(p.mesh.canChangeSettings)
+        let before = p.radio.adminCount
+        XCTAssertTrue(p.mesh.setHopLimit(5))
+        XCTAssertEqual(p.radio.adminCount - before, 3, "one batch: begin, LoRa, commit")
+        let lora = try XCTUnwrap(lastLoRaSent(p))
+        XCTAssertEqual(lora.lastVarint(8), 5)
+        XCTAssertEqual(lora.lastVarint(7), 3, "region sent back unchanged")
+        XCTAssertEqual(p.radio.region, 3)
+        XCTAssertFalse(p.mesh.setHopLimit(9), "out of range: nothing sent")
+        XCTAssertFalse(p.mesh.setRole(Meshtastic.Role.clientMute), "the radio has not sent its device settings")
+        XCTAssertEqual(p.radio.adminCount - before, 3)
+    }
+
+    func testRadioSettingsWaitForThisIsMyRadio() async throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.region = 1 }
+        let mesh = MeshtasticModel(defaults: p.defaults, country: { "US" }, pickDelay: .zero) { p.radio }
+        mesh.setOn(true)
+        for _ in 0..<50 where mesh.status != .ready { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(mesh.status, .ready)
+        XCTAssertFalse(mesh.isMine)
+        XCTAssertFalse(mesh.setTxPower(20))
+        XCTAssertEqual(p.radio.adminCount, 0)
+        mesh.confirmMine()
+        XCTAssertTrue(mesh.setTxPower(20))
+    }
+
+    func testLocationSharingTurnedOnStaysOnAfterReconnecting() throws {
+        let p = try phone(try Phrase.generate(words: 10), node: 0xA1) { $0.region = 1 }
+        p.mesh.setOn(true); p.mesh.choose(p.mesh.radios[0])
+        XCTAssertTrue(p.mesh.setLocationSharing(true, precision: 13, intervalSecs: 1800))
+        XCTAssertTrue(p.radio.gpsOn)
+        XCTAssertEqual(p.radio.precision, 13)
+        p.mesh.letGo(); p.mesh.useHere()  // reconnect reads settings again
+        XCTAssertTrue(p.radio.gpsOn, "not turned off again on connection")
+        XCTAssertEqual(p.mesh.positionPrecision, 13)
+        XCTAssertTrue(p.mesh.setLocationSharing(false))
+        XCTAssertFalse(p.radio.gpsOn)
+        XCTAssertEqual(p.radio.precision, 0)
+        XCTAssertFalse(p.mesh.sharesLocation)
     }
 
     func testCollectsOtherRadiosItHearsForTheMeshMap() throws {

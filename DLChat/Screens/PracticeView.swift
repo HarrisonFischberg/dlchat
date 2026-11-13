@@ -4,6 +4,10 @@ import SwiftUI
 /// The radio-rules notice. `onContinue` is set for the first-use gate; without it the notice is read-only.
 struct RadioNoticeView: View {
     var onContinue: (() -> Void)?
+    /// The continue button's words; turning the Meshtastic radio on asks for an explicit acceptance.
+    var continueTitle = "I understand, continue"
+    /// Shown after the notice's paragraphs, before the buttons.
+    var extra: String?
     let done: () -> Void
 
     var body: some View {
@@ -29,8 +33,15 @@ struct RadioNoticeView: View {
                         }
                     }
                 }
+                // Outside the scroll, right above the button, so what is being accepted is always in view.
+                if let extra {
+                    Text(extra).font(.dl(.callout, .semibold)).foregroundStyle(Color.dlText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("radio-notice-extra")
+                }
                 if let onContinue {
-                    Button("I understand, continue", action: onContinue)
+                    Button(continueTitle, action: onContinue)
                         .buttonStyle(.dlPrimary).accessibilityIdentifier("radio-notice-continue")
                     Button("Not now") { Haptics.tap(); done() }
                         .font(.dl(.headline)).foregroundStyle(Color.dlSoft).frame(minHeight: DLSize.control)
@@ -78,7 +89,7 @@ struct PracticeView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: DLSpace.md) {
-            Text("Try it without a radio").font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
+            Text("Try it out").font(.dl(.title, .bold)).foregroundStyle(Color.dlText)
             Text("You will read a short practice message out as words, then type the words back the way a listener would. It uses a throwaway phrase made just for this drill. Your groups and messages are not touched and nothing is saved or sent.")
                 .font(.dl(.body)).foregroundStyle(Color.dlSoft)
             if let problem = model.problem {

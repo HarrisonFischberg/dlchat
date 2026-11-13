@@ -28,7 +28,9 @@ final class MeshArchiveTests: XCTestCase {
         let suite = "dlchat.mesharchive.tests.\(UUID().uuidString)"
         suites.append(suite)
         let fake = FakeRadio(node: node)
-        let mesh = MeshtasticModel(defaults: UserDefaults(suiteName: suite)!, country: { "US" }, saveDelay: .milliseconds(1)) { fake }
+        let d = UserDefaults(suiteName: suite)!
+        d.set(true, forKey: MeshtasticModel.lawAcceptedKey)
+        let mesh = MeshtasticModel(defaults: d, country: { "US" }, saveDelay: .milliseconds(1)) { fake }
         mesh.useArchive(store)
         return (mesh, fake)
     }
