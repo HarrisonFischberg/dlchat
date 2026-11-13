@@ -218,6 +218,16 @@ final class DirectTests: XCTestCase {
         XCTAssertEqual(message.text, "reply")
     }
 
+    func testKeyExchangeRefusesKeysThatGiveAnAllZeroSecret() throws {
+        let mine = DirectKDF.newX25519()
+        // Zero and one are low-order points: the shared secret would be all zeros for any private key.
+        XCTAssertThrowsError(try DirectKDF.dh(mine.privateKey, Data(count: 32)))
+        XCTAssertThrowsError(try DirectKDF.dh(mine.privateKey, Data([1]) + Data(count: 31)))
+        // An ordinary key still works, and both sides agree.
+        let theirs = DirectKDF.newX25519()
+        XCTAssertEqual(try DirectKDF.dh(mine.privateKey, theirs.publicKey), try DirectKDF.dh(theirs.privateKey, mine.publicKey))
+    }
+
     func testConversationBothWaysManyTurns() throws {
         var (ana, ben, _) = try pair()
         for turn in 0..<4 {
