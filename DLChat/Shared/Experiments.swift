@@ -25,7 +25,7 @@ enum Experiments {
 
     static func isOn(_ experiment: Experiment) -> Bool {
         guard canOverride else { return false }
-        if ProcessInfo.processInfo.arguments.contains("-evolve_all") { return true }
+        if LaunchSwitches.arguments.contains("-evolve_all") { return true }
         return store.bool(forKey: experiment.key)
     }
 
