@@ -19,6 +19,7 @@ struct ChatView: View {
     /// Read from the Vault only when something changed, never per redraw: each read decrypts the store.
     @State private var messages: [StoredMessage] = []
     /// Which ways the next messages go (the ^ menu). Everything available, until the person changes it.
+    /// Turning the internet off there is not kept here: it is Radio only, saved for the whole app (`OnlineModel.radioOnly`).
     @State private var route = ChatRoute()
     @State private var choosingRoute = false
     /// The encrypted bubble whose Copy / Decrypt menu is open.
@@ -158,7 +159,7 @@ struct ChatView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             // Red only when it will not go out; waiting for a connection is normal, so it stays quiet.
-            let stuck = m.via == "unsent" || (m.via == "queued" && !online.isOn)
+            let stuck = m.via == "unsent" || (m.via == "queued" && !online.wantsOnline)
             let route = detail(m)
             if !route.isEmpty {
                 Label {
@@ -388,7 +389,8 @@ struct ChatView: View {
         if !m.room.isEmpty { parts.append("Room \(m.room)") }
         if m.isOutgoing {
             switch m.via {
-            case "queued": parts.append(online.isOn ? "waiting for a connection" : "not sent: online chat is off")
+            case "queued": parts.append(online.isOn ? "waiting for a connection"
+                                        : online.wantsOnline ? "waiting: Radio only is on" : "not sent: online chat is off")
             case "unsent": parts.append("not sent: nothing took it. Send it again.")
             case "nearby": parts.append("sent nearby")
             case let via?:
@@ -436,7 +438,7 @@ struct ChatView: View {
 
     /// What the next message uses, on the ^ button: "Radio + 3 relays", "Relays", "Radio only".
     private var routeSummary: String {
-        let relayCount = online.isOn && route.relays && !relaysAllSkipped ? openRelays.filter { !route.skipped.contains($0) }.count : nil
+        let relayCount = online.isOn && !relaysAllSkipped ? openRelays.filter { !route.skipped.contains($0) }.count : nil
         let radio = route.radio && mesh.isOn
         switch (radio, relayCount) {
         case (true, let n?): return n == 0 ? "Radio + relays when connected" : "Radio + \(n == 1 ? "1 relay" : "\(n) relays")"
@@ -447,7 +449,8 @@ struct ChatView: View {
     }
 
     private var routeSheet: some View {
-        ChatRouteSheet(route: $route, relays: openRelays, onlineOn: online.isOn, tor: online.torOn,
+        ChatRouteSheet(route: $route, relays: openRelays, onlineOn: online.wantsOnline, radioOnly: online.radioOnly,
+                       setRadioOnly: { online.setRadioOnly($0) }, tor: online.torOn,
                        radioOn: mesh.isOn, radioReady: mesh.isReady, radioName: mesh.radioName,
                        radiosHeard: mesh.nodes.count) { choosingRoute = false }
     }
@@ -481,15 +484,23 @@ enum ChatSender {
         guard wire.count <= NearbyWire.maxBytes else {
             return "Too long to send by chat. Shorten it by about \((wire.count - NearbyWire.maxBytes) * 100 / wire.count + 1)%."
         }
-        let relays = online.isOn && route.relays && !relaysAllSkipped
+        // Radio only makes `online.isOn` false: then no path below reaches a relay.
+        let relays = online.isOn && !relaysAllSkipped
         let radio = route.radio && mesh.isOn
         guard radio || relays else {
+            if online.radioOnly {
+                return mesh.isOn ? "Nothing is chosen to send it. Radio only is on: tap ^ and turn the radio back on."
+                                 : "Nothing is chosen to send it. Radio only is on and the radio is off. In Settings, turn the radio on or turn Radio only off."
+            }
             return route == ChatRoute() ? "Chat has no way to send yet. Turn on online chat or the radio in Settings."
                                         : "Nothing is chosen to send it. Tap ^ and pick the radio or relays."
         }
         let byRadio = radio && mesh.send(wire)
         // Radio only and the radio could not take it: keep the text so nothing is lost.
-        if !relays && !byRadio { return mesh.problem ?? "The radio is not connected. Tap ^ in Chat to send by relays instead." }
+        if !relays && !byRadio {
+            return mesh.problem ?? (online.radioOnly ? "The radio is not connected, and Radio only is on, so nothing was sent."
+                                                     : "The radio is not connected. Tap ^ in Chat to send by relays instead.")
+        }
         let skipped = route.skipped
         Task { await online.send(wire: wire, keySet: keySet, sentBy: byRadio ? "radio" : nil, useRelays: relays, skipping: skipped) }
         return nil
@@ -665,10 +676,11 @@ private struct SwipeToReply: ViewModifier {
     }
 }
 
-/// Which ways Chat sends: the radio, and each connected relay. Receiving is not affected.
+/// Which ways Chat sends: the radio, and each connected relay. Receiving is not affected by these.
+/// The internet as a whole is not chosen here: that is Radio only (`OnlineModel.radioOnly`), which is
+/// saved and stops receiving too.
 struct ChatRoute: Equatable {
     var radio = true
-    var relays = true
     /// Relay addresses turned off one by one.
     var skipped: Set<String> = []
 }
@@ -677,7 +689,10 @@ struct ChatRoute: Equatable {
 private struct ChatRouteSheet: View {
     @Binding var route: ChatRoute
     let relays: [String]
+    /// Online group chat is turned on in Settings (Radio only may still be holding it closed).
     let onlineOn: Bool
+    let radioOnly: Bool
+    let setRadioOnly: (Bool) -> Void
     let tor: Bool
     let radioOn: Bool
     let radioReady: Bool
@@ -709,16 +724,18 @@ private struct ChatRouteSheet: View {
                     .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!radioOn)
                     .accessibilityIdentifier("route-radio")
 
-                    Toggle(isOn: Binding(get: { route.relays && onlineOn }, set: { route.relays = $0 })) {
+                    // Off is Radio only: saved, for the whole app, and it stops receiving online too.
+                    Toggle(isOn: Binding(get: { onlineOn && !radioOnly }, set: { setRadioOnly(!$0) })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Relays (internet)").font(.dl(.body, .semibold)).foregroundStyle(Color.dlText)
                             Text(relayLine).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!onlineOn)
+                    // Never disabled while Radio only is on, so it can always be turned off here.
+                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!onlineOn && !radioOnly)
                     .accessibilityIdentifier("route-relays")
 
-                    if onlineOn && route.relays && !relays.isEmpty {
+                    if onlineOn && !radioOnly && !relays.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(relays, id: \.self) { url in
                                 Toggle(isOn: Binding(get: { !route.skipped.contains(url) },
@@ -733,7 +750,9 @@ private struct ChatRouteSheet: View {
                         .background(Color.dlPanel, in: RoundedRectangle.key)
                         .overlay { RoundedRectangle.key.stroke(Color.dlHairline, lineWidth: 1) }
                     }
-                    Text("Your choice applies to the messages you send until you change it. Messages still arrive by every way that is on.")
+                    Text(radioOnly ? "Radio only is on. DLChat uses no internet at all: every relay and Tor connection is closed, for all group chats, Internet Messages and the map. Nothing is sent or received online until you turn Relays back on here or in Settings."
+                                   : "Turning Relays off is Radio only: DLChat closes every relay and Tor connection, for the whole app, and it stays that way until you turn it back on. Turning off the radio or a single relay only changes how the messages you send from this chat go.")
+                        .accessibilityIdentifier("route-note")
                         .font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(DLSpace.md)
@@ -744,7 +763,8 @@ private struct ChatRouteSheet: View {
 
     /// "3 relays are connected and one radio"
     private var summary: String {
-        let r = relays.count == 0 ? (onlineOn ? "No relays connected yet" : "Online chat is off")
+        let r = radioOnly ? "Radio only: the internet is off"
+              : relays.count == 0 ? (onlineOn ? "No relays connected yet" : "Online chat is off")
                                   : "\(relays.count) \(relays.count == 1 ? "relay is" : "relays are") connected"
         let radio = radioReady ? "your radio is ready" : (radioOn ? "your radio is not connected" : "the radio is off")
         let heard = radioReady && radiosHeard > 0 ? ", hearing \(radiosHeard) other \(radiosHeard == 1 ? "radio" : "radios")" : ""
@@ -758,6 +778,7 @@ private struct ChatRouteSheet: View {
     }
 
     private var relayLine: String {
+        if radioOnly { return "Off for the whole app (Radio only). Nothing is sent or received online." }
         if !onlineOn { return "Off. Turn on online chat in Settings." }
         return (tor ? "Through Tor. " : "Without Tor. ") + (relays.isEmpty ? "Messages wait until a relay connects." : "Turn off any you don't want to use.")
     }

@@ -30,6 +30,8 @@ enum SettingsText {
 
     static let debugLogsOfflineNote = "To send anonymously, turn on Send and receive online with Hide my internet address (Tor) above. Send by email opens your email app, which shows your address. " + reportHolds
 
+    static let debugLogsRadioOnlyNote = "Radio only is on, so nothing can be sent anonymously. Turn Radio only off above first. Send by email opens your email app, which uses the internet and shows your address. " + reportHolds
+
     static let debugLogsNoEmailApp = "No email app opened. The report is copied for a short time: paste it into an email to \(SupportMail.address)."
 
     static func debugLogsSentAnonymously(_ relays: Int) -> String {

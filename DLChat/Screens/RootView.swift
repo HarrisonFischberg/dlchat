@@ -344,6 +344,8 @@ struct RootView: View {
         .onChange(of: groupOnScreen, initial: true) { _, id in online.openGroup = id }
         .onChange(of: online.torPort) { _, _ in direct.refresh() }
         .onChange(of: online.torOn) { _, _ in direct.refresh() }
+        // Radio only closes Internet Messages too, and opens them again when it is turned off.
+        .onChange(of: online.radioOnly) { _, _ in direct.refresh() }
         .onChange(of: mode) { _, m in if m == 2 { banner = false } }
         .onChange(of: chatSelection) { _, chat in if chat == nil || chat == bannerChat { banner = false } }
         // Covers the main window's own content; the lock screen itself lives in `LockWindow`, above every sheet.
