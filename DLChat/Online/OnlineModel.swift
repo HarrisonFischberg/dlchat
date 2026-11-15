@@ -68,6 +68,8 @@ final class OnlineModel {
     /// False while the iPhone is locked. Tests replace it.
     @ObservationIgnored var canReadKeys: () -> Bool = { UIApplication.shared.isProtectedDataAvailable }
     @ObservationIgnored private var torStarting = false
+    /// The start in flight, so it can be cancelled the moment Tor is no longer wanted.
+    @ObservationIgnored private var torTask: Task<Void, Never>?
     /// Bumped whenever Tor is turned off or wiped, so a start that finishes late is ignored.
     @ObservationIgnored private var torRun = 0
     /// Internet Messages asked for Tor (`requestTor`), so a start that went stale is made again for them.
@@ -175,14 +177,22 @@ final class OnlineModel {
         radioOnly = on
         defaults.set(on, forKey: Self.radioOnlyKey)
         if on {
-            torRun += 1
-            torAsked = false
-            torPort = nil
-            torProgress = 0
             torFailed = false
-            Task { await Tor.shared.pause() }
+            stopTor()
         }
         refresh()
+    }
+
+    /// Tor is no longer wanted (turned off, Radio only, wipe): forget its port, cancel a start in flight and
+    /// pause its network. A cancelled start pauses once more as it ends (`settleStaleTor`), in case its
+    /// "network on" reached Tor after this pause.
+    private func stopTor() {
+        torRun += 1
+        torAsked = false
+        torPort = nil
+        torProgress = 0
+        torTask?.cancel()
+        Task { await Tor.shared.pause() }
     }
 
     /// wss, or plain ws only to this phone, a home network or an onion address (Tor encrypts that
@@ -213,13 +223,7 @@ final class OnlineModel {
         torOn = on
         defaults.set(on, forKey: Self.torKey)
         torFailed = false
-        if !on {
-            torRun += 1
-            torAsked = false
-            torPort = nil
-            torProgress = 0
-            Task { await Tor.shared.pause() }
-        }
+        if !on { stopTor() }
         refresh()
     }
 
@@ -229,14 +233,17 @@ final class OnlineModel {
         torFailed = false
         torProgress = 0
         let myRun = torRun
-        Task { [weak self] in
+        torTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let port = try await torStart { [weak self] p in Task { @MainActor in self?.torProgress = p } }
+                let port = try await torStart { [weak self] p in
+                    Task { @MainActor in if let self, self.torRun == myRun { self.torProgress = p } }
+                }
                 torStarting = false
                 // Turned off, Radio only or wiped while connecting: this start is stale.
                 guard torOn, !radioOnly, myRun == torRun else { await settleStaleTor(); return }
                 torPort = port
+                torAsked = false
             } catch {
                 torStarting = false
                 guard myRun == torRun else { await settleStaleTor(); return }
@@ -249,13 +256,9 @@ final class OnlineModel {
     /// A Tor start that finished after it was no longer wanted. Its "network on" may have reached Tor after
     /// the pause did, so pause again; if Tor is wanted once more by now, start afresh instead.
     private func settleStaleTor() async {
-        if radioOnly || !torOn {
-            await Tor.shared.pause()
-        } else if torAsked {
-            startTor()
-        } else {
-            refresh()
-        }
+        await Tor.shared.pause()
+        guard !radioOnly, torOn else { return }
+        if torAsked { startTor() } else { refresh() }
     }
 
     /// Internet Messages run only over Tor, even with no group or group online chat off: starts it if needed.
@@ -565,11 +568,12 @@ final class OnlineModel {
         cloudOn = false
         torOn = true  // back to the default; online itself is off again until asked
         radioOnly = false
-        torAsked = false
         torRun += 1
+        torAsked = false
         torPort = nil
         torProgress = 0
         torFailed = false
+        torTask?.cancel()
         // Tor's cache holds which entry relay this phone uses; pause it and erase it (best effort).
         Task {
             await Tor.shared.pause()

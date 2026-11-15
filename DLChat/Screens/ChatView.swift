@@ -490,7 +490,7 @@ enum ChatSender {
         guard radio || relays else {
             if online.radioOnly {
                 return mesh.isOn ? "Nothing is chosen to send it. Radio only is on: tap ^ and turn the radio back on."
-                                 : "Nothing is chosen to send it. Radio only is on and the radio is off. Turn the radio on in Settings, or tap ^ to use the internet again."
+                                 : "Nothing is chosen to send it. Radio only is on and the radio is off. In Settings, turn the radio on or turn Radio only off."
             }
             return route == ChatRoute() ? "Chat has no way to send yet. Turn on online chat or the radio in Settings."
                                         : "Nothing is chosen to send it. Tap ^ and pick the radio or relays."
@@ -731,7 +731,8 @@ private struct ChatRouteSheet: View {
                             Text(relayLine).font(.dl(.footnote)).foregroundStyle(Color.dlSoft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!onlineOn)
+                    // Never disabled while Radio only is on, so it can always be turned off here.
+                    .tint(Color.dlGo).frame(minHeight: DLSize.control).disabled(!onlineOn && !radioOnly)
                     .accessibilityIdentifier("route-relays")
 
                     if onlineOn && !radioOnly && !relays.isEmpty {
@@ -777,8 +778,8 @@ private struct ChatRouteSheet: View {
     }
 
     private var relayLine: String {
-        if !onlineOn { return "Off. Turn on online chat in Settings." }
         if radioOnly { return "Off for the whole app (Radio only). Nothing is sent or received online." }
+        if !onlineOn { return "Off. Turn on online chat in Settings." }
         return (tor ? "Through Tor. " : "Without Tor. ") + (relays.isEmpty ? "Messages wait until a relay connects." : "Turn off any you don't want to use.")
     }
 }

@@ -319,7 +319,8 @@ struct SettingsView: View {
             .buttonStyle(.dlSecondary)
             .disabled(sendingLogs || sendingAnonymously || problemIsEmpty)
             .accessibilityIdentifier("settings-debug-logs-send")
-            note(logsStatus ?? (online.canSendSupport ? SettingsText.debugLogsNote : SettingsText.debugLogsOfflineNote))
+            note(logsStatus ?? (online.canSendSupport ? SettingsText.debugLogsNote
+                                : online.radioOnly ? SettingsText.debugLogsRadioOnlyNote : SettingsText.debugLogsOfflineNote))
                 .accessibilityIdentifier("settings-debug-logs-status")
         }
 

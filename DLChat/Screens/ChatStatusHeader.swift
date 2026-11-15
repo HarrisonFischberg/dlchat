@@ -120,7 +120,7 @@ struct ChatStatusHeader: View {
             .accessibilityHint("Shows relay and radio details")
             .accessibilityIdentifier("chat-status-summary")
             Spacer(minLength: DLSpace.xs)
-            if !online.wantsOnline { turnOnButton }
+            if !online.wantsOnline, !online.radioOnly { turnOnButton }
         }
         .transition(.opacity)
     }
@@ -154,7 +154,9 @@ struct ChatStatusHeader: View {
             Text(relayText.uppercased()).dlCaps(.caption).accessibilityLabel(relayText).foregroundStyle(online.isOn && online.torFailed && online.torOn ? Color.dlWarn : Color.dlSoft)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DLSpace.xs)
-            if !online.wantsOnline {
+            if online.radioOnly {
+                EmptyView()  // "Turn on" would not connect anything: Radio only is turned off under ^ or in Settings
+            } else if !online.wantsOnline {
                 turnOnButton
             } else if online.isOn, online.torOn, online.torFailed {
                 Button("Try again") { Haptics.tap(); online.retryTor() }.font(.dl(.footnote, .semibold)).foregroundStyle(Color.dlGo)

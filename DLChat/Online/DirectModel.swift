@@ -200,6 +200,9 @@ final class DirectModel {
         return nil
     }
 
+    /// Radio only is on: Internet Messages are closed, and screens say so instead of "try again".
+    var radioOnly: Bool { online.radioOnly }
+
     /// Never while Radio only is on: then DLChat uses no internet at all.
     private var canConnect: Bool { !online.radioOnly && (allowWithoutTor || port != nil) }
 
@@ -213,7 +216,7 @@ final class DirectModel {
         guard active, hasAnything else { closeAll(); problem = nil; return }
         guard !online.radioOnly else {
             closeAll()
-            problem = "Radio only is on, so Internet Messages are paused. They wait here until you turn it off in Settings or under ^ in a group chat."
+            problem = "Radio only is on, so Internet Messages are paused. They wait here until you turn Radio only off in Settings."
             return
         }
         if !allowWithoutTor {
@@ -400,7 +403,7 @@ final class DirectModel {
         if online.torFailed { online.retryTor() }
         online.requestTor()
         let deadline = ContinuousClock.now + .seconds(90)
-        while online.torPort == nil, online.torOn, !online.torFailed, ContinuousClock.now < deadline {
+        while online.torPort == nil, online.torOn, !online.radioOnly, !online.torFailed, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(500))
         }
     }
