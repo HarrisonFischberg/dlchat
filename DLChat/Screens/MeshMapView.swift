@@ -57,6 +57,7 @@ final class MeshMapModel: NSObject, CLLocationManagerDelegate {
     /// over the internet only when the person has turned Tor off.
     func loadWorldwide(online: OnlineModel) async {
         guard !loadingWorldwide else { return }
+        guard !online.radioOnly else { worldwideNote = "Radio only is on, so nothing is downloaded. Turn it off in Settings or under ^ in a group chat first."; return }
         var port: UInt16?
         if online.torOn {
             guard online.isOn else { worldwideNote = "Worldwide radios download through Tor, which runs with online chat. Turn on online chat in Settings first."; return }
@@ -249,6 +250,7 @@ struct MeshMapView: View {
     }
 
     private var streetNote: String {
+        if online.radioOnly { return "Radio only is on, so the street map is not downloaded. Turn it off in Settings or under ^ in a group chat to see streets." }
         if !online.torOn { return "The street map loads only through Tor, and Tor is off. Turn it on in Settings to see streets." }
         if !online.isOn { return "The street map loads through Tor, which runs with online chat. Turn on online chat in Settings to see streets." }
         return "Connecting to Tor. The street map appears once it is ready."

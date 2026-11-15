@@ -56,6 +56,7 @@ struct SettingsView: View {
                     messagesSection
 
                     heading("Connections")
+                    radioOnlySection
                     internetSection
                     onlineSection
                     radioSection
@@ -127,6 +128,14 @@ struct SettingsView: View {
 
     // MARK: Connections
 
+    @ViewBuilder private var radioOnlySection: some View {
+        subheading("Radio only")
+        Toggle("Radio only (no internet)", isOn: Binding(get: { online.radioOnly }, set: { online.setRadioOnly($0) }))
+            .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
+            .accessibilityIdentifier("settings-radio-only")
+        note("While on, DLChat uses no internet at all: every relay and Tor connection is closed for group chats, Internet Messages and the map, and nothing is sent or received online. Messages travel only by your Meshtastic radio, words, sound and QR. It stays on until you turn it off.")
+    }
+
     @ViewBuilder private var internetSection: some View {
         subheading("Internet Messaging")
         SettingsLink(title: "How messages reach you",
@@ -137,11 +146,12 @@ struct SettingsView: View {
 
     @ViewBuilder private var onlineSection: some View {
         subheading("Online group chat")
-        Toggle("Send and receive online", isOn: Binding(get: { online.isOn }, set: { online.setEnabled($0) }))
+        Toggle("Send and receive online", isOn: Binding(get: { online.wantsOnline }, set: { online.setEnabled($0) }))
             .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
             .accessibilityIdentifier("settings-online")
+        if online.radioOnly, online.wantsOnline { note("Paused while Radio only is on.") }
         note("Sealed with your phrase before they leave. Relays see that this phone posted, when, roughly how much, and your internet address unless Tor is on. Never the words, the group or the phrase. Relays may keep sealed copies for 14 days, and a wipe can't recall them.")
-        if online.isOn {
+        if online.wantsOnline {
             Toggle("Hide my internet address (Tor)", isOn: Binding(get: { online.torOn }, set: { online.setTor($0) }))
                 .font(.dl(.body)).foregroundStyle(Color.dlText).frame(minHeight: DLSize.control)
                 .accessibilityIdentifier("settings-tor")

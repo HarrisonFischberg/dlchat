@@ -200,7 +200,8 @@ final class DirectModel {
         return nil
     }
 
-    private var canConnect: Bool { allowWithoutTor || port != nil }
+    /// Never while Radio only is on: then DLChat uses no internet at all.
+    private var canConnect: Bool { !online.radioOnly && (allowWithoutTor || port != nil) }
 
     func setActive(_ value: Bool) {
         active = value
@@ -210,6 +211,11 @@ final class DirectModel {
     /// Opens or closes listening to match contacts, invites, routes and Tor.
     func refresh() {
         guard active, hasAnything else { closeAll(); problem = nil; return }
+        guard !online.radioOnly else {
+            closeAll()
+            problem = "Radio only is on, so Internet Messages are paused. They wait here until you turn it off in Settings or under ^ in a group chat."
+            return
+        }
         if !allowWithoutTor {
             guard online.torOn else {
                 closeAll()
@@ -388,7 +394,7 @@ final class DirectModel {
 
     /// Waits (up to 90 s) for Tor, so an invite can carry a private relay queue.
     private func waitForTor() async {
-        guard !allowWithoutTor else { return }
+        guard !allowWithoutTor, !online.radioOnly else { return }
         // Someone tapped Make invite or Connect: an earlier failed start is tried again, not left failed
         // until they find Settings (a friend's first Tor start on a new install can fail once).
         if online.torFailed { online.retryTor() }
@@ -504,6 +510,7 @@ final class DirectModel {
         let client = sender ?? OnionRelayClient(socksPort: port)
         sender = client
         for item in store.outbox {
+            guard active, canConnect else { break }  // left the app, or Radio only came on, mid-flush
             var current = item
             if current.route.usesPrivate, let queue = current.queue, !current.sentPrivate {
                 current.sentPrivate = await client.send(current.envelope, to: queue)
