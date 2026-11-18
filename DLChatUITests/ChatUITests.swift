@@ -195,6 +195,7 @@ final class ChatUITests: XCTestCase {
         field.typeText(" and a long sentence that wraps across the width of the box more than once, like a real message does")
         let full = field.frame.height
         shot(app, "chat-box-full")
+        print("HEIGHTS one=\(oneLine) three=\(threeLines) ten=\(tenLines) full=\(full)")
         XCTAssertLessThan(tenLines, oneLine * 6, "ten lines must not make a ten-line box (\(oneLine) -> \(tenLines))")
         XCTAssertEqual(full, tenLines, accuracy: 2, "past five lines the box stops growing and scrolls")
         app.buttons["chat-send"].tap()
@@ -203,6 +204,7 @@ final class ChatUITests: XCTestCase {
         let box = app.textFields["chat-field"]
         XCTAssertTrue(box.waitForExistence(timeout: 5))
         sleep(1)
+        print("HEIGHTS afterSend=\(box.frame.height)")
         XCTAssertEqual(box.frame.height, oneLine, accuracy: 2, "after Send the box is one line again")
     }
 
