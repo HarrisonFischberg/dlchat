@@ -28,7 +28,7 @@ xcrun simctl install "$UDID" "$WORK/dd/Build/Products/Debug-iphonesimulator/DLCh
 xcrun simctl status_bar "$UDID" override --time "$(date +%H:%M)" --batteryState charged --batteryLevel 100
 
 n=0
-for screen in compose readout tones qr chat safety; do
+for screen in compose readout tones invite chat safety; do
   n=$((n + 1))
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" -seed-demo -reset-demo -store-shots -no-tor \

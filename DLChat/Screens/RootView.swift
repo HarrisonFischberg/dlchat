@@ -23,6 +23,7 @@ struct RootView: View {
     @State private var bannerHide: Task<Void, Never>?
     @State private var reading = false
     @State private var showingQR = false
+    @State private var pictureInvite: (phrase: Phrase, name: String, words: [String])?
     @State private var playingTones = false
     @State private var encryptingWords = false
     @State private var creating = false
@@ -364,6 +365,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: $playingTones) {
             TonePlayView(samples: compose.tone, lock: lock, wipe: wipeEverything, chat: toneChat) { playingTones = false; compose.duress = false }
         }
+        .sheet(isPresented: Binding(get: { pictureInvite != nil }, set: { if !$0 { pictureInvite = nil } })) {
+            if let p = pictureInvite { PictureInviteView(phrase: p.phrase, name: p.name, safetyWords: p.words) { pictureInvite = nil } }
+        }
         .sheet(isPresented: $encryptingWords) {
             if let start = startTarget {
                 EncryptedWordsView(groups: groups.groups, target: start,
@@ -481,6 +485,11 @@ struct RootView: View {
             case .groups: picking = true
             case .practice, .radio, .notice, .settings, .safety: settings = true
             case .meshmap: mode = 3
+            // `-screen invite`: the picture invite sheet of the active group (Group details > Make a picture invite).
+            case .invite:
+                if let g = groups.activeGroup, let text = groups.phrase(of: g), let phrase = try? Phrase.parse(text) {
+                    pictureInvite = (phrase, g.name, groups.safetyWords(of: g))
+                }
             case .chat:
                 if let group = groups.activeGroup { chatSelection = .group(group.id) }
                 mode = 2

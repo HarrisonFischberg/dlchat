@@ -24,10 +24,10 @@ enum LaunchSwitches {
 }
 
 enum Screen: String, Hashable, CaseIterable {
-    case create, compose, readout, decode, qr, scan, tones, listen, practice, radio, notice, settings, groups, chat, safety, meshmap
+    case create, compose, readout, decode, qr, scan, tones, listen, practice, radio, notice, settings, groups, chat, safety, meshmap, invite
 }
 
-/// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode|qr|scan|tones|listen|practice|radio|notice|settings|groups|chat|safety|meshmap`.
+/// Launch argument for repeatable screenshots: `-screen create|compose|readout|decode|qr|scan|tones|listen|practice|radio|notice|settings|groups|chat|safety|meshmap|invite`.
 /// `practice`, `radio` and `settings` open Settings with the drill or the rules on top; `notice` is the same as `radio`.
 struct Launch {
     let screen: Screen?

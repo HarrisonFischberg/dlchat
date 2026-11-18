@@ -18,9 +18,9 @@ FONT = Path(__file__).resolve().parent.parent / "DLChat/Design/Fonts/Manrope.ttf
 # One caption per screen, in store order. "\n" is the line break.
 CAPTIONS = {
     "compose": "Turn a message into\nwords to say",
-    "readout": "Read the words out\nover a radio",
+    "readout": "Read the words\nout loud",
     "tones": "Or play the message\nas sound",
-    "qr": "Up close, show\na QR code",
+    "invite": "Invite your group\nwith a picture",
     "chat": "Chat online when\nthe internet works",
     "safety": "Hold one button to\nwipe everything",
 }
