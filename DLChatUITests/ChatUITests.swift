@@ -175,6 +175,39 @@ final class ChatUITests: XCTestCase {
         shot(app, "chat-reply-sent")
     }
 
+    /// The box works like Messages: one line when empty, taller as text is added, never taller than
+    /// five lines (the rest scrolls inside), and back to one line once sent.
+    func testMessageBoxGrowsToFiveLinesThenScrolls() throws {
+        let app = openChat()
+        app.buttons["online-on"].tap()
+        let field = app.textFields["chat-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count + 5))
+        field.typeText("one")
+        let oneLine = field.frame.height
+        field.typeText("\ntwo\nthree")
+        let threeLines = field.frame.height
+        XCTAssertGreaterThan(threeLines, oneLine + 20, "the box grows with the text")
+        field.typeText("\nfour\nfive\nsix\nseven\neight\nnine\nten")
+        let tenLines = field.frame.height
+        // A long line that wraps, as well as new lines.
+        field.typeText(" and a long sentence that wraps across the width of the box more than once, like a real message does")
+        let full = field.frame.height
+        shot(app, "chat-box-full")
+        print("HEIGHTS one=\(oneLine) three=\(threeLines) ten=\(tenLines) full=\(full)")
+        XCTAssertLessThan(tenLines, oneLine * 6, "ten lines must not make a ten-line box (\(oneLine) -> \(tenLines))")
+        XCTAssertEqual(full, tenLines, accuracy: 2, "past five lines the box stops growing and scrolls")
+        app.buttons["chat-send"].tap()
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You: one'")).firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10))
+        let box = app.textFields["chat-field"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        sleep(1)
+        print("HEIGHTS afterSend=\(box.frame.height)")
+        XCTAssertEqual(box.frame.height, oneLine, accuracy: 2, "after Send the box is one line again")
+    }
+
     /// Long-press a bubble > Delete > confirm: it leaves Chat on this phone. Cancelling keeps it.
     func testLongPressDeletesAMessage() throws {
         let app = openChat()
