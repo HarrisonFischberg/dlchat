@@ -21,6 +21,8 @@ final class OnlineModelTests: XCTestCase {
         cleanup.append { defaults.removePersistentDomain(forName: suite) }
         if torStart == nil { defaults.set(false, forKey: OnlineModel.torKey) }  // mock relay on localhost, no Tor
         let online = OnlineModel(groups: groups, defaults: defaults, torStart: torStart)
+        // First in tearDown: close this phone's sockets so they don't outlive the test and keep reconnecting.
+        cleanup.insert({ online.setEnabled(false) }, at: 0)
         online.setRelays([relay.absoluteString])
         let compose = ComposeModel(groups: groups)
         compose.syncGroup()
