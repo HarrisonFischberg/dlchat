@@ -29,6 +29,29 @@ final class MeshMapTests: XCTestCase {
         XCTAssertEqual(MeshNode(num: 0xBEEF, source: .radio).displayName, "Meshtastic beef")
     }
 
+    func testOppositePointsHaveAFiniteDistance() {
+        let distance = MeshMap.distance(fromLat: 0.08, lon: 20, toLat: -0.08, lon: -160)
+        XCTAssertEqual(distance, Double.pi * 6_371_000, accuracy: 1)
+    }
+
+    func testInvalidLatitudeDoesNotPlaceANodeOnTheMap() throws {
+        let json = """
+        {"1":{"latitude":900000001,"longitude":1200000000},
+         "2":{"latitude":-900000000,"longitude":1800000000}}
+        """
+        let nodes = try XCTUnwrap(MeshMap.parseWorldwide(Data(json.utf8)))
+        XCTAssertFalse(try XCTUnwrap(nodes.first { $0.num == 1 }).hasLocation)
+        XCTAssertTrue(try XCTUnwrap(nodes.first { $0.num == 2 }).hasLocation)
+
+        var position = Meshtastic.Writer()
+        position.fixed32(field: 1, UInt32(bitPattern: Int32(-900_000_001)))
+        position.fixed32(field: 2, 1_200_000_000)
+        let fields = try XCTUnwrap(Meshtastic.Reader.fields(position.data))
+        let (lat, lon) = Meshtastic.coordinates(fields)
+        XCTAssertNil(lat)
+        XCTAssertNil(lon)
+    }
+
     func testDistanceAndBearing() {
         // San Francisco to Oakland: about 13 km, roughly east-north-east.
         let d = MeshMap.distance(fromLat: 37.7749, lon: -122.4194, toLat: 37.8044, lon: -122.2712)
