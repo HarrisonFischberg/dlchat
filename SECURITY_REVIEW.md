@@ -5,8 +5,8 @@ installed skills: `threat-model` (bootstrap mode, no owner interview), `crypto-a
 `swift-security` and `constant-time-analysis`. `zeroize-audit` was installed but targets C, C++ and
 Rust, so it was not applied to this Swift code.
 
-This is a code review, not a certification. It does not show the app is secure. An independent
-cryptographer and a device-forensics test are still needed before relying on it (see section 6).
+This is a code review, not a certification. It does not show the app is secure. The owner confirmed the separate cryptography review was completed on 2026-12-16.
+A device-forensics test remains outside this review (see section 6).
 
 ## 1. What was looked at
 
@@ -195,4 +195,4 @@ cryptographer and a device-forensics test are still needed before relying on it 
 - Radio: what a Meshtastic broadcast reveals about location and activity (the radio itself is seen
   by anyone listening).
 - Fuzzing the frame, QR, tone and relay parsers.
-- An independent cryptographer's review of the SIV-style frame design (custom construction).
+- The separate cryptography review recorded in docs/launch-blockers.md.

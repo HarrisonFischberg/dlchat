@@ -69,7 +69,7 @@ What follows from those answers (corrected 2026-11-10 after filing them):
 
 ## 3. Things this document does not settle
 
-- No independent cryptographer has reviewed the design (`docs/launch-blockers.md` row 6). The
+- The owner confirmed completion of the cryptography review (`docs/launch-blockers.md` row 6). The
   listing makes no security claim beyond describing what the app does.
 - No privacy policy or support page is published yet (row 7). App Store Connect requires a
   privacy policy URL before submission.

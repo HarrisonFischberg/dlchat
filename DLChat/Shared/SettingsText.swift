@@ -18,7 +18,6 @@ enum SettingsText {
         "The app PIN only guards the screen. It adds no encryption: your messages are sealed the same way with or without it.",
         "Forensic recovery. A wipe drops the key and deletes the files, but we cannot rule out that someone with lab tools recovers traces from the phone's storage.",
         "Radio rules. Encrypted traffic may be prohibited on some radio services.",
-        "Independent review: the design has not been checked by an outside cryptographer.",
     ]
 
     static let exportNote = "Export writes your received messages as plain text. Once shared, they are no longer encrypted and no longer erased by retention or wipe. Phrases are never included."

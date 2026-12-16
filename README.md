@@ -100,8 +100,7 @@ send. It does not run a Tor relay.
 - Anyone who gets your group phrase can read every message in that group, past and future.
 - People nearby can tell that you are sending something, when, and roughly how long it is.
 - The app PIN guards the screen. It adds no encryption.
-- **No independent cryptographer has reviewed the design yet.** Do not rely on DLChat where your
-  safety depends on it.
+- Do not rely on DLChat where your safety depends on it.
 
 More detail: [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md), [`docs/data-inventory.md`](docs/data-inventory.md)
 (everything the app stores or sends, and where it goes) and
@@ -109,9 +108,8 @@ More detail: [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md), [`docs/data-inventory.m
 
 ## Status
 
-Beta, version 1.1, distributed through TestFlight. Not on the App Store. The legal questions about
-sending encrypted traffic over radio are still open (see
-[`docs/launch-blockers.md`](docs/launch-blockers.md)).
+Version 1.2 is in the App Store review process. For release requirements see
+[the launch checklist](docs/launch-blockers.md).
 
 ## Building
 
