@@ -1,3 +1,5 @@
+> **Deprecated repository.** [rarecreaturesllc/dlchat-open](https://github.com/rarecreaturesllc/dlchat-open) is the canonical open-source project. Use it for current source, issues and pull requests. This repository remains available for historical reference.
+
 <p align="center">
   <img src="docs/readme/hero.png" alt="DLChat on iPhone: a message turned into words, a group chat, and the sealed message shown as a QR code" width="100%">
 </p>
